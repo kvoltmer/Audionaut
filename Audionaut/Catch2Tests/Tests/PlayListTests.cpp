@@ -75,6 +75,48 @@ SCENARIO("play list items are created from regions and keep their order", "[engi
             }
         }
 
+        WHEN("a long item is inserted in the middle of back to back clips") {
+            // three short clips follow the first one back to back; the
+            // region dropped in front of the second one is four times as
+            // long as the clip it lands on
+            auto regions = region->getResourceGroup()->getAudioRegionContainer();
+            const auto shortLength = 0.25 * length;
+            auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                     juce::Range<double>(0.0, shortLength),
+                                                     track,
+                                                     region->getResourceGroup(),
+                                                     region,
+                                                     clocks);
+            REQUIRE(shortRegion != nullptr);
+
+            std::vector<std::shared_ptr<PlayListItem>> before { first };
+            for (int i = 0; i < 3; ++i)
+                before.push_back(playList->createPlayListItemUI(shortRegion, playList->getNumItems()));
+            REQUIRE(playList->getNumItems() == 4);
+            REQUIRE(before[1]->getAbsolutePosition(clocks) == Catch::Approx(length));
+            REQUIRE(before[2]->getAbsolutePosition(clocks) == Catch::Approx(length + shortLength));
+            REQUIRE(before[3]->getAbsolutePosition(clocks) == Catch::Approx(length + 2.0 * shortLength));
+
+            auto inserted = playList->createPlayListItemUI(region, 1);
+
+            THEN("every clip from the insert point on moves right by its length") {
+                REQUIRE(inserted != nullptr);
+                REQUIRE(playList->getNumItems() == 5);
+                REQUIRE(playList->getPlayListItem(0) == before[0]);
+                REQUIRE(playList->getPlayListItem(1) == inserted);
+                REQUIRE(playList->getPlayListItem(2) == before[1]);
+                REQUIRE(playList->getPlayListItem(3) == before[2]);
+                REQUIRE(playList->getPlayListItem(4) == before[3]);
+
+                REQUIRE(before[0]->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(before[1]->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                REQUIRE(before[2]->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length + shortLength));
+                REQUIRE(before[3]->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length + 2.0 * shortLength));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
         WHEN("an item is placed at a free position further down the timeline") {
             const auto position = 3.0 * length;
             auto placed = playList->createPlayListItemAtPositionUI(region, position, clocks);

@@ -132,22 +132,25 @@ std::shared_ptr<PlayListItem> PlayListContainer::clonePlayListItem(std::shared_p
 
 void PlayListContainer::movePlayListItemsPosition(int startIndex)
 {
-    // try to make way for item at startIndex
+    // make way for the item at startIndex: every following item that starts
+    // before the end of the one in front of it moves right by the new item's
+    // length, up to the first gap wide enough to leave the rest in place
     auto context = audium::clocks;
     auto item = playListItems.objects.begin() + startIndex;
     if (item != playListItems.objects.end()) {
         auto range = (*item)->getAbsolutePositionRange(context);
         auto length = range.getLength();
-        
-        for (auto iter = playListItems.objects.begin() + startIndex + 1; iter != playListItems.objects.end(); iter++) {
-            if ((*iter)->getAbsolutePositionRange(context).intersects(range)) {
-                (*iter)->moveAbsolutePosition(length, context);
-                std::cout << "moveAbsolutePosition: " << getPlayListItemIndex((*iter).get()) << " " << length << std::endl;
-                range = (*iter)->getAbsolutePositionRange(context);
-            }
-            else {
+        auto occupiedEnd = range.getEnd();
+
+        for (auto iter = item + 1; iter != playListItems.objects.end(); iter++) {
+            // an item still at its old position is compared with the moved
+            // end of its predecessor, so a new item longer than the one it
+            // displaces cannot jump over the items behind it
+            if ((*iter)->getAbsolutePosition(context) >= occupiedEnd)
                 break;
-            }
+
+            (*iter)->moveAbsolutePosition(length, context);
+            occupiedEnd = (*iter)->getAbsolutePositionRange(context).getEnd();
         }
     }
     jassert(sortedByPosition());
@@ -405,7 +408,9 @@ std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemFromJson (jso
 
 void PlayListContainer::sortByPosition()
 {
-    std::sort(playListItems.objects.begin(), playListItems.objects.end(),
+    // stable: an item inserted at the position of the one it displaces has
+    // to stay in front of it
+    std::stable_sort(playListItems.objects.begin(), playListItems.objects.end(),
               [](const std::shared_ptr<PlayListItem> i1, const std::shared_ptr<PlayListItem> i2)
               {
         return (i1->getAbsolutePosition(audium::clocks) < i2->getAbsolutePosition(audium::clocks));
