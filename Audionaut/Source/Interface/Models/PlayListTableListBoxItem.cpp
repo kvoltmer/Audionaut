@@ -142,29 +142,23 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     hideInsertLines();
 }
 
-void PlayListTableListBoxItem::drawPlayCursor (juce::Graphics& g)
+void PlayListTableListBoxItem::drawLinearProgress (juce::Graphics& g, double progress)
 {
-    // The play position is a cursor that travels across the row: a thin
-    // line with a triangle on top, as in the arrangement. A filled bar
-    // would read as the row's selection.
-    if (columnNumber != 1 || ! playing || progress < 0.0 || progress > 1.0)
-        return;
+    auto background = playListModel->listBox->findColour(audium::listBoxBackgroundColourId);
+    background = selected ? background.brighter().brighter() : background;
+    if (columnNumber == 1)
+    {
+        auto foreground = selected ? background.darker() : background.brighter();
 
-    const auto lineWidth = 1.5f;
-    const auto head = 7.0f;   // width of the triangle, its height is half of it
-    const auto bounds = getLocalBounds().toFloat();
-    const auto x = juce::jlimit (lineWidth * 0.5f,
-                                 bounds.getWidth() - lineWidth * 0.5f,
-                                 bounds.getWidth() * (float) progress);
+        auto barBounds = getLocalBounds().toFloat();
 
-    g.setColour (juce::Colours::white.withAlpha (0.85f));
-    g.fillRect (x - lineWidth * 0.5f, 0.0f, lineWidth, bounds.getHeight());
-
-    juce::Path triangle;
-    triangle.addTriangle (x - head * 0.5f, 0.0f,
-                          x + head * 0.5f, 0.0f,
-                          x,               head * 0.5f);
-    g.fillPath (triangle);
+        if (progress >= 0.0f && progress <= 1.0f)
+        {
+            barBounds.setWidth (barBounds.getWidth() * (float) progress);
+            g.setColour (foreground);
+            g.fillRoundedRectangle (barBounds, (float) 1.f);
+        }
+    }
 }
 
 void PlayListTableListBoxItem::paintGap(juce::Graphics& g)
@@ -183,6 +177,10 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
     if (isGapRow()) {
         paintGap(g);
         return;
+    }
+
+    if (columnNumber == 1) {
+        drawLinearProgress(g, progress);
     }
 
     auto container = playListModel->getAudioTrack()->getPlayListContainer();
@@ -214,9 +212,6 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
             g.fillRect(0, 0, getWidth(), 3);
         }
     }
-
-    // on top of the name, so the cursor stays visible while it crosses it
-    drawPlayCursor(g);
 }
 
 void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
@@ -291,15 +286,19 @@ void PlayListTableListBoxItem::timerCallback()
     auto itemPlaying = playListModel->getPlayListScheduler()->getPlayListItemIndexAtCurrentPosition(track);
     
     const auto itemIndex = getItemIndex();   // -1 for a gap row: it shows no progress
-    const auto isPlaying = itemIndex >= 0 && itemPlaying == itemIndex;
-    const auto theProgress = isPlaying
-        ? playListModel->getPlayListScheduler()->getPlayListItemProgress(track, itemIndex)
-        : 0.0;
+    auto theProgress = 0.0;
+    if (itemIndex >= 0 && itemPlaying == itemIndex)
+    {
+        theProgress = playListModel->getPlayListScheduler()->getPlayListItemProgress(track, itemIndex);
+    }
+    else
+    {
+        theProgress = 0.0;
+    }
 
-    if (progress != theProgress || playing != isPlaying)
+    if (progress != theProgress)
     {
         progress = theProgress;
-        playing = isPlaying;
         repaint();
     }
 }
