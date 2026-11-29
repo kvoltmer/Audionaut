@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 696" width="960" height="696" role="img" aria-label="Reordering clips within the playlist, three cases. One: a clip moved up the list takes its new place and the clips it passes move right into the room it left. Two: a clip moved down the list goes to its new place and the clips it passes move left to close the room it left. Three: a gap elsewhere in the playlist keeps its width and the clip behind it stays.">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#bdbdbd"/>
+    </marker>
+  </defs>
+  <rect width="960" height="696" rx="12" fill="#0d0d0d"/>
+  <g font-family="Mulish, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="40" y="44" font-size="15" font-weight="600" fill="#f2f2f2">Moving a clip up the list</text>
+<text x="40" y="63" font-size="12.5" fill="#8a8a8a">The clips it passes move right into the room it left. No gap appears.</text>
+<text x="106" y="128" font-size="12" fill="#8a8a8a" text-anchor="end">Before</text>
+<line x1="120" y1="145" x2="802" y2="145" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<text x="106" y="192" font-size="12" fill="#8a8a8a" text-anchor="end">After</text>
+<line x1="120" y1="209" x2="802" y2="209" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<rect x="121" y="106" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="128" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="106" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="128" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="431" y="106" width="246" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="554.0" y="128" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">C</text>
+<line x1="306" y1="98" x2="306" y2="144" stroke="#4fc3f7" stroke-width="2"/><path d="M300,92 L312,92 L306,101 z" fill="#4fc3f7"/>
+<rect x="121" y="170" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="192" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="170" width="246" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="430.0" y="192" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">C</text>
+<rect x="555" y="170" width="122" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="616.0" y="192" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<line x1="604.0" y1="162" x2="628.0" y2="162" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="40" y="256" font-size="15" font-weight="600" fill="#f2f2f2">Moving a clip down the list</text>
+<text x="40" y="275" font-size="12.5" fill="#8a8a8a">The clips it passes move left and close the room it left.</text>
+<text x="106" y="340" font-size="12" fill="#8a8a8a" text-anchor="end">Before</text>
+<line x1="120" y1="357" x2="802" y2="357" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<text x="106" y="404" font-size="12" fill="#8a8a8a" text-anchor="end">After</text>
+<line x1="120" y1="421" x2="802" y2="421" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<rect x="121" y="318" width="184" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="213.0" y="340" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">A</text>
+<rect x="307" y="318" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="340" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="431" y="318" width="246" height="34" rx="5" fill="#161616" stroke="#555"/><text x="554.0" y="340" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<line x1="678" y1="310" x2="678" y2="356" stroke="#4fc3f7" stroke-width="2"/><path d="M672,304 L684,304 L678,313 z" fill="#4fc3f7"/>
+<rect x="121" y="382" width="122" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="182.0" y="404" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<line x1="194.0" y1="374" x2="170.0" y2="374" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="245" y="382" width="246" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="368.0" y="404" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<line x1="380.0" y1="374" x2="356.0" y2="374" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="493" y="382" width="184" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="585.0" y="404" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">A</text>
+<text x="40" y="468" font-size="15" font-weight="600" fill="#f2f2f2">Gaps elsewhere stay as they are</text>
+<text x="40" y="487" font-size="12.5" fill="#8a8a8a">Only the clips between the old and the new place move.</text>
+<text x="106" y="552" font-size="12" fill="#8a8a8a" text-anchor="end">Before</text>
+<line x1="120" y1="569" x2="802" y2="569" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<text x="106" y="616" font-size="12" fill="#8a8a8a" text-anchor="end">After</text>
+<line x1="120" y1="633" x2="802" y2="633" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<rect x="121" y="530" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="552" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="530" width="122" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="368.0" y="552" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">B</text>
+<rect x="555" y="530" width="246" height="34" rx="5" fill="#161616" stroke="#555"/><text x="678.0" y="552" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<line x1="120" y1="522" x2="120" y2="568" stroke="#4fc3f7" stroke-width="2"/><path d="M114,516 L126,516 L120,525 z" fill="#4fc3f7"/>
+<rect x="121" y="594" width="122" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="182.0" y="616" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">B</text>
+<rect x="245" y="594" width="184" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="337.0" y="616" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<line x1="325.0" y1="586" x2="349.0" y2="586" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="555" y="594" width="246" height="34" rx="5" fill="#161616" stroke="#555"/><text x="678.0" y="616" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<rect x="40" y="666" width="26" height="16" rx="3" fill="#10303d" stroke="#4fc3f7"/>
+<text x="74" y="679" font-size="12" fill="#8a8a8a">clip you dragged</text>
+<rect x="370" y="666" width="26" height="16" rx="3" fill="#161616" stroke="#bdbdbd"/>
+<text x="404" y="679" font-size="12" fill="#8a8a8a">clip that made way</text>
+<rect x="550" y="666" width="26" height="16" rx="3" fill="#161616" stroke="#555"/>
+<text x="584" y="679" font-size="12" fill="#8a8a8a">clip that stayed</text>
+  </g>
+</svg>

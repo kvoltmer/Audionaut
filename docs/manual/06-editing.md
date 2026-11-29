@@ -42,6 +42,54 @@ and fades stay with the edge they belong to.
 - Drag a region from the Regions list into the arrangement to place a new
   clip of it.
 
+## Arranging in the playlist
+
+The playlist in the right panel shows a track's clips as rows, in timeline
+order. You can arrange a track there without touching the timeline: the
+row you drop on decides the order, and the clips find their positions
+themselves.
+
+### Dropping a region between two rows
+
+Drag a region from the Regions list onto the playlist and drop it between
+two rows. The new clip follows the clip in front of it.
+
+- If there is a gap and the region fits into it, nothing else moves.
+- If the region is longer than the gap, the clips behind it move right,
+  only as far as needed.
+- A gap further down takes up the shift: clips move until a gap has room
+  for it, and everything behind that gap stays where it is.
+- Clips that overlap each other (a crossfade) move together and keep
+  their overlap.
+
+Dropped before the first row, the region goes directly in front of the
+first clip if there is room, and otherwise takes its start and pushes it.
+Dropped after the last row, it follows the last clip.
+
+<figure>
+  <img src="img/playlist-drop-region.svg" width="960" alt="Dropping a region between two playlist rows, three cases. One: the region fits into the gap behind the clip in front of it and nothing moves. Two: the region is longer than the gap and the clips behind it move right by the missing amount. Three: the clips behind the region move right until a gap further down takes up the shift, and the clip behind that gap stays.">
+  <figcaption>Dropping a region between two rows: it uses a gap where there is one, and the clips behind it make way only as far as needed.</figcaption>
+</figure>
+
+### Reordering rows
+
+Drag a row to another place in the playlist to change the order of the
+clips. The clip takes its new place and the clips it passes take up the
+room it left.
+
+- Moved up the list, the clips it passes move right.
+- Moved down the list, the clips it passes move left.
+- Clips outside that range do not move, so a gap elsewhere keeps its
+  width.
+
+A playlist without gaps stays without gaps, and its length does not
+change.
+
+<figure>
+  <img src="img/playlist-reorder.svg" width="960" alt="Reordering clips within the playlist, three cases. One: a clip moved up the list takes its new place and the clips it passes move right into the room it left. Two: a clip moved down the list goes to its new place and the clips it passes move left to close the room it left. Three: a gap elsewhere in the playlist keeps its width and the clip behind it stays.">
+  <figcaption>Reordering rows: only the clips between the old and the new place move.</figcaption>
+</figure>
+
 ## Clip gain and fades
 
 Every clip carries its own dynamics:

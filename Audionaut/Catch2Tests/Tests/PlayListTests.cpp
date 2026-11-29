@@ -117,6 +117,145 @@ SCENARIO("play list items are created from regions and keep their order", "[engi
             }
         }
 
+        WHEN("an item is inserted in front of clips with gaps between them") {
+            auto regions = region->getResourceGroup()->getAudioRegionContainer();
+            const auto shortLength = 0.25 * length;
+            auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                     juce::Range<double>(0.0, shortLength),
+                                                     track,
+                                                     region->getResourceGroup(),
+                                                     region,
+                                                     clocks);
+            REQUIRE(shortRegion != nullptr);
+            // behind the first clip: a short one back to back, a gap of half
+            // a clip, two short ones back to back, a wide gap, a last one
+            auto second = playList->createPlayListItemUI(shortRegion, 1);
+            auto third = playList->createPlayListItemAtPositionUI(shortRegion, 1.75 * length, clocks);
+            auto fourth = playList->createPlayListItemUI(shortRegion, 3);
+            auto fifth = playList->createPlayListItemAtPositionUI(shortRegion, 5.0 * length, clocks);
+            REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(length));
+            REQUIRE(fourth->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+            REQUIRE(playList->getPlayListItem(4) == fifth);
+
+            auto inserted = playList->createPlayListItemUI(region, 1);
+
+            THEN("each gap takes up part of the shift until none is left") {
+                REQUIRE(playList->getPlayListItem(1) == inserted);
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(length));
+                // displaced by the whole length
+                REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                // the gap of half a clip is used up, half the shift remains
+                REQUIRE(third->getAbsolutePosition(clocks) == Catch::Approx(2.25 * length));
+                REQUIRE(fourth->getAbsolutePosition(clocks) == Catch::Approx(2.5 * length));
+                // the wide gap takes the rest
+                REQUIRE(fifth->getAbsolutePosition(clocks) == Catch::Approx(5.0 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
+        WHEN("an item is inserted in front of clips that overlap") {
+            auto regions = region->getResourceGroup()->getAudioRegionContainer();
+            auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                     juce::Range<double>(0.0, 0.25 * length),
+                                                     track,
+                                                     region->getResourceGroup(),
+                                                     region,
+                                                     clocks);
+            REQUIRE(shortRegion != nullptr);
+            // each clip starts a quarter before the end of the one in front
+            auto second = playList->createPlayListItemAtPositionUI(region, 0.75 * length, clocks);
+            auto third = playList->createPlayListItemAtPositionUI(region, 1.5 * length, clocks);
+            REQUIRE(playList->getPlayListItem(1) == second);
+            REQUIRE(playList->getPlayListItem(2) == third);
+
+            auto inserted = playList->createPlayListItemUI(shortRegion, 1);
+
+            THEN("the clips behind it move as one and keep their overlap") {
+                REQUIRE(playList->getPlayListItem(1) == inserted);
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(0.75 * length));
+                REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(third->getAbsolutePosition(clocks) == Catch::Approx(1.75 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
+        WHEN("an item is inserted between two clips with a gap between them") {
+            auto regions = region->getResourceGroup()->getAudioRegionContainer();
+            const auto shortLength = 0.25 * length;
+            auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                     juce::Range<double>(0.0, shortLength),
+                                                     track,
+                                                     region->getResourceGroup(),
+                                                     region,
+                                                     clocks);
+            REQUIRE(shortRegion != nullptr);
+            // the first clip, a gap of half its length, then two clips back to back
+            auto second = playList->createPlayListItemAtPositionUI(region, 1.5 * length, clocks);
+            auto third = playList->createPlayListItemUI(region, 2);
+            REQUIRE(third->getAbsolutePosition(clocks) == Catch::Approx(2.5 * length));
+
+            AND_WHEN("it fits into the gap") {
+                auto inserted = playList->createPlayListItemUI(shortRegion, 1);
+
+                THEN("it follows the clip in front of it and nothing moves") {
+                    REQUIRE(playList->getPlayListItem(1) == inserted);
+                    REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(length));
+                    REQUIRE(first->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                    REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+                    REQUIRE(third->getAbsolutePosition(clocks) == Catch::Approx(2.5 * length));
+                }
+            }
+
+            AND_WHEN("it is longer than the gap") {
+                auto inserted = playList->createPlayListItemUI(region, 1);
+
+                THEN("it follows the clip in front of it and the clips behind move by what the gap lacks") {
+                    REQUIRE(playList->getPlayListItem(1) == inserted);
+                    REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(length));
+                    REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                    REQUIRE(third->getAbsolutePosition(clocks) == Catch::Approx(3.0 * length));
+                    REQUIRE(playList->sortedByPosition());
+                }
+            }
+        }
+
+        WHEN("an item is inserted before a first clip that leaves room in front of it") {
+            first->setAbsolutePosition(2.0 * length, clocks);
+            auto second = playList->createPlayListItemUI(region, playList->getNumItems());
+            REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(3.0 * length));
+
+            auto inserted = playList->createPlayListItemUI(region, 0);
+
+            THEN("it takes the room and nothing moves") {
+                REQUIRE(playList->getPlayListItem(0) == inserted);
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(first->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(3.0 * length));
+            }
+        }
+
+        WHEN("an item is inserted in the middle of a long play list") {
+            // long enough for a sort to leave its small-range path: the
+            // new clip starts where the one it displaces starts and has to
+            // stay in front of it
+            std::vector<std::shared_ptr<PlayListItem>> before { first };
+            for (int i = 1; i < 64; ++i)
+                before.push_back(playList->createPlayListItemUI(region, playList->getNumItems()));
+
+            auto inserted = playList->createPlayListItemUI(region, 32);
+
+            THEN("it sits at its index and every clip behind it moved by its length") {
+                REQUIRE(playList->getNumItems() == 65);
+                REQUIRE(playList->getPlayListItem(32) == inserted);
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(32.0 * length));
+                for (int i = 0; i < 64; ++i) {
+                    REQUIRE(playList->getPlayListItem(i < 32 ? i : i + 1) == before[static_cast<size_t>(i)]);
+                    REQUIRE(before[static_cast<size_t>(i)]->getAbsolutePosition(clocks)
+                            == Catch::Approx((i < 32 ? i : i + 1) * length).margin(1.0e-9));
+                }
+            }
+        }
+
         WHEN("an item is placed at a free position further down the timeline") {
             const auto position = 3.0 * length;
             auto placed = playList->createPlayListItemAtPositionUI(region, position, clocks);
@@ -155,6 +294,107 @@ SCENARIO("play list items are created from regions and keep their order", "[engi
             THEN("neither the clip nor the region is left") {
                 REQUIRE(playList->getNumItems() == 0);
                 REQUIRE(regions->getNumRegions() == 0);
+            }
+        }
+    }
+}
+
+// Reordering a row of the play list (movePlayListItemBefore): the clip takes
+// its new place and the clips it passes take up the room it left, so a
+// play list without gaps stays without gaps.
+SCENARIO("moving a play list item to another row leaves no gap", "[engine][playlist][move]")
+{
+    TestEngine engine;
+
+    auto inFile = File(String(CURRENT_SOURCE_DIR) + String("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE(inFile.existsAsFile());
+
+    GIVEN("clips A, B and C back to back, B shorter than the others") {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto a = playList->getPlayListItem(0);
+        auto region = a->getRegion();
+        const auto length = a->getDurationTime(clocks);
+        const auto shortLength = 0.25 * length;
+
+        auto regions = region->getResourceGroup()->getAudioRegionContainer();
+        auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                 juce::Range<double>(0.0, shortLength),
+                                                 track,
+                                                 region->getResourceGroup(),
+                                                 region,
+                                                 clocks);
+        REQUIRE(shortRegion != nullptr);
+        auto b = playList->createPlayListItemUI(shortRegion, 1);
+        auto c = playList->createPlayListItemUI(region, 2);
+        REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(length));
+        REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(length + shortLength));
+        const auto totalLength = playList->getTotalLength(clocks);
+
+        auto requireOrder = [&] (std::vector<std::shared_ptr<PlayListItem>> order)
+        {
+            auto position = 0.0;
+            for (size_t i = 0; i < order.size(); ++i) {
+                REQUIRE(playList->getPlayListItem(static_cast<int>(i)) == order[i]);
+                REQUIRE(order[i]->getAbsolutePosition(clocks) == Catch::Approx(position).margin(1.0e-9));
+                position += order[i]->getDurationTime(clocks);
+            }
+            REQUIRE(playList->getTotalLength(clocks) == Catch::Approx(totalLength));
+            REQUIRE(playList->sortedByPosition());
+        };
+
+        WHEN("C is moved before B") {
+            playList->movePlayListItemBefore(2, 1);
+            THEN("the order is A, C, B without a gap") { requireOrder({ a, c, b }); }
+        }
+
+        WHEN("C is moved before A") {
+            playList->movePlayListItemBefore(2, 0);
+            THEN("the order is C, A, B without a gap") { requireOrder({ c, a, b }); }
+        }
+
+        WHEN("B is moved before A") {
+            playList->movePlayListItemBefore(1, 0);
+            THEN("the order is B, A, C without a gap") { requireOrder({ b, a, c }); }
+        }
+
+        WHEN("A is moved before C") {
+            playList->movePlayListItemBefore(0, 2);
+            THEN("the order is B, A, C without a gap") { requireOrder({ b, a, c }); }
+        }
+
+        WHEN("A is moved to the end") {
+            playList->movePlayListItemBefore(0, 3);
+            THEN("the order is B, C, A without a gap") { requireOrder({ b, c, a }); }
+        }
+
+        WHEN("B is moved to the end") {
+            playList->movePlayListItemBefore(1, 3);
+            THEN("the order is A, C, B without a gap") { requireOrder({ a, c, b }); }
+        }
+
+        WHEN("a clip is moved to where it already is") {
+            playList->movePlayListItemBefore(1, 1);
+            playList->movePlayListItemBefore(1, 2);
+            THEN("nothing changes") { requireOrder({ a, b, c }); }
+        }
+
+        WHEN("a fourth clip sits behind a gap and B is moved before A") {
+            auto d = playList->createPlayListItemAtPositionUI(shortRegion, 4.0 * length, clocks);
+            REQUIRE(playList->getPlayListItem(3) == d);
+            playList->movePlayListItemBefore(1, 0);
+
+            THEN("the clips in front of the gap swap and the clip behind it stays") {
+                REQUIRE(playList->getPlayListItem(0) == b);
+                REQUIRE(playList->getPlayListItem(1) == a);
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(shortLength));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(length + shortLength));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(4.0 * length));
             }
         }
     }

@@ -70,34 +70,45 @@ std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemUI(std::share
     return playListItem;
 }
 
+// Where an item of the given length goes between two neighbours (either may
+// be missing), in clocks.
+static double insertPosition(const PlayListItem* itemInFront, const PlayListItem* itemBehind, double length)
+{
+    // at the end it follows the last item
+    if (itemBehind == nullptr)
+        return itemInFront != nullptr ? itemInFront->getAbsolutePositionRange(audium::clocks).getEnd() : 0.0;
+
+    auto pos = itemBehind->getAbsolutePositionRange(audium::clocks).getStart();
+
+    // between two items it follows the one in front of it, so a gap
+    // between them is put to use; where the two overlap it starts with the
+    // item behind, or it would sort behind that one
+    if (itemInFront != nullptr)
+        return std::min(pos, itemInFront->getAbsolutePositionRange(audium::clocks).getEnd());
+
+    // at the begin it takes the room in front of the first item, if it fits
+    if (pos - length >= 0.0)
+        pos -= length;
+
+    return pos;
+}
+
 std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItem(std::shared_ptr<AudioRegion> audioRegion,
                                                                     int insertIndex)
 {
     jassert( insertIndex >= 0);
     jassert( insertIndex <= playListItems.size());
     
-    auto itemBefore = getPlayListItem(insertIndex);
-    auto thisIsTheEnd = (playListItems.size() > 0) ? playListItems.objects.back()->getAbsolutePositionRange(audium::clocks).getEnd() : 0.0;
+    auto itemBehind = getPlayListItem(insertIndex);
+    auto itemInFront = getPlayListItem(insertIndex - 1);
     
     auto playListItem = std::shared_ptr<PlayListItem>(new PlayListItem(*this,
                                                                        audioRegion,
                                                                        audioRegion->getAudioTrack()->getSelectionManager()));
     playListItems.objects.insert(playListItems.objects.begin() + insertIndex, playListItem);
     
-    auto pos = 0.0;
-    
-    if (itemBefore != nullptr)
-        pos = itemBefore->getAbsolutePositionRange(audium::clocks).getStart();
-    else
-        pos = thisIsTheEnd;
-    
-    
-    // in case we insert at begin
-    if (insertIndex == 0) {
-        auto length = playListItem->getAbsolutePositionRange(audium::clocks).getLength();
-        if (pos - length >= 0.0)
-            pos -= length;
-    }
+    auto pos = insertPosition(itemInFront.get(), itemBehind.get(),
+                              playListItem->getAbsolutePositionRange(audium::clocks).getLength());
     
     playListItem->setAbsolutePosition(pos, audium::clocks);
     
@@ -132,27 +143,38 @@ std::shared_ptr<PlayListItem> PlayListContainer::clonePlayListItem(std::shared_p
 
 void PlayListContainer::movePlayListItemsPosition(int startIndex)
 {
-    // make way for the item at startIndex: every following item that starts
-    // before the end of the one in front of it moves right by the new item's
-    // length, up to the first gap wide enough to leave the rest in place
+    // make way for the item at startIndex: the items behind it move right
+    // only as far as it reaches into them. Every gap on the way takes up
+    // part of the shift, and where none is left the rest stays in place.
+    if (startIndex < 0 || startIndex + 1 >= static_cast<int>(playListItems.size()))
+        return;
+
     auto context = audium::clocks;
     auto item = playListItems.objects.begin() + startIndex;
-    if (item != playListItems.objects.end()) {
-        auto range = (*item)->getAbsolutePositionRange(context);
-        auto length = range.getLength();
-        auto occupiedEnd = range.getEnd();
 
-        for (auto iter = item + 1; iter != playListItems.objects.end(); iter++) {
-            // an item still at its old position is compared with the moved
-            // end of its predecessor, so a new item longer than the one it
-            // displaces cannot jump over the items behind it
-            if ((*iter)->getAbsolutePosition(context) >= occupiedEnd)
-                break;
+    // positions are sums, so "no shift left" must not hang on the last bit
+    const auto tolerance = 1.0e-6;
 
-            (*iter)->moveAbsolutePosition(length, context);
-            occupiedEnd = (*iter)->getAbsolutePositionRange(context).getEnd();
-        }
+    auto shift = (*item)->getAbsolutePositionRange(context).getEnd()
+               - (*(item + 1))->getAbsolutePosition(context);
+    // the furthest end so far of the items moved, where they were before
+    auto occupiedEnd = (*(item + 1))->getAbsolutePosition(context);
+
+    for (auto iter = item + 1; iter != playListItems.objects.end(); iter++) {
+        const auto range = (*iter)->getAbsolutePositionRange(context);
+
+        // overlapping items (a crossfade) leave no gap and move as one
+        const auto gap = range.getStart() - occupiedEnd;
+        if (gap > 0.0)
+            shift -= gap;
+
+        if (shift <= tolerance)
+            break;
+
+        (*iter)->moveAbsolutePosition(shift, context);
+        occupiedEnd = std::max(occupiedEnd, range.getEnd());
     }
+
     jassert(sortedByPosition());
 }
 
@@ -163,33 +185,39 @@ void PlayListContainer::movePlayListItemBefore(int currentIndex, int indexOfItem
     jassert(getPlayListItem(currentIndex));
     
     auto currentItem = getPlayListItem(currentIndex);
-    auto beforeItem = getPlayListItem(indexOfItemToPlaceBefore);
+    if (currentItem == nullptr)
+        return;
 
-    auto newPos = 0.0;
-    if (beforeItem != nullptr)
-        newPos = beforeItem->getAbsolutePosition(context);
-    else
-        newPos = playListItems.objects.back()->getAbsolutePositionRange(context).getEnd();
-    
-    audium::MoveItemBefore(playListItems.objects,
-                           currentIndex,
-                           indexOfItemToPlaceBefore);
-    
+    // in front of itself or of the item behind it: that is where it is
+    if (indexOfItemToPlaceBefore == currentIndex || indexOfItemToPlaceBefore == currentIndex + 1)
+        return;
 
-    // set the new position of the dragged (current) item:
-    currentItem->setAbsolutePosition(newPos, context);
-    
+    auto& items = playListItems.objects;
+    const auto range = currentItem->getAbsolutePositionRange(context);
+    const auto movesBack = indexOfItemToPlaceBefore > currentIndex;
 
-    // move all other items to the right by duration of current item
-    if (beforeItem != nullptr) {
-        auto startIndex = getPlayListItemIndex(beforeItem.get());
-        for (auto iter = playListItems.objects.begin() + startIndex; iter != playListItems.objects.end(); iter++) {
-            (*iter)->moveAbsolutePosition(currentItem->getDurationTime(context), context);
-        }
+    items.erase(items.begin() + currentIndex);
+    const auto insertIndex = juce::jlimit(0, static_cast<int>(items.size()),
+                                          movesBack ? indexOfItemToPlaceBefore - 1 : indexOfItemToPlaceBefore);
+
+    // an item moved towards the end leaves a hole the items it passes
+    // close: they move left by its length, or by less where it overlapped
+    // the next one. Moved towards the begin, the hole lies behind its new
+    // place and takes up the shift that makes way for it there.
+    if (movesBack) {
+        const auto hole = juce::jlimit(0.0, range.getLength(),
+                                       items[static_cast<size_t>(currentIndex)]->getAbsolutePosition(context) - range.getStart());
+        for (auto i = currentIndex; i < insertIndex; ++i)
+            items[static_cast<size_t>(i)]->moveAbsolutePosition(-hole, context);
     }
-    
+
+    auto itemInFront = getPlayListItem(insertIndex - 1);
+    auto itemBehind = getPlayListItem(insertIndex);
+    items.insert(items.begin() + insertIndex, currentItem);
+    currentItem->setAbsolutePosition(insertPosition(itemInFront.get(), itemBehind.get(), range.getLength()), context);
+
     sortByPosition();
-    
+    movePlayListItemsPosition(getPlayListItemIndex(currentItem.get()));
 }
 
 bool PlayListContainer::deletePlayListItem(PlayListItem* playListItem, bool deleteRegion) {
@@ -411,7 +439,7 @@ void PlayListContainer::sortByPosition()
     // stable: an item inserted at the position of the one it displaces has
     // to stay in front of it
     std::stable_sort(playListItems.objects.begin(), playListItems.objects.end(),
-              [](const std::shared_ptr<PlayListItem> i1, const std::shared_ptr<PlayListItem> i2)
+              [](const std::shared_ptr<PlayListItem>& i1, const std::shared_ptr<PlayListItem>& i2)
               {
         return (i1->getAbsolutePosition(audium::clocks) < i2->getAbsolutePosition(audium::clocks));
     });

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 696" width="960" height="696" role="img" aria-label="Dropping a region between two playlist rows, three cases. One: the region fits into the gap behind the clip in front of it and nothing moves. Two: the region is longer than the gap and the clips behind it move right by the missing amount. Three: the clips behind the region move right until a gap further down takes up the shift, and the clip behind that gap stays.">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#bdbdbd"/>
+    </marker>
+  </defs>
+  <rect width="960" height="696" rx="12" fill="#0d0d0d"/>
+  <g font-family="Mulish, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<text x="40" y="44" font-size="15" font-weight="600" fill="#f2f2f2">The region fits into a gap</text>
+<text x="40" y="63" font-size="12.5" fill="#8a8a8a">It follows the clip in front of it. Nothing else moves.</text>
+<text x="106" y="128" font-size="12" fill="#8a8a8a" text-anchor="end">Before</text>
+<line x1="120" y1="145" x2="926" y2="145" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<text x="106" y="192" font-size="12" fill="#8a8a8a" text-anchor="end">After</text>
+<line x1="120" y1="209" x2="926" y2="209" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<rect x="121" y="106" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="128" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="106" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="128" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="617" y="106" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="709.0" y="128" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<line x1="430" y1="98" x2="430" y2="144" stroke="#4fc3f7" stroke-width="2"/><path d="M424,92 L436,92 L430,101 z" fill="#4fc3f7"/>
+<rect x="442" y="78" width="122" height="20" rx="4" fill="none" stroke="#4fc3f7" stroke-dasharray="4 3"/><text x="504.0" y="92" font-size="12" font-weight="600" fill="#4fc3f7" text-anchor="middle">X</text>
+<rect x="121" y="170" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="192" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="170" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="192" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="431" y="170" width="122" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="492.0" y="192" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">X</text>
+<rect x="617" y="170" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="709.0" y="192" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<text x="40" y="256" font-size="15" font-weight="600" fill="#f2f2f2">The region is longer than the gap</text>
+<text x="40" y="275" font-size="12.5" fill="#8a8a8a">The clips behind it move right, only by what the gap lacks.</text>
+<text x="106" y="340" font-size="12" fill="#8a8a8a" text-anchor="end">Before</text>
+<line x1="120" y1="357" x2="926" y2="357" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<text x="106" y="404" font-size="12" fill="#8a8a8a" text-anchor="end">After</text>
+<line x1="120" y1="421" x2="926" y2="421" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<rect x="121" y="318" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="340" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="318" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="340" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="493" y="318" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="585.0" y="340" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<rect x="679" y="318" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="740.0" y="340" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">D</text>
+<line x1="430" y1="310" x2="430" y2="356" stroke="#4fc3f7" stroke-width="2"/><path d="M424,304 L436,304 L430,313 z" fill="#4fc3f7"/>
+<rect x="442" y="290" width="184" height="20" rx="4" fill="none" stroke="#4fc3f7" stroke-dasharray="4 3"/><text x="535.0" y="304" font-size="12" font-weight="600" fill="#4fc3f7" text-anchor="middle">X</text>
+<rect x="121" y="382" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="404" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="382" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="404" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="431" y="382" width="184" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="523.0" y="404" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">X</text>
+<rect x="617" y="382" width="184" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="709.0" y="404" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<line x1="697.0" y1="374" x2="721.0" y2="374" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="803" y="382" width="122" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="864.0" y="404" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">D</text>
+<line x1="852.0" y1="374" x2="876.0" y2="374" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="40" y="468" font-size="15" font-weight="600" fill="#f2f2f2">A gap further down takes up the shift</text>
+<text x="40" y="487" font-size="12.5" fill="#8a8a8a">Clips move right until a gap has room for the shift. Everything behind that gap stays.</text>
+<text x="106" y="552" font-size="12" fill="#8a8a8a" text-anchor="end">Before</text>
+<line x1="120" y1="569" x2="926" y2="569" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<text x="106" y="616" font-size="12" fill="#8a8a8a" text-anchor="end">After</text>
+<line x1="120" y1="633" x2="926" y2="633" stroke="#2a2a2a" stroke-dasharray="2 4"/>
+<rect x="121" y="530" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="552" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="530" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="368.0" y="552" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<rect x="431" y="530" width="122" height="34" rx="5" fill="#161616" stroke="#555"/><text x="492.0" y="552" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<rect x="679" y="530" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="771.0" y="552" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">D</text>
+<line x1="306" y1="522" x2="306" y2="568" stroke="#4fc3f7" stroke-width="2"/><path d="M300,516 L312,516 L306,525 z" fill="#4fc3f7"/>
+<rect x="318" y="502" width="122" height="20" rx="4" fill="none" stroke="#4fc3f7" stroke-dasharray="4 3"/><text x="380.0" y="516" font-size="12" font-weight="600" fill="#4fc3f7" text-anchor="middle">X</text>
+<rect x="121" y="594" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="213.0" y="616" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">A</text>
+<rect x="307" y="594" width="122" height="34" rx="5" fill="#10303d" stroke="#4fc3f7"/><text x="368.0" y="616" font-size="14" font-weight="600" fill="#4fc3f7" text-anchor="middle">X</text>
+<rect x="431" y="594" width="122" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="492.0" y="616" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">B</text>
+<line x1="480.0" y1="586" x2="504.0" y2="586" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="555" y="594" width="122" height="34" rx="5" fill="#161616" stroke="#bdbdbd"/><text x="616.0" y="616" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">C</text>
+<line x1="604.0" y1="586" x2="628.0" y2="586" stroke="#bdbdbd" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="679" y="594" width="184" height="34" rx="5" fill="#161616" stroke="#555"/><text x="771.0" y="616" font-size="14" font-weight="600" fill="#f2f2f2" text-anchor="middle">D</text>
+<rect x="40" y="666" width="26" height="16" rx="3" fill="#10303d" stroke="#4fc3f7"/>
+<text x="74" y="679" font-size="12" fill="#8a8a8a">region you dropped</text>
+<rect x="370" y="666" width="26" height="16" rx="3" fill="#161616" stroke="#bdbdbd"/>
+<text x="404" y="679" font-size="12" fill="#8a8a8a">clip that made way</text>
+<rect x="550" y="666" width="26" height="16" rx="3" fill="#161616" stroke="#555"/>
+<text x="584" y="679" font-size="12" fill="#8a8a8a">clip that stayed</text>
+  </g>
+</svg>
