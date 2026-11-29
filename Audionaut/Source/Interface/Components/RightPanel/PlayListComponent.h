@@ -62,7 +62,7 @@ public:
     
     void handleAsyncUpdate() override
     {
-        playListTableListBox->updateContent();
+        refreshRows();
     }
     
     void updateInsertLines(const SourceDetails &dragSourceDetails);
@@ -107,10 +107,7 @@ public:
         audioTrack = audioTrack_;
         playListTableListBoxModel->setAudioTrack(audioTrack_);
         
-        // the rows first: the selection is set by row number
-        playListTableListBox->updateContent();
-        updateSelection();
-        playListTableListBox->repaint();
+        refreshRows();
     }
 
     /**
@@ -121,17 +118,29 @@ public:
      */
     void updateRows()
     {
-        if (! playListTableListBoxModel->rowsOutOfDate())
-            return;
-
-        playListTableListBox->updateContent();
-        updateSelection();
-        playListTableListBox->repaint();
+        if (playListTableListBoxModel->rowsOutOfDate())
+            refreshRows();
     }
     
     std::shared_ptr<audium::AudioTrack> getAudioTrack() const { return audioTrack; }
 
 private:
+    /**
+     * Reads the rows anew and sets the selection on them. The rows come
+     * first, as the selection is set by row number; what the table makes
+     * of its old selection while the rows change is not a selection
+     * anyone made (see PlayListTableListBoxModel::selectedRowsChanged).
+     */
+    void refreshRows()
+    {
+        {
+            const juce::ScopedValueSetter<bool> refreshing (playListTableListBoxModel->refreshingRows, true);
+            playListTableListBox->updateContent();
+        }
+        updateSelection();
+        playListTableListBox->repaint();
+    }
+
     /**
      * The track's name over its playlist, drawn as the track's header in the
      * arrangement and the band over its mixer strips: the name in the

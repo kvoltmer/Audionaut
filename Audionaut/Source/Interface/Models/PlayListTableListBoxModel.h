@@ -184,6 +184,14 @@ public:
     
     void selectedRowsChanged (int lastRowSelected) override
     {
+        // The table drops selected rows itself when a refresh leaves it
+        // fewer rows (a gap row gone while a clip is dragged): those row
+        // numbers are of the rows before, and reading a selection from
+        // them would deselect the clip under the mouse. The component sets
+        // the selection anew after its refresh.
+        if (refreshingRows)
+            return;
+
         // the clips' selection goes to the project, the gaps' stays here
         // (see rowsForSelection)
         auto selectedRows = listBox->getSelectedRows();
@@ -214,6 +222,9 @@ public:
 
     
     std::shared_ptr<PlayListTableListBox> listBox;
+
+    /// Set by the component while it refreshes the table's rows; see selectedRowsChanged().
+    bool refreshingRows = false;
     
     std::shared_ptr<audium::AudiumEngine> getAudiumEngine() const { return audiumEngine; }
     std::shared_ptr<audium::PlayListContainer> getPlayListContainer() const { return audioTrack->getPlayListContainer(); }

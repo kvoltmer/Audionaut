@@ -819,7 +819,7 @@ std::vector<DspClipData> AudioTrack::getDspClipVector() const
     return result;
 }
 
-void AudioTrack::dropSelectedAudioRegions(int insertIndex)
+void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
 {
     auto selectedObjects = getSelectionManager()->getSelectedObjects();
     
@@ -835,8 +835,18 @@ void AudioTrack::dropSelectedAudioRegions(int insertIndex)
                                                                               region);
             }
             
-            playListContainer->createPlayListItemUI(newRegion, insertIndex);
-            insertIndex++;
+            auto item = playListContainer->createPlayListItemUI(newRegion, place, itemIndex);
+            const auto index = playListContainer->getPlayListItemIndex(item.get());
+
+            // the next one follows it: into what is left of the gap, in
+            // front of the item behind that gap, or else directly behind it
+            if (place == PlayListPlace::intoGapBeforeItem) {
+                itemIndex = index + 1;
+            }
+            else {
+                place = PlayListPlace::afterItem;
+                itemIndex = index;
+            }
         }
     }
 }

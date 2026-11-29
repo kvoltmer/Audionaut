@@ -22,6 +22,32 @@ class VoiceSourceContainer;
 class AudioChannel;
 
 /**
+ * @brief Where an item goes in a play list, relative to another item.
+ *
+ * The play list reads as a row of clips and the gaps between them, and a
+ * gap is an element of that row like a clip:
+ *
+ * - beforeItem: directly in front of the item, ending where it starts. A
+ *   gap in front of the item shrinks by the new item's length and nothing
+ *   moves.
+ * - afterItem: directly behind the item. A gap behind the item shrinks by
+ *   the new item's length and nothing moves.
+ * - intoGapBeforeItem: in place of the gap in front of the item. It starts
+ *   where the gap starts, and the item and everything behind it follow it
+ *   directly: they move left by what is left of the gap.
+ *
+ * In all three, a gap shorter than the new item (or none at all) is used
+ * up, and everything behind moves right by what it lacks. Whatever moves,
+ * moves by the same amount, so the other gaps keep their width.
+ */
+enum class PlayListPlace
+{
+    beforeItem,
+    afterItem,
+    intoGapBeforeItem
+};
+
+/**
  * \class PlayListContainer
  * \brief Manages a collection of playlist items for an audio track.
  *
@@ -49,11 +75,27 @@ public:
     std::shared_ptr<PlayListItem> createPlayListItemAtPositionUI(std::shared_ptr<AudioRegion> audioRegion,
                                                                  double position,
                                                                  audium::TimeContextType context);
+    /// Places a new item of the region; see PlayListPlace.
+    std::shared_ptr<PlayListItem> createPlayListItemUI(std::shared_ptr<AudioRegion> region,
+                                                       PlayListPlace place,
+                                                       int itemIndex);
+    /// In front of the item with this index, behind the last one for an
+    /// index past the end.
     std::shared_ptr<PlayListItem> createPlayListItemUI(std::shared_ptr<AudioRegion> region,
                                                        int indexOfItemToPlaceBefore);
     
     std::shared_ptr<PlayListItem> clonePlayListItem(std::shared_ptr<PlayListItem> item);
     
+    /**
+     * @brief Moves an item to another place of the play list; see PlayListPlace.
+     *
+     * The item leaves no gap where it was: everything behind it moves left
+     * by its length first. Indices are those before the move.
+     * @return False when the item is where it was (a place relative to itself).
+     */
+    bool movePlayListItem(int currentIndex, PlayListPlace place, int itemIndex);
+    /// In front of the item with this index, behind the last one for an
+    /// index past the end.
     void movePlayListItemBefore(int currentIndex, int indexOfItemToPlaceBefore);
 
     /**
@@ -103,8 +145,9 @@ public:
     
     double findNextFreePosition(double position, audium::TimeContextType context) const;
     
-    // move all playlist items at start index
-    void movePlayListItemsPosition(int startIndex);
+    // Puts an item that is not in the list at a place of it and makes
+    // way for it; returns its index.
+    int placeItem(std::shared_ptr<PlayListItem> item, PlayListPlace place, int itemIndex);
 
     // Gives each of selectedItemsIn a symmetric crossfade with the neighbour
     // it partially overlaps on either side: the left clip fades out and the

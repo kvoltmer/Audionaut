@@ -59,8 +59,8 @@ void PlayListTableListBoxItem::updateInsertLines(const juce::DragAndDropTarget::
 {
     const auto row = playListModel->getRow(rowNumber);
 
-    // a drop anywhere on a gap goes between the clips around it, so the
-    // whole row is the target
+    // a drop anywhere on a gap goes into the gap, so the whole row is the
+    // target; the lines of the clip rows around it keep the gap
     if (row.isGap)
     {
         insertBefore = false;
@@ -70,14 +70,10 @@ void PlayListTableListBoxItem::updateInsertLines(const juce::DragAndDropTarget::
         return;
     }
 
-    auto before = dragSourceDetails.localPosition.y < getHeight() / 2;
-    auto insertIndex = row.itemIndex + (before ? 0 : 1);
-    
+    // a clip dragged over its own row is where it is
     if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
     {
-        const auto sourceIndex = item->getItemIndex();
-        if (row.itemIndex == sourceIndex ||
-            sourceIndex == insertIndex)
+        if (row.itemIndex == item->getItemIndex())
         {
             repaint();
             return;
@@ -106,12 +102,14 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     // Undo: store old state
     auto action = std::make_unique<audium::UndoableContainerAction>(playListModel->getAudioTrack()->getAudioTrackContainer());
     
-    // a clip row takes the drop in front of or behind its clip, a gap row
-    // in front of the clip behind the gap - between the two clips around it
+    // The rows read as a sequence of clips and gaps, and a drop goes where
+    // it is made: in front of or behind a clip row's clip - a gap next to
+    // it keeps its width - or into a gap row's gap (see PlayListPlace).
     const auto row = playListModel->getRow(rowNumber);
-    auto before = dragSourceDetails.localPosition.y < getHeight() / 2;
-    auto insertIndex = row.itemIndex + ((row.isGap || before) ? 0 : 1);
-    
+    const auto before = dragSourceDetails.localPosition.y < getHeight() / 2;
+    const auto place = row.isGap ? audium::PlayListPlace::intoGapBeforeItem
+                     : before    ? audium::PlayListPlace::beforeItem
+                                 : audium::PlayListPlace::afterItem;
     
     bool modified = false;
     
@@ -121,19 +119,13 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     }
     else if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
     {
-        // in front of itself or of the clip behind it is where it is already
         const auto sourceIndex = item->getItemIndex();
-        if (sourceIndex >= 0 &&
-            sourceIndex != insertIndex &&
-            sourceIndex + 1 != insertIndex)
-        {
-            playListContainer->movePlayListItemBefore(sourceIndex, insertIndex);
-            modified = true;
-        }
+        if (sourceIndex >= 0)
+            modified = playListContainer->movePlayListItem(sourceIndex, place, row.itemIndex);
     }
     else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
     {
-        playListModel->getAudioTrack()->dropSelectedAudioRegions(insertIndex);
+        playListModel->getAudioTrack()->dropSelectedAudioRegions(place, row.itemIndex);
         modified = true;
     }
     
@@ -150,23 +142,29 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     hideInsertLines();
 }
 
-void PlayListTableListBoxItem::drawLinearProgress (juce::Graphics& g, double progress)
+void PlayListTableListBoxItem::drawPlayCursor (juce::Graphics& g)
 {
-    auto background = playListModel->listBox->findColour(audium::listBoxBackgroundColourId);
-    background = selected ? background.brighter().brighter() : background;
-    if (columnNumber == 1)
-    {
-        auto foreground = selected ? background.darker() : background.brighter();
-        
-        auto barBounds = getLocalBounds().toFloat();
+    // The play position is a cursor that travels across the row: a thin
+    // line with a triangle on top, as in the arrangement. A filled bar
+    // would read as the row's selection.
+    if (columnNumber != 1 || ! playing || progress < 0.0 || progress > 1.0)
+        return;
 
-        if (progress >= 0.0f && progress <= 1.0f)
-        {
-            barBounds.setWidth (barBounds.getWidth() * (float) progress);
-            g.setColour (foreground);
-            g.fillRoundedRectangle (barBounds, (float) 1.f);
-        }
-    }
+    const auto lineWidth = 1.5f;
+    const auto head = 7.0f;   // width of the triangle, its height is half of it
+    const auto bounds = getLocalBounds().toFloat();
+    const auto x = juce::jlimit (lineWidth * 0.5f,
+                                 bounds.getWidth() - lineWidth * 0.5f,
+                                 bounds.getWidth() * (float) progress);
+
+    g.setColour (juce::Colours::white.withAlpha (0.85f));
+    g.fillRect (x - lineWidth * 0.5f, 0.0f, lineWidth, bounds.getHeight());
+
+    juce::Path triangle;
+    triangle.addTriangle (x - head * 0.5f, 0.0f,
+                          x + head * 0.5f, 0.0f,
+                          x,               head * 0.5f);
+    g.fillPath (triangle);
 }
 
 void PlayListTableListBoxItem::paintGap(juce::Graphics& g)
@@ -187,10 +185,6 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
         return;
     }
 
-    if (columnNumber == 1) {
-        drawLinearProgress(g, progress);
-    }
-    
     auto container = playListModel->getAudioTrack()->getPlayListContainer();
     if (auto item = container->getPlayListItem(getItemIndex())) {
         juce::String text;
@@ -220,6 +214,9 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
             g.fillRect(0, 0, getWidth(), 3);
         }
     }
+
+    // on top of the name, so the cursor stays visible while it crosses it
+    drawPlayCursor(g);
 }
 
 void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
@@ -294,19 +291,15 @@ void PlayListTableListBoxItem::timerCallback()
     auto itemPlaying = playListModel->getPlayListScheduler()->getPlayListItemIndexAtCurrentPosition(track);
     
     const auto itemIndex = getItemIndex();   // -1 for a gap row: it shows no progress
-    auto theProgress = 0.0;
-    if (itemIndex >= 0 && itemPlaying == itemIndex)
-    {
-        theProgress = playListModel->getPlayListScheduler()->getPlayListItemProgress(track, itemIndex);
-    }
-    else
-    {
-        theProgress = 0.0;
-    }
-    
-    if (progress != theProgress)
+    const auto isPlaying = itemIndex >= 0 && itemPlaying == itemIndex;
+    const auto theProgress = isPlaying
+        ? playListModel->getPlayListScheduler()->getPlayListItemProgress(track, itemIndex)
+        : 0.0;
+
+    if (progress != theProgress || playing != isPlaying)
     {
         progress = theProgress;
+        playing = isPlaying;
         repaint();
     }
 }
