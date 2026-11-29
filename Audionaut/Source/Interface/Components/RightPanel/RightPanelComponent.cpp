@@ -80,6 +80,11 @@ void RightPanelComponent::updateUI(UIContext context)
     resized();
 }
 
+void RightPanelComponent::updatePlayListRows()
+{
+    playListContainerComponent->updateRows();
+}
+
 void RightPanelComponent::readLayoutPreferences()
 {
     auto visible = true;

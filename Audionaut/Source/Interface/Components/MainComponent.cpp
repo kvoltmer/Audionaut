@@ -191,11 +191,14 @@ void MainComponent::actionListenerCallback (const juce::String& message)
     else if (message == audium::updateArrangementAction)
     {
         middlePanelComponent->updateUI(MiddlePanelComponent::ArrangementContext);
+        // a clip moved or changed its length: the play lists' gap rows follow
+        rightPanelComponent->updatePlayListRows();
     }
     else if (message == audium::tempoChanged)
     {
         // tempo-locked clips change their timeline extent with the tempo
         middlePanelComponent->updateUI(MiddlePanelComponent::ArrangementContext);
+        rightPanelComponent->updatePlayListRows();
     }
     else if (message == audium::updateSelection)
     {

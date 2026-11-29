@@ -419,6 +419,7 @@
 		5783A8FA110861F893C3C6CD /* SendList.cpp */ /* SendList.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SendList.cpp; path = ../../Source/Engine/Effects/SendList.cpp; sourceTree = SOURCE_ROOT; };
 		587099C2DDE3FFA2BC297113 /* ClipSpeed.h */ /* ClipSpeed.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClipSpeed.h; path = ../../Source/Engine/PlayList/ClipSpeed.h; sourceTree = SOURCE_ROOT; };
 		588BC50DED1E5F4ADFB3B53B /* PlaybackDefines.h */ /* PlaybackDefines.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlaybackDefines.h; path = ../../Source/Engine/Playback/PlaybackDefines.h; sourceTree = SOURCE_ROOT; };
+		5897BD48F1D06CB672461DCC /* PlayListRows.h */ /* PlayListRows.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListRows.h; path = ../../Source/Interface/Models/PlayListRows.h; sourceTree = SOURCE_ROOT; };
 		58B78975FDC330AC7292D79C /* WaveFormColours.h */ /* WaveFormColours.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = WaveFormColours.h; path = ../../Source/Engine/Group/WaveFormColours.h; sourceTree = SOURCE_ROOT; };
 		59F1471CF62375D58F2A93B4 /* include_juce_core_zlib.c */ /* include_juce_core_zlib.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = include_juce_core_zlib.c; path = ../../JuceLibraryCode/include_juce_core_zlib.c; sourceTree = SOURCE_ROOT; };
 		5A3D8554C8158565929D2EF0 /* CommandSession.h */ /* CommandSession.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = CommandSession.h; path = ../../Source/Cli/CommandSession.h; sourceTree = SOURCE_ROOT; };
@@ -976,6 +977,7 @@
 				3435281A3A1EF0D564ABD16C,
 				08733DF44C724B9C6381E13C,
 				F4CCD042003BA1D9CE67C800,
+				5897BD48F1D06CB672461DCC,
 				7E44DB630C41B875C940DDCD,
 				BA5C39ABAF055C323410DE14,
 				2939FFF512D6CAC49E48AE7D,

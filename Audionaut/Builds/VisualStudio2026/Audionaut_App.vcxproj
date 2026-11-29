@@ -3723,6 +3723,7 @@
     <ClInclude Include="..\..\Source\Interface\Models\ChannelGroupListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\ChannelSubGroupListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\AudioTrackListBoxModel.h"/>
+    <ClInclude Include="..\..\Source\Interface\Models\PlayListRows.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxItem.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\RegionTableListBoxModel.h"/>

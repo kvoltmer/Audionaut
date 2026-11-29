@@ -89,7 +89,9 @@ Two stacked lists, divided by a draggable resizer:
 
 - **Regions** — every named region in the project. This is the pool of
   material you can place on the timeline.
-- **Playlists** — the sequence of clips per track.
+- **Playlists** — the sequence of clips per track, with an empty row for
+  every gap between them. See
+  [Arranging in the playlist](06-editing.md#arranging-in-the-playlist).
 
 ## File Browser
 

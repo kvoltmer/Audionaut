@@ -49,6 +49,12 @@ order. You can arrange a track there without touching the timeline: the
 row you drop on decides the order, and the clips find their positions
 themselves.
 
+Where no clip covers the timeline, the playlist shows an **empty row** -
+between two clips, and in front of the first clip if the track does not
+start at the beginning. Empty rows come and go as you move clips on the
+timeline. Select one and press **Delete** to close the gap: the clips
+behind it move left by its length.
+
 ### Dropping a region between two rows
 
 Drag a region from the Regions list onto the playlist and drop it between
@@ -62,9 +68,10 @@ two rows. The new clip follows the clip in front of it.
 - Clips that overlap each other (a crossfade) move together and keep
   their overlap.
 
-Dropped before the first row, the region goes directly in front of the
-first clip if there is room, and otherwise takes its start and pushes it.
-Dropped after the last row, it follows the last clip.
+Dropped on an empty row, the region goes into that gap, behind the clip
+in front of it. Dropped before the first row, the region goes directly in
+front of the first clip if there is room, and otherwise takes its start
+and pushes it. Dropped after the last row, it follows the last clip.
 
 <figure>
   <img src="img/playlist-drop-region.svg" width="960" alt="Dropping a region between two playlist rows, three cases. One: the region fits into the gap behind the clip in front of it and nothing moves. Two: the region is longer than the gap and the clips behind it move right by the missing amount. Three: the clips behind the region move right until a gap further down takes up the shift, and the clip behind that gap stays.">

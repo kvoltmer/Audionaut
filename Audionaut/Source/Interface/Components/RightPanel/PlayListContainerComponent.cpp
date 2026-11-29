@@ -50,6 +50,13 @@ void PlayListContainerComponent::updateUI(UIContext context)
     }
 }
 
+void PlayListContainerComponent::updateRows()
+{
+    for (auto& playListComponent : playListComponents)
+        if (playListComponent != nullptr)
+            playListComponent->updateRows();
+}
+
 void PlayListContainerComponent::createComponents()
 {
     removeAllChildren();

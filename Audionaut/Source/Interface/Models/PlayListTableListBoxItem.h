@@ -29,13 +29,7 @@ public:
     
     void paint(juce::Graphics& g) override;
     
-    void mouseDrag(const juce::MouseEvent& e) override
-    {
-        if( juce::DragAndDropContainer* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
-        {
-            container->startDragging("PlayListTableListBoxItem", this);
-        }
-    }
+    void mouseDrag(const juce::MouseEvent& e) override;
     
     void mouseDown (const juce::MouseEvent& e) override;
     
@@ -49,6 +43,7 @@ public:
     {
         insertBefore = false;
         insertAfter = false;
+        dropOnGap = false;
         
         repaint();
     }
@@ -85,11 +80,20 @@ public:
     const PlayListTableListBoxModel* getPlayListModel() const { return playListModel; }
     
     std::shared_ptr<audium::PlayListItem> getPlayListItem() const;
+
+    /** True when this row shows a gap between clips rather than a clip. */
+    bool isGapRow() const;
+
+    /** The play list index of the clip this row shows, -1 for a gap row. */
+    int getItemIndex() const;
     
 private:
     
     bool insertAfter = false;
+    void paintGap (juce::Graphics& g);
+
     bool insertBefore = false;
+    bool dropOnGap = false;   // a drag hovers over this gap row
     PlayListTableListBoxModel* playListModel;
     
     int columnNumber = 0;

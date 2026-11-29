@@ -827,6 +827,8 @@
                 file="Source/Interface/Models/AudioTrackListBoxModel.cpp"/>
           <FILE id="eYSeuv" name="AudioTrackListBoxModel.h" compile="0" resource="0"
                 file="Source/Interface/Models/AudioTrackListBoxModel.h"/>
+          <FILE id="PlRows" name="PlayListRows.h" compile="0" resource="0"
+                file="Source/Interface/Models/PlayListRows.h"/>
           <FILE id="eE3Tt0" name="PlayListTableListBoxItem.cpp" compile="1" resource="0"
                 file="Source/Interface/Models/PlayListTableListBoxItem.cpp"/>
           <FILE id="gXfKLs" name="PlayListTableListBoxItem.h" compile="0" resource="0"

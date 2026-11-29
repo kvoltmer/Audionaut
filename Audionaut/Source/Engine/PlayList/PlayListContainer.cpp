@@ -220,6 +220,30 @@ void PlayListContainer::movePlayListItemBefore(int currentIndex, int indexOfItem
     movePlayListItemsPosition(getPlayListItemIndex(currentItem.get()));
 }
 
+bool PlayListContainer::closeGapBefore(int itemIndex)
+{
+    auto context = audium::clocks;
+    auto& items = playListItems.objects;
+    if (itemIndex < 0 || itemIndex >= static_cast<int>(items.size()))
+        return false;
+
+    // an item in front may reach further than its successors (a short clip
+    // inside a long one), so the gap begins at the furthest end of them all
+    auto furthestEnd = 0.0;
+    for (auto i = 0; i < itemIndex; ++i)
+        furthestEnd = std::max(furthestEnd, items[static_cast<size_t>(i)]->getAbsolutePositionRange(context).getEnd());
+
+    const auto gap = items[static_cast<size_t>(itemIndex)]->getAbsolutePosition(context) - furthestEnd;
+    if (gap <= 0.0)
+        return false;
+
+    for (auto i = static_cast<size_t>(itemIndex); i < items.size(); ++i)
+        items[i]->moveAbsolutePosition(-gap, context);
+
+    jassert(sortedByPosition());
+    return true;
+}
+
 bool PlayListContainer::deletePlayListItem(PlayListItem* playListItem, bool deleteRegion) {
     
     if (deleteRegion) {

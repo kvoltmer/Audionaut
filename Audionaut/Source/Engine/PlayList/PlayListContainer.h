@@ -55,6 +55,14 @@ public:
     std::shared_ptr<PlayListItem> clonePlayListItem(std::shared_ptr<PlayListItem> item);
     
     void movePlayListItemBefore(int currentIndex, int indexOfItemToPlaceBefore);
+
+    /**
+     * @brief Closes the gap in front of an item: the item and everything
+     *        behind it move left by the time no item covers in front of it
+     *        (from the begin of the timeline for the first item).
+     * @return False when there is no gap there.
+     */
+    bool closeGapBefore(int itemIndex);
     
     void deletePlayListItem(int atIndex);
     bool deletePlayListItem(PlayListItem* playListItem, bool deleteRegion);

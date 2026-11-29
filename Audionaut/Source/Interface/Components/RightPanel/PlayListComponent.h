@@ -93,8 +93,11 @@ public:
     
     void updateSelection()
     {
-        auto selectedRows = audioTrack->getPlayListContainer()->playListItems.getSelectedRows();
-        playListTableListBox->setSelectedRows(selectedRows, juce::dontSendNotification);
+        // the selected clips' rows - gap rows sit between them (see
+        // PlayListRow) - and the gaps selected in this list
+        const auto selectedItems = audioTrack->getPlayListContainer()->playListItems.getSelectedRows();
+        playListTableListBox->setSelectedRows(playListTableListBoxModel->rowsForSelection(selectedItems),
+                                              juce::dontSendNotification);
 
         header->repaint();   // the selection tint
     }
@@ -104,8 +107,26 @@ public:
         audioTrack = audioTrack_;
         playListTableListBoxModel->setAudioTrack(audioTrack_);
         
-        updateSelection();
+        // the rows first: the selection is set by row number
         playListTableListBox->updateContent();
+        updateSelection();
+        playListTableListBox->repaint();
+    }
+
+    /**
+     * Brings the rows in line with the play list after a clip moved on the
+     * timeline: a gap may have opened, closed or changed its length, and
+     * the order may have changed. Cheap when nothing did, so it can follow
+     * every step of a drag.
+     */
+    void updateRows()
+    {
+        if (! playListTableListBoxModel->rowsOutOfDate())
+            return;
+
+        playListTableListBox->updateContent();
+        updateSelection();
+        playListTableListBox->repaint();
     }
     
     std::shared_ptr<audium::AudioTrack> getAudioTrack() const { return audioTrack; }

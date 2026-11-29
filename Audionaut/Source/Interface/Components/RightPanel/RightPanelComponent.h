@@ -31,6 +31,9 @@ public:
     void resized() override;
     void updateUI(UIContext context = ContentContext);
 
+    /** The play lists follow a change on the timeline: gap rows come, go and change their length. */
+    void updatePlayListRows();
+
 private:
     static constexpr int minPlayListsHeight = 100;    ///< what the region list leaves the playlists above it
     static constexpr int minRegionListHeight = 100;

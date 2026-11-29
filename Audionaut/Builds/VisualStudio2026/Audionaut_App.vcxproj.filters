@@ -5598,6 +5598,9 @@
     <ClInclude Include="..\..\Source\Interface\Models\AudioTrackListBoxModel.h">
       <Filter>Audionaut\Source\Interface\Models</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Models\PlayListRows.h">
+      <Filter>Audionaut\Source\Interface\Models</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxItem.h">
       <Filter>Audionaut\Source\Interface\Models</Filter>
     </ClInclude>

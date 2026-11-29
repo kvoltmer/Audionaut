@@ -400,6 +400,67 @@ SCENARIO("moving a play list item to another row leaves no gap", "[engine][playl
     }
 }
 
+// Deleting a gap row of the play list (closeGapBefore): everything behind
+// the gap moves left by its length, later gaps keep theirs.
+SCENARIO("closing a gap moves the clips behind it left", "[engine][playlist][gap]")
+{
+    TestEngine engine;
+
+    auto inFile = File(String(CURRENT_SOURCE_DIR) + String("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE(inFile.existsAsFile());
+
+    GIVEN("clips A, B, C and D with a gap in front of A, of C and of D") {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto a = playList->getPlayListItem(0);
+        auto region = a->getRegion();
+        const auto length = a->getDurationTime(clocks);
+
+        a->setAbsolutePosition(0.5 * length, clocks);
+        auto b = playList->createPlayListItemUI(region, 1);
+        auto c = playList->createPlayListItemAtPositionUI(region, 4.5 * length, clocks);
+        auto d = playList->createPlayListItemAtPositionUI(region, 7.0 * length, clocks);
+        REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+
+        WHEN("the gap in front of C is closed") {
+            REQUIRE(playList->closeGapBefore(2));
+
+            THEN("C follows B, D keeps its distance to C and the clips in front stay") {
+                REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(0.5 * length));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(2.5 * length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(5.0 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
+        WHEN("the gap in front of the first clip is closed") {
+            REQUIRE(playList->closeGapBefore(0));
+
+            THEN("everything moves to the begin of the timeline") {
+                REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(4.0 * length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(6.5 * length));
+            }
+        }
+
+        WHEN("there is no gap in front of the item, or no such item") {
+            THEN("nothing moves") {
+                REQUIRE_FALSE(playList->closeGapBefore(1));
+                REQUIRE_FALSE(playList->closeGapBefore(4));
+                REQUIRE_FALSE(playList->closeGapBefore(-1));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(7.0 * length));
+            }
+        }
+    }
+}
+
 // A play list item whose region_id points at no region (hand-edited project,
 // or left behind by an older bug) used to be kept with a null region and
 // crashed later - in deinit(), the scheduler, export. It must be dropped on

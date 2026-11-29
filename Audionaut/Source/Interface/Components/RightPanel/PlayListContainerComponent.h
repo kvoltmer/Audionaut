@@ -24,6 +24,9 @@ public:
     void createComponents();
 
     void updateUI(UIContext context = RebuildContext);
+
+    /** The play lists follow a change on the timeline (see PlayListComponent::updateRows). */
+    void updateRows();
     
 private:
     
