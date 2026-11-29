@@ -190,6 +190,16 @@ public:
      */
     bool didLastReadRebuildStructure() const { return lastReadRebuiltStructure; }
 
+    /**
+     * @brief Counts the reads (readFromJson) this container has taken.
+     *
+     * A read may replace the track, clip and region objects, or give the
+     * ones it keeps the state of others. Whoever holds on to such an object
+     * across edits compares the count to learn whether it still stands for
+     * what it stood for (see UndoablePlayListItemAction).
+     */
+    int getReadCount() const { return readCount; }
+
     int getNumItems() const { return static_cast<int>(audioTracks.size());}
     std::shared_ptr<AudioTrack> getAudioTrack(int index) const;
     int getAudioTrackId(std::shared_ptr<const AudioTrack> searchTrack) const;
@@ -339,6 +349,7 @@ private:
     AuxBusContainer auxBuses; ///< The aux buses, in strip order.
     std::atomic<int> publishedNumAudioTrackChannels { 0 }; ///< Channel count as the audio thread reads it.
     bool lastReadRebuiltStructure = false; ///< Set by readFromJson(): tracks or channels were replaced.
+    int readCount = 0; ///< Number of readFromJson() calls; see getReadCount().
 
     AudioRegionAdapter audioRegionAdapter; ///< Audio region adapter for managing regions.
 

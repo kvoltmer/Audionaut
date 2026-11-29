@@ -264,6 +264,8 @@ bool AudioTrackContainer::writeToJson (json& output)
 
 bool AudioTrackContainer::readFromJson (json& input, bool rebuild)
 {
+    ++readCount;
+
     // one plan for the whole read, after every chain and channel is in
     MixerPlanner::ScopedBatch planBatch (mixerPlanner.get());
 

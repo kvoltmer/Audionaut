@@ -14,6 +14,7 @@
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/AudioSources/VoiceSource.h"
 #include "Engine/Project/ProjectFileStore.h"
+#include "Engine/Undo/UndoableEdit.h"
 #include "Engine/Undo/UndoablePlayListItemAction.h"
 #include "Engine/Region/AudioRegion.h"
 #include "Engine/Region/AudioRegionContainer.h"
@@ -378,6 +379,167 @@ SCENARIO("an open clip session does not keep the project alive", "[engine][undo]
         {
             REQUIRE(itemWeak.expired());
             REQUIRE(regionWeak.expired());
+        }
+    }
+}
+
+// A step that adds or removes a track replays the whole project and replaces
+// every clip and region object. A clip step recorded before it used to hold
+// its clips by pointer only, found nothing when its turn came, and the undo
+// manager dropped the history: after "move a clip, add a track" only the
+// track could be undone.
+SCENARIO("a clip step is still undoable after a step that rebuilt the clips", "[engine][undo][playlist][rebuild]")
+{
+    GIVEN("a project with two clips of one region on one track")
+    {
+        TestEngine engine;
+        const auto audioFile = createSlowSawTwoSecondsAudioFile();
+        REQUIRE(audioFile.existsAsFile());
+        REQUIRE(engine->getProjectFileStore()->open(audioFile, nullptr));
+
+        auto container = engine->getAudioTrackContainer();
+        auto undoManager = container->getUndoManager();
+        undoManager->clearUndoHistory();
+
+        // looked up afresh each time: the objects do not survive a rebuild
+        auto playList = [&] { return container->getAudioTrack(0)->getPlayListContainer(); };
+        auto clip = [&] (int index) { return playList()->getPlayListItem(index); };
+        auto regions = [&] { return clip(0)->getRegion()->getResourceGroup()->getAudioRegionContainer(); };
+        auto addTrack = [&]
+        {
+            REQUIRE(applyAsUndoableEdit(*container,
+                                        [&] { return container->createNewAudioTrack("Second") != nullptr; },
+                                        "New Track"));
+        };
+
+        const auto position = clip(0)->getAbsolutePosition(clocks);
+        const auto length = clip(0)->getAbsolutePositionRange(clocks).getLength();
+        const auto regionBefore = clip(0)->getRegionData(clocks);
+        {
+            auto second = playList()->createPlayListItemAtPositionUI(clip(0)->getRegion(), position + length, clocks);
+            REQUIRE(second != nullptr);
+            second->init();
+        }
+        const auto numRegionsBefore = regions()->getNumRegions();
+
+        WHEN("the first clip is moved past the second and a track is added")
+        {
+            {
+                auto item = clip(0);
+                auto action = std::make_unique<UndoablePlayListItemAction>(*container,
+                    std::vector<std::shared_ptr<PlayListItem>>{ item });
+                item->setAbsolutePosition(position + 2.0 * length, clocks);
+                playList()->sortByPosition();
+                action->storeNewState();
+                REQUIRE(undoManager->perform(action.release(), "Move Clip"));
+                undoManager->beginNewTransaction();
+            }
+            addTrack();
+            REQUIRE(container->getNumItems() == 2);
+
+            THEN("both steps undo and redo")
+            {
+                REQUIRE(undoManager->undo());
+                REQUIRE(container->getNumItems() == 1);
+                REQUIRE(clip(0)->getAbsolutePosition(clocks) == Catch::Approx(position + length));
+                REQUIRE(clip(1)->getAbsolutePosition(clocks) == Catch::Approx(position + 2.0 * length));
+
+                REQUIRE(undoManager->canUndo());
+                REQUIRE(undoManager->undo());
+                REQUIRE(playList()->getNumItems() == 2);
+                REQUIRE(clip(0)->getAbsolutePosition(clocks) == Catch::Approx(position).margin(1.0e-9));
+                REQUIRE(clip(1)->getAbsolutePosition(clocks) == Catch::Approx(position + length));
+
+                REQUIRE(undoManager->redo());
+                REQUIRE(clip(0)->getAbsolutePosition(clocks) == Catch::Approx(position + length));
+                REQUIRE(clip(1)->getAbsolutePosition(clocks) == Catch::Approx(position + 2.0 * length));
+
+                REQUIRE(undoManager->redo());
+                REQUIRE(container->getNumItems() == 2);
+                REQUIRE(clip(1)->getAbsolutePosition(clocks) == Catch::Approx(position + 2.0 * length));
+
+                // and once more all the way back, across the rebuilds of the redo
+                REQUIRE(undoManager->undo());
+                REQUIRE(undoManager->undo());
+                REQUIRE(container->getNumItems() == 1);
+                REQUIRE(clip(0)->getAbsolutePosition(clocks) == Catch::Approx(position).margin(1.0e-9));
+                REQUIRE(clip(1)->getAbsolutePosition(clocks) == Catch::Approx(position + length));
+            }
+        }
+
+        WHEN("the first clip is trimmed on a private copy of the region and a track is added")
+        {
+            {
+                auto item = clip(0);
+                auto action = std::make_unique<UndoablePlayListItemAction>(*container,
+                    std::vector<std::shared_ptr<PlayListItem>>{ item, clip(1) });
+                REQUIRE(playList()->detachSharedRegion(*item));
+                item->moveLength(-length / 4.0, clocks);
+                action->storeNewState();
+                REQUIRE(undoManager->perform(action.release(), "Trim Clip"));
+                undoManager->beginNewTransaction();
+            }
+            REQUIRE(regions()->getNumRegions() == numRegionsBefore + 1);
+            addTrack();
+
+            THEN("undo drops the copy again and redo brings it back")
+            {
+                REQUIRE(undoManager->undo());
+                REQUIRE(undoManager->undo());
+                REQUIRE(container->getNumItems() == 1);
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore);
+                REQUIRE(clip(0)->getRegion() == clip(1)->getRegion());
+                REQUIRE(clip(0)->getRegionData(clocks) == regionBefore);
+                REQUIRE(clip(1)->getRegionData(clocks) == regionBefore);
+
+                REQUIRE(undoManager->redo());
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore + 1);
+                REQUIRE(clip(0)->getRegion() != clip(1)->getRegion());
+                REQUIRE(regions()->containsAudioRegion(clip(0)->getRegion().get()));
+                REQUIRE(clip(0)->getRegionData(clocks).getLength() == Catch::Approx(regionBefore.getLength() * 0.75));
+                REQUIRE(clip(1)->getRegionData(clocks) == regionBefore);
+
+                REQUIRE(undoManager->redo());
+                REQUIRE(container->getNumItems() == 2);
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore + 1);
+            }
+        }
+
+        WHEN("a track is added first and the trim on a private copy follows")
+        {
+            addTrack();
+            {
+                auto item = clip(0);
+                auto action = std::make_unique<UndoablePlayListItemAction>(*container,
+                    std::vector<std::shared_ptr<PlayListItem>>{ item, clip(1) });
+                REQUIRE(playList()->detachSharedRegion(*item));
+                item->moveLength(-length / 4.0, clocks);
+                action->storeNewState();
+                REQUIRE(undoManager->perform(action.release(), "Trim Clip"));
+                undoManager->beginNewTransaction();
+            }
+
+            THEN("the copy comes back on redo although the track step rebuilt everything in between")
+            {
+                REQUIRE(undoManager->undo());
+                REQUIRE(undoManager->undo());
+                REQUIRE(container->getNumItems() == 1);
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore);
+
+                REQUIRE(undoManager->redo());
+                REQUIRE(container->getNumItems() == 2);
+                REQUIRE(undoManager->redo());
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore + 1);
+                REQUIRE(clip(0)->getRegion() != clip(1)->getRegion());
+                REQUIRE(regions()->containsAudioRegion(clip(0)->getRegion().get()));
+                REQUIRE(clip(0)->getRegionData(clocks).getLength() == Catch::Approx(regionBefore.getLength() * 0.75));
+                REQUIRE(clip(1)->getRegionData(clocks) == regionBefore);
+
+                // the copy the redo made is part of the project like any other
+                REQUIRE(undoManager->undo());
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore);
+                REQUIRE(clip(0)->getRegion() == clip(1)->getRegion());
+            }
         }
     }
 }

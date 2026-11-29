@@ -42,9 +42,15 @@ namespace audium
  * other region would close a cycle for the steps a PlayListItem holds
  * itself (item -> step -> region -> track -> playlist -> item) and leak them.
  *
- * Items are held weakly: a step whose items were replaced by a rebuilding
- * replay (track added or removed) fails to apply, which makes the undo
- * manager drop its history instead of touching the wrong clips.
+ * Items are held weakly, and only as long as nothing has read the project
+ * anew: a container step (track added or removed, a region dropped on the
+ * play list) replays the project, which replaces the clip and region
+ * objects or hands the ones it keeps the state of others. The step notices
+ * by the container's read count and then finds its clips where they sit in
+ * the project - track and play list index, region by track, resource group
+ * and index - as they did when it last ran. Undo history is linear, so by
+ * the time a step's turn comes the project is back in the state the step
+ * left it in, and those places hold the same clips again.
  */
 struct UndoablePlayListItemAction final : public juce::UndoableAction
 {
@@ -82,11 +88,19 @@ struct UndoablePlayListItemAction final : public juce::UndoableAction
 
     UndoablePlayListItemAction (AudioTrackContainer& container_,
                                 const std::vector<std::shared_ptr<PlayListItem>>& items)
-        : container (container_)
+        : container (container_),
+          readCount (container_.getReadCount())
     {
         for (auto& item : items)
-            if (item != nullptr)
-                entries.push_back ({ item, capture (*item), capture (*item) });
+        {
+            if (item == nullptr)
+                continue;
+
+            Entry entry { item, capture (*item), capture (*item) };
+            entry.address[0] = entry.address[1] = addressOf (*item);
+            entry.oldRegionAddress = addressOf (item->getRegion());
+            entries.push_back (std::move (entry));
+        }
     }
 
     /** Captures the items' current state as the state perform() applies. */
@@ -99,6 +113,7 @@ struct UndoablePlayListItemAction final : public juce::UndoableAction
                 entry.newState = capture (*item);
                 entry.createdRegion = sameRegion (entry.oldState.region, entry.newState.region)
                                           ? nullptr : entry.newState.region.lock();
+                entry.createsRegion = entry.createdRegion != nullptr;
             }
         }
     }
@@ -140,6 +155,21 @@ struct UndoablePlayListItemAction final : public juce::UndoableAction
     }
 
 private:
+    /** Where a clip sits in the project. */
+    struct ItemAddress
+    {
+        int track = -1;
+        int item = -1;
+    };
+
+    /** Where a region sits in the project. */
+    struct RegionAddress
+    {
+        int track = -1;
+        int resourceGroup = -1;
+        int region = -1;
+    };
+
     struct Entry
     {
         std::weak_ptr<PlayListItem> item;
@@ -147,7 +177,52 @@ private:
         State newState;
         // the region copy this step created (see the class comment), if any
         std::shared_ptr<AudioRegion> createdRegion;
+        bool createsRegion = false;
+        // the clip's place while the old [0] and the new [1] state hold: a
+        // move can change its play list index
+        ItemAddress address[2];
+        // the region of the old state; a copy this step creates comes
+        // after it in the region list, so its place holds in both states
+        RegionAddress oldRegionAddress;
     };
+
+    static ItemAddress addressOf (const PlayListItem& item)
+    {
+        const auto region = item.getRegion();
+        const auto track = region != nullptr ? region->getAudioTrack() : nullptr;
+        return { track != nullptr ? track->getId() : -1, item.getId() };
+    }
+
+    static RegionAddress addressOf (const std::shared_ptr<AudioRegion>& region)
+    {
+        if (region == nullptr)
+            return {};
+
+        const auto resourceGroup = region->getResourceGroup();
+        const auto regions = resourceGroup->getAudioRegionContainer();
+        return { region->getAudioTrack()->getId(),
+                 resourceGroup->getId(),
+                 regions->containsAudioRegion (region.get()) ? regions->getRegionId (region) : -1 };
+    }
+
+    std::shared_ptr<PlayListItem> itemAt (const ItemAddress& address) const
+    {
+        if (auto track = container.getAudioTrack (address.track))
+            return track->getPlayListContainer()->getPlayListItem (address.item);
+        return nullptr;
+    }
+
+    std::shared_ptr<AudioRegion> regionAt (const RegionAddress& address) const
+    {
+        if (auto track = container.getAudioTrack (address.track))
+        {
+            const auto resourceGroups = track->getResourceGroups();
+            if (address.resourceGroup >= 0 && address.resourceGroup < static_cast<int> (resourceGroups.size()))
+                return resourceGroups[static_cast<size_t> (address.resourceGroup)]
+                           ->getAudioRegionContainer()->getRegion (address.region);
+        }
+        return nullptr;
+    }
 
     static void restore (PlayListItem& item, const State& state, std::shared_ptr<AudioRegion> region)
     {
@@ -169,32 +244,77 @@ private:
 
     bool apply (bool toNewState)
     {
+        // a read of the project since this step last ran: the objects it
+        // holds are gone or stand for other clips, their places still hold
+        // (see the class comment)
+        const auto replaced = container.getReadCount() != readCount;
+
         std::vector<std::shared_ptr<PlayListItem>> items;
-        std::vector<std::shared_ptr<AudioRegion>> regions;
+        std::vector<std::shared_ptr<AudioRegion>> regions;          // of the state to apply
+        std::vector<std::shared_ptr<AudioRegion>> regionsBefore;    // of the state that holds now
         items.reserve (entries.size());
         regions.reserve (entries.size());
+        regionsBefore.reserve (entries.size());
 
-        // resolve everything first: an expired item or region means the
-        // clips were rebuilt (or the region deleted) since, and a
-        // half-applied step would be worse than none
+        // resolve everything first: a clip or region that cannot be found
+        // means the project is not in the state this step left it in, and
+        // a half-applied step would be worse than none
         for (auto& entry : entries)
         {
-            auto item = entry.item.lock();
-            auto region = (toNewState && entry.createdRegion != nullptr)
-                              ? entry.createdRegion
-                              : (toNewState ? entry.newState.region : entry.oldState.region).lock();
-            if (item == nullptr || region == nullptr)
+            auto item = replaced ? itemAt (entry.address[toNewState ? 0 : 1]) : entry.item.lock();
+            if (item == nullptr || item->getRegion() == nullptr)
                 return false;
+
+            std::shared_ptr<AudioRegion> region;
+            if (toNewState && entry.createdRegion != nullptr)
+                region = entry.createdRegion;
+            else if (! replaced)
+                region = (toNewState ? entry.newState.region : entry.oldState.region).lock();
+            else if (entry.createsRegion)
+                region = regionAt (entry.oldRegionAddress);
+            else
+                region = item->getRegion();     // only a copy changes a clip's region
+
+            if (region == nullptr)
+                return false;
+
+            regionsBefore.push_back (item->getRegion());
             items.push_back (item);
             regions.push_back (region);
         }
 
-        // a region copy made by this step joins the region list with the
-        // new state and leaves it again with the old one
-        for (auto& entry : entries)
-            if (entry.createdRegion != nullptr && toNewState)
-                entry.createdRegion->getResourceGroup()->getAudioRegionContainer()
-                    ->addAudioRegion (entry.createdRegion);
+        for (size_t i = 0; i < entries.size(); ++i)
+        {
+            auto& entry = entries[i];
+            if (! entry.createsRegion)
+                continue;
+
+            if (! toNewState)
+            {
+                // the copy as the project holds it now; it leaves the
+                // region list below and comes back with the new state
+                if (replaced)
+                    entry.createdRegion = regionsBefore[i];
+                continue;
+            }
+
+            // a region copy made by this step joins the region list with
+            // the new state. Taken out by an undo, it is no part of what a
+            // rebuild replaces: a copy left over from tracks that are gone
+            // lends its data to a new one in the tracks there are now.
+            auto resourceGroup = regionsBefore[i]->getResourceGroup();
+            auto regionContainer = resourceGroup->getAudioRegionContainer();
+            if (entry.createdRegion->getResourceGroup() != resourceGroup)
+            {
+                auto copy = regionContainer->createRegion (regionsBefore[i]->getAudioTrack(), resourceGroup);
+                const auto regionId = copy->data.region_id;
+                copy->data = entry.createdRegion->data;
+                copy->data.region_id = regionId;
+                entry.createdRegion = copy;
+            }
+            regionContainer->addAudioRegion (entry.createdRegion);
+            regions[i] = entry.createdRegion;
+        }
 
         std::vector<PlayListContainer*> playLists;
         for (size_t i = 0; i < entries.size(); ++i)
@@ -223,6 +343,25 @@ private:
             regionsChanged = true;
         }
 
+        // what the step holds follows what it found, for its next turn.
+        // After a read the project was in the state this step leaves
+        // (history is linear), so the regions the clips had are those of
+        // the other state. On its first run the step finds the clips
+        // already changed, and what it holds is right as it is.
+        for (size_t i = 0; i < entries.size(); ++i)
+        {
+            auto& entry = entries[i];
+            if (replaced)
+            {
+                entry.item = items[i];
+                entry.oldState.region = toNewState ? regionsBefore[i] : regions[i];
+                entry.newState.region = toNewState ? regions[i] : regionsBefore[i];
+            }
+            entry.address[toNewState ? 1 : 0] = addressOf (*items[i]);
+            entry.oldRegionAddress = addressOf (entry.oldState.region.lock());
+        }
+        readCount = container.getReadCount();
+
         if (regionsChanged)
             container.sendActionMessage (updateRightPanelAction);
 
@@ -238,6 +377,8 @@ private:
 
     AudioTrackContainer& container;
     std::vector<Entry> entries;
+    // the container's read count when the step last saw its clips
+    int readCount = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UndoablePlayListItemAction)
 };
