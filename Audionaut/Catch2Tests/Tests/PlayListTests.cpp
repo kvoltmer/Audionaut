@@ -762,3 +762,135 @@ SCENARIO("play list items with a dangling region_id are dropped on load", "[engi
         }
     }
 }
+
+// A preview of a drop (previewMove, previewInsert) says where the clips
+// would start without changing the play list. It has to say what the drop
+// then does, for every place of a list with gaps, clips back to back and
+// an overlap.
+SCENARIO("a preview of a play list drop says what the drop does", "[engine][playlist][preview]")
+{
+    TestEngine engine;
+
+    auto inFile = File(String(CURRENT_SOURCE_DIR) + String("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE(inFile.existsAsFile());
+
+    GIVEN("clips with a gap in front, two back to back, a long gap, an overlap and a short gap") {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto region = playList->getPlayListItem(0)->getRegion();
+        const auto length = playList->getPlayListItem(0)->getDurationTime(clocks);
+
+        // a region of half the length, for clips that fit a gap the others do not
+        auto resourceGroup = region->getResourceGroup();
+        auto regions = resourceGroup->getAudioRegionContainer();
+        const auto regionRange = region->getRegionData(clocks);
+        auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                 regionRange.withLength(0.5 * regionRange.getLength()),
+                                                 track, resourceGroup, region, clocks);
+        REQUIRE(shortRegion != nullptr);
+
+        const std::vector<double> starts { 0.5 * length, 1.5 * length, 5.0 * length, 5.75 * length, 7.0 * length };
+        playList->getPlayListItem(0)->setAbsolutePosition(starts[0], clocks);
+        for (size_t i = 1; i < starts.size(); ++i)
+            playList->createPlayListItemAtPositionUI(i == 4 ? shortRegion : region, starts[i], clocks);
+
+        std::vector<std::shared_ptr<PlayListItem>> clips;
+        for (int i = 0; i < static_cast<int>(starts.size()); ++i)
+            clips.push_back(playList->getPlayListItem(i));
+        const auto numClips = static_cast<int>(clips.size());
+
+        auto restore = [&] {
+            for (size_t i = 0; i < clips.size(); ++i)
+                clips[i]->setAbsolutePosition(starts[i], clocks);
+            playList->sortByPosition();
+            for (size_t i = 0; i < clips.size(); ++i)
+                REQUIRE(playList->getPlayListItem(static_cast<int>(i)) == clips[i]);
+        };
+
+        const auto places = { PlayListPlace::beforeItem, PlayListPlace::afterItem, PlayListPlace::intoGapBeforeItem };
+
+        WHEN("a move is previewed and then made, for every clip and every place") {
+            THEN("the clips start where the preview said, and the preview changed nothing") {
+                for (auto current = 0; current < numClips; ++current) {
+                    for (const auto place : places) {
+                        for (auto target = 0; target < numClips; ++target) {
+                            CAPTURE(current, static_cast<int>(place), target);
+
+                            const auto preview = playList->previewMove(current, place, target);
+                            REQUIRE(preview.size() == clips.size());
+                            for (size_t i = 0; i < clips.size(); ++i) {
+                                REQUIRE(playList->getPlayListItem(static_cast<int>(i)) == clips[i]);
+                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == starts[i]);
+                            }
+
+                            const auto moved = playList->movePlayListItem(current, place, target);
+                            auto differs = false;
+                            for (size_t i = 0; i < clips.size(); ++i) {
+                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == Catch::Approx(preview[i]).margin(1.0e-9));
+                                differs = differs || std::abs(preview[i] - starts[i]) > 1.0e-6;
+                            }
+                            // a move may change the order alone, never the positions unseen
+                            if (differs)
+                                REQUIRE(moved);
+                            REQUIRE(playList->sortedByPosition());
+
+                            restore();
+                        }
+                    }
+                }
+            }
+        }
+
+        WHEN("an insert of one or two regions is previewed and then made, for every place") {
+            THEN("the clips there were start where the preview said") {
+                const std::vector<std::vector<std::shared_ptr<AudioRegion>>> drops {
+                    { region }, { shortRegion }, { shortRegion, region }, { region, shortRegion, shortRegion }
+                };
+
+                for (const auto& drop : drops) {
+                    std::vector<double> lengths;
+                    for (const auto& dropped : drop)
+                        lengths.push_back(dropped->getRegionData(clocks).getLength());
+
+                    for (const auto firstPlace : places) {
+                        for (auto target = 0; target < numClips; ++target) {
+                            CAPTURE(drop.size(), static_cast<int>(firstPlace), target);
+
+                            const auto preview = playList->previewInsert(lengths, firstPlace, target);
+                            REQUIRE(preview.size() == clips.size());
+                            REQUIRE(playList->getPlayListItems().size() == clips.size());
+
+                            // as AudioTrack::dropSelectedAudioRegions() places them
+                            std::vector<std::shared_ptr<PlayListItem>> added;
+                            auto place = firstPlace;
+                            auto itemIndex = target;
+                            for (const auto& dropped : drop) {
+                                auto item = playList->createPlayListItemUI(dropped, place, itemIndex);
+                                added.push_back(item);
+                                const auto index = playList->getPlayListItemIndex(item.get());
+                                if (place == PlayListPlace::intoGapBeforeItem) {
+                                    itemIndex = index + 1;
+                                }
+                                else {
+                                    place = PlayListPlace::afterItem;
+                                    itemIndex = index;
+                                }
+                            }
+
+                            for (size_t i = 0; i < clips.size(); ++i)
+                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == Catch::Approx(preview[i]).margin(1.0e-9));
+
+                            for (const auto& item : added)
+                                REQUIRE(playList->deletePlayListItem(item.get(), false));
+                            restore();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

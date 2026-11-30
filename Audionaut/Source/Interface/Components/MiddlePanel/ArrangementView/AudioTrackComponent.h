@@ -77,6 +77,14 @@ public:
         zooming. Falls back to the ideal range for culled items. */
     juce::Range<double> getItemXRange(int index) const;
 
+    /** Shows the clips moved sideways by these pixels, by play list index
+        (none: every clip at its place), without laying them out anew: the
+        layout and what the clips draw stay as they are. For a preview of a
+        change that is not made yet (see PlayListDropPreview).
+        With endAtNextLayout the offsets last until the lane lays out its
+        clips the next time, which is when the change was made. */
+    void setItemOffsets(std::vector<float> offsets, bool endAtNextLayout = false);
+
 private:
     class ItemComponent;
 
@@ -84,6 +92,10 @@ private:
     std::unique_ptr<ArrangementModel> model;
 
     std::vector<std::unique_ptr<juce::Component>> itemComponents;
+
+    void applyItemOffsets();
+    std::vector<float> itemOffsets;         // see setItemOffsets()
+    bool itemOffsetsEndAtNextLayout = false;
 
     std::unique_ptr<ClipFadeOverlay> fadeOverlay;
     

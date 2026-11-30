@@ -72,6 +72,7 @@
 		3CC8732FBE5A8FEFD49D5D4B /* RegionTableListBoxModel.cpp */ = {isa = PBXBuildFile; fileRef = 9292A8E7A85A45C8828834D3; };
 		3D3EF5478FED6886EDDF7C18 /* lame.c */ = {isa = PBXBuildFile; fileRef = 0EDC7EE985A9D501A4236BB7; settings = { COMPILER_FLAGS = "-O3 -w -include $(SRCROOT)/../../../ThirdParty/lame/audionaut/lame_config.h -I$(SRCROOT)/../../../ThirdParty/lame/libmp3lame"; }; };
 		3F508BC8760D04A3C9F18E39 /* ProjectSerializer.cpp */ = {isa = PBXBuildFile; fileRef = ED84B062207DEE4EFA81ABBA; };
+		3F8EC674BBF982765ED62CD8 /* PlayListDropPreview.cpp */ = {isa = PBXBuildFile; fileRef = 5FF6B2F01F2B782894E1C4E3; };
 		3FAC49EEE4C8BEC37A19455C /* PlayListItemExport.cpp */ = {isa = PBXBuildFile; fileRef = 5A4C35EB8D4AF8B2375EB101; };
 		40472BD14185E19C4CDB1191 /* Commands.cpp */ = {isa = PBXBuildFile; fileRef = B86824F98F359C90600BD2BE; };
 		40A419903992121036F44F2D /* PlayListItem.cpp */ = {isa = PBXBuildFile; fileRef = 78220737D71F4A95C1825E8A; };
@@ -288,6 +289,7 @@
 		128F31EEA71F2E9C72C03ECF /* GuiUserPrompter.cpp */ /* GuiUserPrompter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = GuiUserPrompter.cpp; path = ../../Source/Application/GuiUserPrompter.cpp; sourceTree = SOURCE_ROOT; };
 		135268B529334D375F4CAB88 /* AnalyzeCommand.cpp */ /* AnalyzeCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AnalyzeCommand.cpp; path = ../../Source/Cli/Commands/AnalyzeCommand.cpp; sourceTree = SOURCE_ROOT; };
 		13947CDC091AAE4C5F1D2A96 /* AutoEditParameter.h */ /* AutoEditParameter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AutoEditParameter.h; path = ../../Source/Engine/AutoEdit/AutoEditParameter.h; sourceTree = SOURCE_ROOT; };
+		1480A44E14970B4656DAA640 /* PlayListLayout.h */ /* PlayListLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListLayout.h; path = ../../Source/Engine/PlayList/PlayListLayout.h; sourceTree = SOURCE_ROOT; };
 		15B08AD17A4543A6F9323602 /* EngineAccess.cpp */ /* EngineAccess.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = EngineAccess.cpp; path = ../../Source/Util/EngineAccess.cpp; sourceTree = SOURCE_ROOT; };
 		165654E9D1DC2FF03045843C /* AudiumEngine.h */ /* AudiumEngine.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudiumEngine.h; path = ../../Source/Engine/AudiumEngine.h; sourceTree = SOURCE_ROOT; };
 		1659A781C224CFA6BFCA0001 /* HostedEffect.cpp */ /* HostedEffect.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = HostedEffect.cpp; path = ../../Source/Engine/Effects/Hosting/HostedEffect.cpp; sourceTree = SOURCE_ROOT; };
@@ -370,6 +372,7 @@
 		401ADB784677352C68E0DA29 /* AboutWindowComponent.h */ /* AboutWindowComponent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AboutWindowComponent.h; path = ../../Source/Interface/Dialogs/AboutWindowComponent.h; sourceTree = SOURCE_ROOT; };
 		40423A680CEA41633ACEF042 /* RenderTransport.h */ /* RenderTransport.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RenderTransport.h; path = ../../Source/Engine/Playback/RenderTransport.h; sourceTree = SOURCE_ROOT; };
 		40B22223993C59F1CDBB666C /* zoomin-inv.svg */ /* zoomin-inv.svg */ = {isa = PBXFileReference; lastKnownFileType = file.svg; name = "zoomin-inv.svg"; path = "../../Resources/zoomin-inv.svg"; sourceTree = SOURCE_ROOT; };
+		40E749755CF0B867BD3FFF1D /* PlayListDropPreview.h */ /* PlayListDropPreview.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListDropPreview.h; path = ../../Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h; sourceTree = SOURCE_ROOT; };
 		40F533EE81D23394C58321C6 /* include_juce_gui_basics_2.cpp */ /* include_juce_gui_basics_2.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = include_juce_gui_basics_2.cpp; path = ../../JuceLibraryCode/include_juce_gui_basics_2.cpp; sourceTree = SOURCE_ROOT; };
 		41C5D3B1E81DCFA1BE08D14C /* LevelMeter.cpp */ /* LevelMeter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = LevelMeter.cpp; path = ../../Source/Interface/Controls/LevelMeter.cpp; sourceTree = SOURCE_ROOT; };
 		423B4B3908C5233D1BBF3E25 /* DemucsBackend.h */ /* DemucsBackend.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = DemucsBackend.h; path = ../../Source/Engine/Separation/DemucsBackend.h; sourceTree = SOURCE_ROOT; };
@@ -433,6 +436,7 @@
 		5D3006AC9E9B3075DD795FDD /* MelFilterbank.h */ /* MelFilterbank.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MelFilterbank.h; path = ../../Source/Engine/Analysis/Dsp/MelFilterbank.h; sourceTree = SOURCE_ROOT; };
 		5E33714A13AF57F476201A73 /* BinaryData.cpp */ /* BinaryData.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = BinaryData.cpp; path = ../../JuceLibraryCode/BinaryData.cpp; sourceTree = SOURCE_ROOT; };
 		5FD6D72AF76F4D6569EBD29F /* PlayListScheduler.cpp */ /* PlayListScheduler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PlayListScheduler.cpp; path = ../../Source/Engine/PlayList/PlayListScheduler.cpp; sourceTree = SOURCE_ROOT; };
+		5FF6B2F01F2B782894E1C4E3 /* PlayListDropPreview.cpp */ /* PlayListDropPreview.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PlayListDropPreview.cpp; path = ../../Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.cpp; sourceTree = SOURCE_ROOT; };
 		6064DD5271A1290F784419D3 /* Mp3AudioFormat.h */ /* Mp3AudioFormat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Mp3AudioFormat.h; path = ../../Source/Engine/Export/Mp3AudioFormat.h; sourceTree = SOURCE_ROOT; };
 		607A88B6F381107A4F90E088 /* AnalysisAudioLoader.h */ /* AnalysisAudioLoader.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AnalysisAudioLoader.h; path = ../../Source/Engine/Analysis/AnalysisAudioLoader.h; sourceTree = SOURCE_ROOT; };
 		60E75ADCA7F8E0B2D851CB80 /* DemucsRunner.cpp */ /* DemucsRunner.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = DemucsRunner.cpp; path = ../../Source/Engine/Separation/Demucs/DemucsRunner.cpp; sourceTree = SOURCE_ROOT; };
@@ -942,6 +946,7 @@
 				DD3D293D5BE7C2DD00072E80,
 				F0C4F5AE7B7A830FDF5AEC81,
 				8D37E966475206DF93CB732C,
+				1480A44E14970B4656DAA640,
 				CEB5F9424FDABC8B2B31BD2E,
 				D459B5B5D32F218D6599B47E,
 				78220737D71F4A95C1825E8A,
@@ -962,6 +967,8 @@
 				55AF32834EF1E5E8AC38AEB8,
 				5BCE3ADCCCB7E1FBD5769DE8,
 				66CB0C43F5DBAC5718838184,
+				5FF6B2F01F2B782894E1C4E3,
+				40E749755CF0B867BD3FFF1D,
 				4B7F78AB457B000D361921A6,
 				0F438419DAEA923F36640757,
 			);
@@ -2147,6 +2154,7 @@
 				CE379C66302560C5CB6B7F88,
 				BD8E5A82683D3F94DCB12A6C,
 				6D92D859126255A30E2C29E7,
+				3F8EC674BBF982765ED62CD8,
 				25CA3F65B774F34F76468809,
 				BB9CF3F2C8B4C31201C32AAA,
 				C8949253863B11F346377536,

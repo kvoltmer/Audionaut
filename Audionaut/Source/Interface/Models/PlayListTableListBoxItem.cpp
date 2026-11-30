@@ -13,6 +13,7 @@
 
 #include "Interface/Components/RightPanel/PlayListComponent.h"
 #include "Interface/Components/RightPanel/PlayListContainerComponent.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 #include "Interface/Controls/RegionLabel.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
@@ -56,8 +57,61 @@ int PlayListTableListBoxItem::getItemIndex() const
     return row.isGap ? -1 : row.itemIndex;
 }
 
+audium::PlayListPlace PlayListTableListBoxItem::dropPlace(const SourceDetails& dragSourceDetails) const
+{
+    // The rows read as a sequence of clips and gaps, and a drop goes where
+    // it is made: in front of or behind a clip row's clip - a gap next to
+    // it keeps its width - or into a gap row's gap (see PlayListPlace).
+    if (isGapRow())
+        return audium::PlayListPlace::intoGapBeforeItem;
+
+    return dragSourceDetails.localPosition.y < getHeight() / 2 ? audium::PlayListPlace::beforeItem
+                                                               : audium::PlayListPlace::afterItem;
+}
+
+void PlayListTableListBoxItem::showDropPreview(const SourceDetails& dragSourceDetails)
+{
+    auto* host = findParentComponentOfClass<PlayListDropPreviewHost>();
+    if (host == nullptr)
+        return;
+
+    // what itemDropped() would do with this drag, here
+    auto& preview = host->getPlayListDropPreview();
+    const auto row = playListModel->getRow(rowNumber);
+    const auto track = playListModel->getAudioTrack();
+    const auto place = dropPlace(dragSourceDetails);
+
+    if (row.itemIndex < 0)
+    {
+        preview.clear();
+    }
+    else if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
+    {
+        if (item->getItemIndex() >= 0)
+            preview.showMove(track, item->getItemIndex(), place, row.itemIndex);
+    }
+    else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
+    {
+        preview.showInsert(track, track->getSelectedAudioRegionLengths(), place, row.itemIndex);
+    }
+}
+
+void PlayListTableListBoxItem::clearDropPreview()
+{
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        host->getPlayListDropPreview().clear();
+}
+
+void PlayListTableListBoxItem::finishDropPreview()
+{
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        host->getPlayListDropPreview().finish();
+}
+
 void PlayListTableListBoxItem::updateInsertLines(const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
 {
+    showDropPreview(dragSourceDetails);
+
     const auto row = playListModel->getRow(rowNumber);
 
     // a drop anywhere on a gap goes into the gap, so the whole row is the
@@ -103,14 +157,12 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     // Undo: store old state
     auto action = std::make_unique<audium::UndoableContainerAction>(playListModel->getAudioTrack()->getAudioTrackContainer());
     
-    // The rows read as a sequence of clips and gaps, and a drop goes where
-    // it is made: in front of or behind a clip row's clip - a gap next to
-    // it keeps its width - or into a gap row's gap (see PlayListPlace).
     const auto row = playListModel->getRow(rowNumber);
-    const auto before = dragSourceDetails.localPosition.y < getHeight() / 2;
-    const auto place = row.isGap ? audium::PlayListPlace::intoGapBeforeItem
-                     : before    ? audium::PlayListPlace::beforeItem
-                                 : audium::PlayListPlace::afterItem;
+    const auto place = dropPlace(dragSourceDetails);
+
+    // the clips are shown where the drop puts them until the arrangement
+    // has laid them out there
+    finishDropPreview();
     
     bool modified = false;
     

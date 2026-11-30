@@ -851,6 +851,15 @@ void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
     }
 }
 
+std::vector<double> AudioTrack::getSelectedAudioRegionLengths() const
+{
+    std::vector<double> lengths;
+    for (const auto& object : getSelectionManager()->getSelectedObjects())
+        if (auto region = std::dynamic_pointer_cast<AudioRegion>(object))
+            lengths.push_back(region->getRegionData(audium::clocks).getLength());
+    return lengths;
+}
+
 bool AudioTrack::dropSelectedAudioRegions(double pos, audium::TimeContextType context)
 {
     // drop all selected regions

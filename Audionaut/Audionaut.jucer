@@ -504,6 +504,8 @@
                 file="Source/Engine/PlayList/PlayListContainer.cpp"/>
           <FILE id="l4Sshh" name="PlayListContainer.h" compile="0" resource="0"
                 file="Source/Engine/PlayList/PlayListContainer.h"/>
+          <FILE id="PlLayt" name="PlayListLayout.h" compile="0" resource="0"
+                file="Source/Engine/PlayList/PlayListLayout.h"/>
           <FILE id="Cdyn01" name="ClipDynamics.cpp" compile="1" resource="0"
                 file="Source/Engine/PlayList/ClipDynamics.cpp"/>
           <FILE id="Cdyn02" name="ClipDynamics.h" compile="0" resource="0" file="Source/Engine/PlayList/ClipDynamics.h"/>
@@ -776,6 +778,10 @@
                     file="Source/Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.cpp"/>
               <FILE id="AZJ9Ow" name="AudioTrackComponent.h" compile="0" resource="0"
                     file="Source/Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.h"/>
+              <FILE id="PlDrPc" name="PlayListDropPreview.cpp" compile="1" resource="0"
+                    file="Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.cpp"/>
+              <FILE id="PlDrPh" name="PlayListDropPreview.h" compile="0" resource="0"
+                    file="Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"/>
               <FILE id="k5fw3k" name="PlayListItemComponent.cpp" compile="1" resource="0"
                     file="Source/Interface/Components/MiddlePanel/ArrangementView/PlayListItemComponent.cpp"/>
               <FILE id="MSH6BQ" name="PlayListItemComponent.h" compile="0" resource="0"

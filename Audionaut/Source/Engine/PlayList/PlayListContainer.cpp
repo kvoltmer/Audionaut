@@ -79,78 +79,34 @@ std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemUI(std::share
     return playListItem;
 }
 
+std::vector<PlayListSlot> PlayListContainer::getSlots() const
+{
+    std::vector<PlayListSlot> slots;
+    slots.reserve(playListItems.getObjects().size());
+    for (const auto& item : playListItems.getObjects()) {
+        const auto range = item->getAbsolutePositionRange(audium::clocks);
+        slots.push_back({ range.getStart(), range.getLength() });
+    }
+    return slots;
+}
+
 int PlayListContainer::placeItem(std::shared_ptr<PlayListItem> item, PlayListPlace place, int itemIndex)
 {
     auto context = audium::clocks;
     auto& items = playListItems.objects;
-    const auto numItems = static_cast<int>(items.size());
-    const auto length = item->getAbsolutePositionRange(context).getLength();
 
-    auto start = [&] (int index) { return items[static_cast<size_t>(index)]->getAbsolutePosition(context); };
+    // where it goes and what moves for it: see planPlace()
+    const auto placement = planPlace(getSlots(),
+                                     item->getAbsolutePositionRange(context).getLength(),
+                                     place,
+                                     itemIndex);
 
-    // an empty list, and a place relative to an item there is none of
-    // behind the last one, take the item at the end
-    if (numItems == 0 || itemIndex >= numItems) {
-        place = PlayListPlace::afterItem;
-        itemIndex = numItems - 1;
-    }
-    itemIndex = std::max(itemIndex, place == PlayListPlace::afterItem ? -1 : 0);
+    if (placement.shift != 0.0)
+        for (auto i = static_cast<size_t>(placement.insertIndex); i < items.size(); ++i)
+            items[i]->moveAbsolutePosition(placement.shift, context);
 
-    auto furthestEndBefore = [&] (int index) { return getFurthestEndBefore(index, context); };
-
-    // positions are sums: a fit must not hang on the last bit
-    auto lacking = [length] (double gap) { return length - gap > 1.0e-6 ? length - gap : 0.0; };
-
-    auto insertIndex = itemIndex;
-    auto position = 0.0;
-    auto shift = 0.0;
-
-    switch (place)
-    {
-        case PlayListPlace::beforeItem:
-        {
-            // it ends where the item starts, as far as the gap in front
-            // of that has room for it
-            const auto gapStart = furthestEndBefore(itemIndex);
-            const auto gap = std::max(0.0, start(itemIndex) - gapStart);
-            shift = lacking(gap);
-            position = shift > 0.0 ? std::min(gapStart, start(itemIndex)) : start(itemIndex) - length;
-            break;
-        }
-
-        case PlayListPlace::afterItem:
-            insertIndex = itemIndex + 1;
-            if (itemIndex >= 0) {
-                // behind the item, and behind any longer one in front of
-                // it that still covers that time
-                position = furthestEndBefore(insertIndex);
-                if (insertIndex < numItems) {
-                    // an item behind that overlaps this one (a crossfade): the
-                    // new one starts with it, or it would sort behind it
-                    position = std::min(position, start(insertIndex));
-                    shift = lacking(start(insertIndex) - position);
-                }
-            }
-            break;
-
-        case PlayListPlace::intoGapBeforeItem:
-        {
-            // the new item takes the gap's place: what is behind follows
-            // it directly, left or right as the lengths differ
-            const auto gapStart = furthestEndBefore(itemIndex);
-            const auto gap = std::max(0.0, start(itemIndex) - gapStart);
-            position = std::min(gapStart, start(itemIndex));
-            shift = length - gap;
-            break;
-        }
-    }
-
-    if (shift != 0.0)
-        for (auto i = insertIndex; i < numItems; ++i)
-            items[static_cast<size_t>(i)]->moveAbsolutePosition(shift, context);
-
-    items.insert(items.begin() + insertIndex, item);
-    item->setAbsolutePosition(position, context);
+    items.insert(items.begin() + placement.insertIndex, item);
+    item->setAbsolutePosition(placement.position, context);
 
     // stable, so the item stays in front of one that starts where it does
     sortByPosition();
@@ -213,12 +169,12 @@ bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, 
     if (currentItem == nullptr)
         return false;
 
-    // in front of or behind itself is where it is
-    if (itemIndex == currentIndex && place != PlayListPlace::intoGapBeforeItem)
+    // what the move does to every item: see planMove()
+    const auto plan = planMove(getSlots(), currentIndex, place, itemIndex);
+    if (! plan.moves)
         return false;
 
     auto& items = playListItems.objects;
-    const auto range = currentItem->getAbsolutePositionRange(context);
 
     // the order and the positions as they are, to tell afterwards whether
     // anything changed: the moved item may end where it was while the
@@ -228,36 +184,15 @@ bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, 
     for (const auto& item : items)
         before.emplace_back(item.get(), item->getAbsolutePosition(context));
 
-    // and so is directly behind the item it follows, or directly in front
-    // of the one that follows it
-    const auto touches = [] (double a, double b) { return std::abs(a - b) <= 1.0e-6; };
-    if (place == PlayListPlace::afterItem && itemIndex == currentIndex - 1 && itemIndex >= 0
-        && touches(items[static_cast<size_t>(itemIndex)]->getAbsolutePositionRange(context).getEnd(), range.getStart()))
-        return false;
-    if (place == PlayListPlace::beforeItem && itemIndex == currentIndex + 1 && itemIndex < static_cast<int>(items.size())
-        && touches(items[static_cast<size_t>(itemIndex)]->getAbsolutePosition(context), range.getEnd()))
-        return false;
+    for (size_t i = 0; i < items.size(); ++i)
+        if (plan.starts[i] != before[i].second)
+            items[i]->setAbsolutePosition(plan.starts[i], context);
 
-    // The item leaves the list, and no gap: everything behind it moves left
-    // by the time it alone covered - its length, less where the next item
-    // overlapped it, and less where an item in front reaches past its start
-    // (a crossfade, or a longer clip it lies in).
-    const auto uncoveredFrom = std::max(range.getStart(), getFurthestEndBefore(currentIndex, context));
+    // it goes in where the plan has it, so the sort keeps it in front of
+    // an item that starts where it does
     items.erase(items.begin() + currentIndex);
-    if (currentIndex < static_cast<int>(items.size())) {
-        const auto uncoveredTo = std::min(range.getEnd(),
-                                          items[static_cast<size_t>(currentIndex)]->getAbsolutePosition(context));
-        const auto hole = std::max(0.0, uncoveredTo - uncoveredFrom);
-        for (auto i = static_cast<size_t>(currentIndex); i < items.size(); ++i)
-            items[i]->moveAbsolutePosition(-hole, context);
-    }
-
-    // the indices behind it moved up by one; its own, for the gap in front
-    // of it, is now that of the item that followed it
-    if (itemIndex > currentIndex)
-        --itemIndex;
-
-    placeItem(currentItem, place, itemIndex);
+    items.insert(items.begin() + plan.insertIndex, currentItem);
+    sortByPosition();
 
     for (size_t i = 0; i < items.size(); ++i)
         if (items[i].get() != before[i].first
@@ -265,6 +200,25 @@ bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, 
             return true;
 
     return false;
+}
+
+std::vector<double> PlayListContainer::previewMove(int currentIndex, PlayListPlace place, int itemIndex) const
+{
+    const auto slots = getSlots();
+    const auto plan = planMove(slots, currentIndex, place, itemIndex);
+    if (plan.moves)
+        return plan.starts;
+
+    std::vector<double> starts;
+    starts.reserve(slots.size());
+    for (const auto& slot : slots)
+        starts.push_back(slot.start);
+    return starts;
+}
+
+std::vector<double> PlayListContainer::previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const
+{
+    return planInsert(getSlots(), lengths, place, itemIndex);
 }
 
 double PlayListContainer::getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const

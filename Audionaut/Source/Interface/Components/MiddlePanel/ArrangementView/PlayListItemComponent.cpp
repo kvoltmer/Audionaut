@@ -239,7 +239,7 @@ void PlayListItemComponent::syncFadeControls()
     // maps against the clip rect (the parent ItemComponent) in lane coords
     auto clipRect = getParentComponent();
     if (clipRect != nullptr && fadeInStartControl->getParentComponent() != this) {
-        auto laneRange = clipRect->getBounds().getHorizontalRange();
+        auto laneRange = clipRect->getBoundsInParent().getHorizontalRange();   // where it is shown (see AudioTrackComponent::setItemOffsets)
         fadeInStartControl->setClipRange(laneRange);
         fadeOutEndControl->setClipRange(laneRange);
     }
@@ -262,7 +262,7 @@ void PlayListItemComponent::syncCurveControls()
         return;
 
     auto& dynamics = playListItem->getDynamics();
-    auto laneRange = clipRect->getBounds().getHorizontalRange();
+    auto laneRange = clipRect->getBoundsInParent().getHorizontalRange();   // where it is shown (see AudioTrackComponent::setItemOffsets)
 
     // the bend handles sit on their ramp's midpoint (clipRange = the RAMP's
     // x-range in lane coords)
