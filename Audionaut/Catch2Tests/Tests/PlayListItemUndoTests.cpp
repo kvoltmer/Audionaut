@@ -505,6 +505,87 @@ SCENARIO("a clip step is still undoable after a step that rebuilt the clips", "[
             }
         }
 
+        WHEN("a clip is moved, a clip appears in front of it without a step, and a track is added")
+        {
+            {
+                auto item = clip(1);
+                auto action = std::make_unique<UndoablePlayListItemAction>(*container,
+                    std::vector<std::shared_ptr<PlayListItem>>{ item });
+                item->setAbsolutePosition(position + 3.0 * length, clocks);
+                action->storeNewState();
+                REQUIRE(undoManager->perform(action.release(), "Move Clip"));
+                undoManager->beginNewTransaction();
+            }
+            // as a recording puts its take in: no undo step, and every
+            // clip behind it has another play list index from now on
+            auto regionData = regionBefore;
+            regionData.setLength(0.25 * length);
+            auto take = regions()->createRegion(regions()->getUniqueName(clip(0)->getRegion()->getName()),
+                                                regionData,
+                                                container->getAudioTrack(0),
+                                                clip(0)->getRegion()->getResourceGroup(),
+                                                clip(0)->getRegion(),
+                                                clocks);
+            REQUIRE(playList()->createPlayListItemAtPositionUI(take, position + 1.25 * length, clocks) != nullptr);
+            REQUIRE(playList()->getNumItems() == 3);
+            addTrack();
+
+            THEN("the move is not written onto the clip that took its place")
+            {
+                REQUIRE(undoManager->undo());   // the track
+                REQUIRE(container->getNumItems() == 1);
+                std::vector<double> positions;
+                for (int i = 0; i < 3; ++i)
+                    positions.push_back(clip(i)->getAbsolutePosition(clocks));
+
+                // the step finds another clip at its place, fails, and
+                // the undo manager drops the history
+                undoManager->undo();
+                for (int i = 0; i < 3; ++i)
+                    REQUIRE(clip(i)->getAbsolutePosition(clocks) == Catch::Approx(positions[static_cast<size_t>(i)]));
+                REQUIRE_FALSE(undoManager->canUndo());
+            }
+        }
+
+        WHEN("the project is read while a drag is still open")
+        {
+            auto item = clip(0);
+            auto action = std::make_unique<UndoablePlayListItemAction>(*container,
+                std::vector<std::shared_ptr<PlayListItem>>{ item, clip(1) });
+
+            // an edit that keeps the clip objects (an agent's, say) lands
+            // between the start of the drag and its end
+            REQUIRE(applyAsUndoableEdit(*container, [] { return true; }, "Other Edit", false));
+            REQUIRE(clip(0) == item);
+
+            REQUIRE(playList()->detachSharedRegion(*item));
+            item->moveLength(-length / 4.0, clocks);
+            item->setAbsolutePosition(position + 3.0 * length, clocks);
+            playList()->sortByPosition();
+            action->storeNewState();
+            REQUIRE(undoManager->perform(action.release(), "Trim Clip"));
+            undoManager->beginNewTransaction();
+            REQUIRE(regions()->getNumRegions() == numRegionsBefore + 1);
+
+            THEN("the step still works on the clips under the mouse and undoes cleanly")
+            {
+                REQUIRE(clip(1) == item);
+                REQUIRE(item->getAbsolutePosition(clocks) == Catch::Approx(position + 3.0 * length));
+
+                REQUIRE(undoManager->undo());
+                REQUIRE(clip(0) == item);
+                REQUIRE(item->getAbsolutePosition(clocks) == Catch::Approx(position).margin(1.0e-9));
+                REQUIRE(item->getRegionData(clocks) == regionBefore);
+                REQUIRE(clip(0)->getRegion() == clip(1)->getRegion());
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore);
+                REQUIRE(regions()->containsAudioRegion(item->getRegion().get()));
+
+                REQUIRE(undoManager->redo());
+                REQUIRE(item->getAbsolutePosition(clocks) == Catch::Approx(position + 3.0 * length));
+                REQUIRE(regions()->getNumRegions() == numRegionsBefore + 1);
+            }
+        }
+
         WHEN("a track is added first and the trim on a private copy follows")
         {
             addTrack();
