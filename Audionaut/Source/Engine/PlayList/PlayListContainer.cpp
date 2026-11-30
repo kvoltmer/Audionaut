@@ -79,12 +79,12 @@ std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemUI(std::share
     return playListItem;
 }
 
-std::vector<PlayListSlot> PlayListContainer::getSlots() const
+std::vector<PlayListSlot> PlayListContainer::getSlots(audium::TimeContextType context) const
 {
     std::vector<PlayListSlot> slots;
     slots.reserve(playListItems.getObjects().size());
     for (const auto& item : playListItems.getObjects()) {
-        const auto range = item->getAbsolutePositionRange(audium::clocks);
+        const auto range = item->getAbsolutePositionRange(context);
         slots.push_back({ range.getStart(), range.getLength() });
     }
     return slots;
@@ -223,13 +223,7 @@ std::vector<double> PlayListContainer::previewInsert(const std::vector<double>& 
 
 double PlayListContainer::getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const
 {
-    const auto& items = playListItems.getObjects();
-    const auto count = std::min(std::max(itemIndex, 0), static_cast<int>(items.size()));
-
-    auto furthestEnd = 0.0;
-    for (auto i = 0; i < count; ++i)
-        furthestEnd = std::max(furthestEnd, items[static_cast<size_t>(i)]->getAbsolutePositionRange(context).getEnd());
-    return furthestEnd;
+    return furthestEndBefore(getSlots(context), itemIndex);
 }
 
 std::vector<double> PlayListContainer::getGapsBefore(audium::TimeContextType context) const

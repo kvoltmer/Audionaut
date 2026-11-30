@@ -85,6 +85,13 @@ public:
         clips the next time, which is when the change was made. */
     void setItemOffsets(std::vector<float> offsets, bool endAtNextLayout = false);
 
+    /** The pixels a clip is shown off its laid-out place (getItemXRange),
+        0 without a preview. What is drawn beside a clip moves by this. */
+    float getItemOffset(int index) const
+    {
+        return index >= 0 && index < static_cast<int>(itemOffsets.size()) ? itemOffsets[static_cast<size_t>(index)] : 0.0f;
+    }
+
 private:
     class ItemComponent;
 

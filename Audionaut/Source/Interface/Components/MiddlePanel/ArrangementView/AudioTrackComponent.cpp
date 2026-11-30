@@ -166,7 +166,7 @@ juce::Range<double> AudioTrackComponent::getItemXRange(int index) const
     if (index >= 0 && index < static_cast<int>(itemComponents.size())) {
         if (auto* itemComp = itemComponents[static_cast<size_t>(index)].get()) {
             if (itemComp->isVisible())
-                return itemComp->getBoundsInParent().toDouble().getHorizontalRange();   // with its offset, if any
+                return itemComp->getBounds().toDouble().getHorizontalRange();
         }
     }
 

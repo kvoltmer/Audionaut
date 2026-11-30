@@ -155,8 +155,8 @@ public:
     // way for it; returns its index.
     int placeItem(std::shared_ptr<PlayListItem> item, PlayListPlace place, int itemIndex);
 
-    /// The time each item covers, in clocks; see PlayListLayout.h.
-    std::vector<PlayListSlot> getSlots() const;
+    /// The time each item covers; see PlayListLayout.h.
+    std::vector<PlayListSlot> getSlots(audium::TimeContextType context = audium::clocks) const;
 
     // Gives each of selectedItemsIn a symmetric crossfade with the neighbour
     // it partially overlaps on either side: the left clip fades out and the

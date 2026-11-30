@@ -57,16 +57,35 @@ int PlayListTableListBoxItem::getItemIndex() const
     return row.isGap ? -1 : row.itemIndex;
 }
 
-audium::PlayListPlace PlayListTableListBoxItem::dropPlace(const SourceDetails& dragSourceDetails) const
+PlayListTableListBoxItem::Drop PlayListTableListBoxItem::dropFor(const SourceDetails& dragSourceDetails) const
 {
+    Drop drop;
+
     // The rows read as a sequence of clips and gaps, and a drop goes where
     // it is made: in front of or behind a clip row's clip - a gap next to
     // it keeps its width - or into a gap row's gap (see PlayListPlace).
-    if (isGapRow())
-        return audium::PlayListPlace::intoGapBeforeItem;
+    const auto row = playListModel->getRow(rowNumber);
+    drop.itemIndex = row.itemIndex;
+    drop.place = row.isGap ? audium::PlayListPlace::intoGapBeforeItem
+               : dragSourceDetails.localPosition.y < getHeight() / 2 ? audium::PlayListPlace::beforeItem
+                                                                     : audium::PlayListPlace::afterItem;
 
-    return dragSourceDetails.localPosition.y < getHeight() / 2 ? audium::PlayListPlace::beforeItem
-                                                               : audium::PlayListPlace::afterItem;
+    if (row.itemIndex < 0)
+    {
+        // a row the play list has no clip for (any more): nothing to drop on
+    }
+    else if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
+    {
+        drop.sourceIndex = item->getItemIndex();
+        if (drop.sourceIndex >= 0)
+            drop.kind = Drop::Kind::moveItem;
+    }
+    else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
+    {
+        drop.kind = Drop::Kind::insertRegions;
+    }
+
+    return drop;
 }
 
 void PlayListTableListBoxItem::showDropPreview(const SourceDetails& dragSourceDetails)
@@ -75,24 +94,21 @@ void PlayListTableListBoxItem::showDropPreview(const SourceDetails& dragSourceDe
     if (host == nullptr)
         return;
 
-    // what itemDropped() would do with this drag, here
     auto& preview = host->getPlayListDropPreview();
-    const auto row = playListModel->getRow(rowNumber);
     const auto track = playListModel->getAudioTrack();
-    const auto place = dropPlace(dragSourceDetails);
+    const auto drop = dropFor(dragSourceDetails);
 
-    if (row.itemIndex < 0)
+    switch (drop.kind)
     {
-        preview.clear();
-    }
-    else if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
-    {
-        if (item->getItemIndex() >= 0)
-            preview.showMove(track, item->getItemIndex(), place, row.itemIndex);
-    }
-    else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
-    {
-        preview.showInsert(track, track->getSelectedAudioRegionLengths(), place, row.itemIndex);
+        case Drop::Kind::moveItem:
+            preview.showMove(track, drop.sourceIndex, drop.place, drop.itemIndex);
+            break;
+        case Drop::Kind::insertRegions:
+            preview.showInsert(track, track->getSelectedAudioRegionLengths(), drop.place, drop.itemIndex);
+            break;
+        case Drop::Kind::none:
+            preview.clear();
+            break;
     }
 }
 
@@ -112,39 +128,21 @@ void PlayListTableListBoxItem::updateInsertLines(const juce::DragAndDropTarget::
 {
     showDropPreview(dragSourceDetails);
 
-    const auto row = playListModel->getRow(rowNumber);
+    const auto drop = dropFor(dragSourceDetails);
+    const auto ontoGap = (drop.place == audium::PlayListPlace::intoGapBeforeItem);
 
-    // a drop anywhere on a gap goes into the gap, so the whole row is the
-    // target; the lines of the clip rows around it keep the gap
-    if (row.isGap)
+    // a clip dragged over its own row is where it is
+    if (! ontoGap && drop.kind == Drop::Kind::moveItem && drop.sourceIndex == drop.itemIndex)
     {
-        insertBefore = false;
-        insertAfter = false;
-        dropOnGap = true;
         repaint();
         return;
     }
 
-    // a clip dragged over its own row is where it is
-    if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
-    {
-        if (row.itemIndex == item->getItemIndex())
-        {
-            repaint();
-            return;
-        }
-    }
-    
-    if( dragSourceDetails.localPosition.y < getHeight() / 2 )
-    {
-        insertBefore = true;
-        insertAfter = false;
-    }
-    else
-    {
-        insertAfter = true;
-        insertBefore = false;
-    }
+    // a drop anywhere on a gap goes into the gap, so the whole row is the
+    // target; the lines of the clip rows around it keep the gap
+    dropOnGap = ontoGap;
+    insertBefore = (drop.place == audium::PlayListPlace::beforeItem);
+    insertAfter = (drop.place == audium::PlayListPlace::afterItem);
     
     repaint();
 }
@@ -157,8 +155,7 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     // Undo: store old state
     auto action = std::make_unique<audium::UndoableContainerAction>(playListModel->getAudioTrack()->getAudioTrackContainer());
     
-    const auto row = playListModel->getRow(rowNumber);
-    const auto place = dropPlace(dragSourceDetails);
+    const auto drop = dropFor(dragSourceDetails);
 
     // the clips are shown where the drop puts them until the arrangement
     // has laid them out there
@@ -166,20 +163,17 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     
     bool modified = false;
     
-    if (row.itemIndex < 0)
+    switch (drop.kind)
     {
-        // a row the play list has no clip for (any more): nothing to drop on
-    }
-    else if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
-    {
-        const auto sourceIndex = item->getItemIndex();
-        if (sourceIndex >= 0)
-            modified = playListContainer->movePlayListItem(sourceIndex, place, row.itemIndex);
-    }
-    else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
-    {
-        playListModel->getAudioTrack()->dropSelectedAudioRegions(place, row.itemIndex);
-        modified = true;
+        case Drop::Kind::moveItem:
+            modified = playListContainer->movePlayListItem(drop.sourceIndex, drop.place, drop.itemIndex);
+            break;
+        case Drop::Kind::insertRegions:
+            playListModel->getAudioTrack()->dropSelectedAudioRegions(drop.place, drop.itemIndex);
+            modified = true;
+            break;
+        case Drop::Kind::none:
+            break;
     }
     
     if (modified)

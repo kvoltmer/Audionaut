@@ -62,15 +62,18 @@ private:
     struct Clip
     {
         std::weak_ptr<audium::PlayListItem> item;
+        int index = -1;        // its place in the play list when the glide began
         double from = 0.0;     // clocks the clip was off its place when the glide began
         double target = 0.0;   // clocks it is to be off its place
         double shown = 0.0;    // clocks it is off its place now
     };
 
-    using Targets = std::vector<std::pair<const audium::PlayListItem*, double>>;
+    /// Clocks each item of the play list is to be off its place, by index;
+    /// none at all: every clip at its place.
+    using Offsets = std::vector<double>;
 
     void show (std::shared_ptr<audium::AudioTrack> track, const std::vector<double>& starts);
-    void glideTo (std::shared_ptr<audium::AudioTrack> track, const Targets& targets);
+    void glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets);
     void pushToLane (bool endAtNextLayout = false);
     void reset();
     void timerCallback() override;
@@ -80,7 +83,9 @@ private:
 
     std::weak_ptr<audium::AudioTrack> shownTrack;
     std::vector<Clip> clips;
-    Targets shownTargets;          // what the last show asked for, to tell a new one from it
+    // what the last show asked for and of which clips, to tell a new one from it
+    Offsets shownTargets;
+    std::vector<const audium::PlayListItem*> shownItems;
     double glideStartMs = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayListDropPreview)

@@ -94,8 +94,17 @@ private:
     bool insertAfter = false;
     void paintGap (juce::Graphics& g);
 
-    /// Where a drop at this point of the row goes; see audium::PlayListPlace.
-    audium::PlayListPlace dropPlace (const SourceDetails& dragSourceDetails) const;
+    /// What a drop of this drag at this point of the row is: the lines
+    /// drawn, the arrangement's preview and the drop itself all go by it.
+    struct Drop
+    {
+        enum class Kind { none, moveItem, insertRegions };
+        Kind kind = Kind::none;
+        int sourceIndex = -1;   // moveItem: the play list index of the dragged clip
+        audium::PlayListPlace place = audium::PlayListPlace::beforeItem;
+        int itemIndex = -1;     // the item the place is relative to
+    };
+    Drop dropFor (const SourceDetails& dragSourceDetails) const;
 
     // the arrangement's preview of the drop (PlayListDropPreview)
     void showDropPreview (const SourceDetails& dragSourceDetails);

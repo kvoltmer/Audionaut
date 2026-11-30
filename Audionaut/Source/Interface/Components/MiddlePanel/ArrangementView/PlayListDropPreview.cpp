@@ -55,15 +55,19 @@ void PlayListDropPreview::show (std::shared_ptr<audium::AudioTrack> track, const
         return;
     }
 
-    Targets targets;
+    Offsets targets (items.size(), 0.0);
+    auto any = false;
     for (size_t i = 0; i < items.size(); ++i)
     {
         const auto offset = starts[i] - items[i]->getAbsolutePosition (audium::clocks);
         if (std::abs (offset) > 1.0e-6)
-            targets.emplace_back (items[i].get(), offset);
+        {
+            targets[i] = offset;
+            any = true;
+        }
     }
 
-    glideTo (track, targets);
+    glideTo (track, any ? targets : Offsets());
 }
 
 void PlayListDropPreview::clear()
@@ -74,7 +78,7 @@ void PlayListDropPreview::clear()
         reset();
 }
 
-void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, const Targets& targets)
+void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets)
 {
     if (shownTrack.lock() != track)
     {
@@ -82,27 +86,36 @@ void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, co
         shownTrack = track;
     }
 
+    const auto& items = track->getPlayListContainer()->getPlayListItems();
+    std::vector<const audium::PlayListItem*> itemsNow;
+    itemsNow.reserve (items.size());
+    for (const auto& item : items)
+        itemsNow.push_back (item.get());
+
     // a drag asks for the same again with every move of the mouse
-    if (targets == shownTargets)
+    if (targets == shownTargets && itemsNow == shownItems)
         return;
     shownTargets = targets;
+    shownItems = itemsNow;
 
-    // every clip glides on from where it is shown now: those the preview
-    // has moved already, to their new place or back, and those it moves now
-    std::vector<Clip> next;
-    for (const auto& item : track->getPlayListContainer()->getPlayListItems())
+    // where the clips the preview has moved already are shown now, by
+    // their index in the play list as it is
+    std::vector<double> shownNow (items.size(), 0.0);
+    for (const auto& clip : clips)
     {
-        const auto known = std::find_if (clips.begin(), clips.end(),
-                                         [&] (const Clip& clip) { return clip.item.lock() == item; });
-        const auto wanted = std::find_if (targets.begin(), targets.end(),
-                                          [&] (const auto& target) { return target.first == item.get(); });
-
-        const auto shown = known != clips.end() ? known->shown : 0.0;
-        const auto target = wanted != targets.end() ? wanted->second : 0.0;
-        if (shown != 0.0 || target != 0.0)
-            next.push_back ({ item, shown, target, shown });
+        const auto index = static_cast<size_t> (clip.index);
+        if (clip.index >= 0 && index < items.size() && items[index] == clip.item.lock())
+            shownNow[index] = clip.shown;
     }
-    clips = std::move (next);
+
+    // every clip glides on from there: to its new place or back
+    clips.clear();
+    for (size_t i = 0; i < items.size(); ++i)
+    {
+        const auto target = i < targets.size() ? targets[i] : 0.0;
+        if (shownNow[i] != 0.0 || target != 0.0)
+            clips.push_back ({ items[i], static_cast<int> (i), shownNow[i], target, shownNow[i] });
+    }
 
     if (clips.empty())
     {
@@ -128,6 +141,7 @@ void PlayListDropPreview::finish()
 
     clips.clear();
     shownTargets.clear();
+    shownItems.clear();
     shownTrack.reset();
 }
 
@@ -136,6 +150,7 @@ void PlayListDropPreview::reset()
     stopTimer();
     clips.clear();
     shownTargets.clear();
+    shownItems.clear();
     pushToLane();
     shownTrack.reset();
 }
@@ -171,19 +186,22 @@ void PlayListDropPreview::pushToLane (bool endAtNextLayout)
     if (lane == nullptr)
         return;
 
-    auto playList = track->getPlayListContainer();
+    // A clip is known by its index of when the glide began. One that is
+    // gone since, or stands elsewhere in the play list (a delete or an undo
+    // during the glide), is left out: the lane lays the clips out anew then.
+    const auto& items = track->getPlayListContainer()->getPlayListItems();
     std::vector<float> offsets;
     for (const auto& clip : clips)
     {
-        const auto index = playList->getPlayListItemIndex (clip.item.lock().get());
-        if (index < 0)
-            continue;   // deleted meanwhile
+        const auto index = static_cast<size_t> (clip.index);
+        if (clip.index < 0 || index >= items.size() || items[index] != clip.item.lock())
+            continue;
 
         if (offsets.empty())
-            offsets.resize (playList->getPlayListItems().size(), 0.0f);
+            offsets.resize (items.size(), 0.0f);
 
         // whole pixels: the clip's picture is not drawn anew to be moved
-        offsets[static_cast<size_t> (index)] = static_cast<float> (std::round (zoomHandler->clocksToX (clip.shown)));
+        offsets[index] = static_cast<float> (std::round (zoomHandler->clocksToX (clip.shown)));
     }
 
     lane->setItemOffsets (std::move (offsets), endAtNextLayout);
