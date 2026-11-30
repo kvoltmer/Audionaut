@@ -361,6 +361,11 @@ void PlayListItemComponent::componentVisibilityChanged (juce::Component& compone
 
 void PlayListItemComponent::updateUI(std::shared_ptr<audium::PlayListItem> item)
 {
+    // The lane keeps its clip components by index. When a clip in front
+    // goes (deleted, moved behind), this component shows another clip
+    // from now on.
+    const auto showsAnotherClip = (playListItem != item);
+
     setPlayListItem(item);
     if (auto dragger = dynamic_cast<PlayListItemDraggerControl*>(playListItemListBox->getHeaderComponent())) {
         dragger->setPlayListItem(playListItem);
@@ -375,6 +380,16 @@ void PlayListItemComponent::updateUI(std::shared_ptr<audium::PlayListItem> item)
     // components across rows and previously caused clips to show the wrong
     // waveform (see "bugfix: wrong waveform in clip"). refreshAnalysisDisplay()
     // updates the analysis overlay on the existing row components instead.
+    //
+    // The rows hold the clip they draw, though, and without an update they
+    // went on drawing the one this component showed before - until the
+    // mouse came over the clip, which does update the list. So each row
+    // is handed the new clip where it is, by the model's own refresh.
+    if (showsAnotherClip)
+        for (int row = 0; row < playListItemListBoxModel->getNumRows(); ++row)
+            if (auto* rowComponent = playListItemListBox->getComponentForRowNumber(row))
+                playListItemListBoxModel->refreshComponentForRow(row, false, rowComponent);
+
     refreshAnalysisDisplay();
     refreshTrackColour();
 
