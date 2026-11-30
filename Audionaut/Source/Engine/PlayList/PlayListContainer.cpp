@@ -52,9 +52,6 @@ std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemAtPositionUI(
     
     if (auto playListItem = createPlayListItem(audioRegion, insertIndex)) {
         playListItem->setAbsolutePosition(position, context);
-        // createPlayListItem() sorted while the item still sat at its
-        // provisional position; only now does it hold the position it was
-        // asked for, so the order has to be restored here.
         sortByPosition();
         return playListItem;
     }
@@ -90,7 +87,6 @@ int PlayListContainer::placeItem(std::shared_ptr<PlayListItem> item, PlayListPla
     const auto length = item->getAbsolutePositionRange(context).getLength();
 
     auto start = [&] (int index) { return items[static_cast<size_t>(index)]->getAbsolutePosition(context); };
-    auto end   = [&] (int index) { return items[static_cast<size_t>(index)]->getAbsolutePositionRange(context).getEnd(); };
 
     // an empty list, and a place relative to an item there is none of
     // behind the last one, take the item at the end
@@ -100,14 +96,7 @@ int PlayListContainer::placeItem(std::shared_ptr<PlayListItem> item, PlayListPla
     }
     itemIndex = std::max(itemIndex, place == PlayListPlace::afterItem ? -1 : 0);
 
-    // an item in front may reach further than its successors (a short clip
-    // inside a long one): a gap begins at the furthest end of them all
-    auto furthestEndBefore = [&] (int index) {
-        auto furthestEnd = 0.0;
-        for (auto i = 0; i < index; ++i)
-            furthestEnd = std::max(furthestEnd, end(i));
-        return furthestEnd;
-    };
+    auto furthestEndBefore = [&] (int index) { return getFurthestEndBefore(index, context); };
 
     // positions are sums: a fit must not hang on the last bit
     auto lacking = [length] (double gap) { return length - gap > 1.0e-6 ? length - gap : 0.0; };
@@ -132,7 +121,9 @@ int PlayListContainer::placeItem(std::shared_ptr<PlayListItem> item, PlayListPla
         case PlayListPlace::afterItem:
             insertIndex = itemIndex + 1;
             if (itemIndex >= 0) {
-                position = end(itemIndex);
+                // behind the item, and behind any longer one in front of
+                // it that still covers that time
+                position = furthestEndBefore(insertIndex);
                 if (insertIndex < numItems) {
                     // an item behind that overlaps this one (a crossfade): the
                     // new one starts with it, or it would sort behind it
@@ -166,50 +157,17 @@ int PlayListContainer::placeItem(std::shared_ptr<PlayListItem> item, PlayListPla
     return getPlayListItemIndex(item.get());
 }
 
-// Where an item of the given length goes between two neighbours (either may
-// be missing), in clocks.
-static double insertPosition(const PlayListItem* itemInFront, const PlayListItem* itemBehind, double length)
-{
-    // at the end it follows the last item
-    if (itemBehind == nullptr)
-        return itemInFront != nullptr ? itemInFront->getAbsolutePositionRange(audium::clocks).getEnd() : 0.0;
-
-    auto pos = itemBehind->getAbsolutePositionRange(audium::clocks).getStart();
-
-    // between two items it follows the one in front of it, so a gap
-    // between them is put to use; where the two overlap it starts with the
-    // item behind, or it would sort behind that one
-    if (itemInFront != nullptr)
-        return std::min(pos, itemInFront->getAbsolutePositionRange(audium::clocks).getEnd());
-
-    // at the begin it takes the room in front of the first item, if it fits
-    if (pos - length >= 0.0)
-        pos -= length;
-
-    return pos;
-}
-
 std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItem(std::shared_ptr<AudioRegion> audioRegion,
                                                                     int insertIndex)
 {
     jassert( insertIndex >= 0);
     jassert( insertIndex <= playListItems.size());
     
-    auto itemBehind = getPlayListItem(insertIndex);
-    auto itemInFront = getPlayListItem(insertIndex - 1);
-    
+    // the caller gives it its position and restores the order
     auto playListItem = std::shared_ptr<PlayListItem>(new PlayListItem(*this,
                                                                        audioRegion,
                                                                        audioRegion->getAudioTrack()->getSelectionManager()));
     playListItems.objects.insert(playListItems.objects.begin() + insertIndex, playListItem);
-    
-    auto pos = insertPosition(itemInFront.get(), itemBehind.get(),
-                              playListItem->getAbsolutePositionRange(audium::clocks).getLength());
-    
-    playListItem->setAbsolutePosition(pos, audium::clocks);
-    
-    sortByPosition();
-    
     return playListItem;
 }
 
@@ -262,6 +220,14 @@ bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, 
     auto& items = playListItems.objects;
     const auto range = currentItem->getAbsolutePositionRange(context);
 
+    // the order and the positions as they are, to tell afterwards whether
+    // anything changed: the moved item may end where it was while the
+    // items behind it took up a gap
+    std::vector<std::pair<const PlayListItem*, double>> before;
+    before.reserve(items.size());
+    for (const auto& item : items)
+        before.emplace_back(item.get(), item->getAbsolutePosition(context));
+
     // and so is directly behind the item it follows, or directly in front
     // of the one that follows it
     const auto touches = [] (double a, double b) { return std::abs(a - b) <= 1.0e-6; };
@@ -273,12 +239,15 @@ bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, 
         return false;
 
     // The item leaves the list, and no gap: everything behind it moves left
-    // by its length - by less where it overlapped the next item, by nothing
-    // where the next one started with it.
+    // by the time it alone covered - its length, less where the next item
+    // overlapped it, and less where an item in front reaches past its start
+    // (a crossfade, or a longer clip it lies in).
+    const auto uncoveredFrom = std::max(range.getStart(), getFurthestEndBefore(currentIndex, context));
     items.erase(items.begin() + currentIndex);
     if (currentIndex < static_cast<int>(items.size())) {
-        const auto hole = juce::jlimit(0.0, range.getLength(),
-                                       items[static_cast<size_t>(currentIndex)]->getAbsolutePosition(context) - range.getStart());
+        const auto uncoveredTo = std::min(range.getEnd(),
+                                          items[static_cast<size_t>(currentIndex)]->getAbsolutePosition(context));
+        const auto hole = std::max(0.0, uncoveredTo - uncoveredFrom);
         for (auto i = static_cast<size_t>(currentIndex); i < items.size(); ++i)
             items[i]->moveAbsolutePosition(-hole, context);
     }
@@ -288,10 +257,41 @@ bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, 
     if (itemIndex > currentIndex)
         --itemIndex;
 
-    const auto newIndex = placeItem(currentItem, place, itemIndex);
+    placeItem(currentItem, place, itemIndex);
 
-    return newIndex != currentIndex
-        || std::abs(currentItem->getAbsolutePosition(context) - range.getStart()) > 1.0e-6;
+    for (size_t i = 0; i < items.size(); ++i)
+        if (items[i].get() != before[i].first
+            || std::abs(items[i]->getAbsolutePosition(context) - before[i].second) > 1.0e-6)
+            return true;
+
+    return false;
+}
+
+double PlayListContainer::getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const
+{
+    const auto& items = playListItems.getObjects();
+    const auto count = std::min(std::max(itemIndex, 0), static_cast<int>(items.size()));
+
+    auto furthestEnd = 0.0;
+    for (auto i = 0; i < count; ++i)
+        furthestEnd = std::max(furthestEnd, items[static_cast<size_t>(i)]->getAbsolutePositionRange(context).getEnd());
+    return furthestEnd;
+}
+
+std::vector<double> PlayListContainer::getGapsBefore(audium::TimeContextType context) const
+{
+    // one walk for all of them; each is the item's start less what
+    // getFurthestEndBefore() says for it
+    std::vector<double> gaps;
+    gaps.reserve(playListItems.getObjects().size());
+
+    auto furthestEnd = 0.0;
+    for (const auto& item : playListItems.getObjects()) {
+        const auto range = item->getAbsolutePositionRange(context);
+        gaps.push_back(range.getStart() - furthestEnd);
+        furthestEnd = std::max(furthestEnd, range.getEnd());
+    }
+    return gaps;
 }
 
 bool PlayListContainer::closeGapBefore(int itemIndex)
@@ -301,13 +301,8 @@ bool PlayListContainer::closeGapBefore(int itemIndex)
     if (itemIndex < 0 || itemIndex >= static_cast<int>(items.size()))
         return false;
 
-    // an item in front may reach further than its successors (a short clip
-    // inside a long one), so the gap begins at the furthest end of them all
-    auto furthestEnd = 0.0;
-    for (auto i = 0; i < itemIndex; ++i)
-        furthestEnd = std::max(furthestEnd, items[static_cast<size_t>(i)]->getAbsolutePositionRange(context).getEnd());
-
-    const auto gap = items[static_cast<size_t>(itemIndex)]->getAbsolutePosition(context) - furthestEnd;
+    const auto gap = items[static_cast<size_t>(itemIndex)]->getAbsolutePosition(context)
+                   - getFurthestEndBefore(itemIndex, context);
     if (gap <= 0.0)
         return false;
 

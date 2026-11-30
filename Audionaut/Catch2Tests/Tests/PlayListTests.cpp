@@ -474,6 +474,16 @@ SCENARIO("moving a play list item to another row leaves no gap", "[engine][playl
                 }
             }
 
+            AND_WHEN("C, which sits in front of the gap, is moved in front of D behind it") {
+                // C ends up further right, at D's start less its length
+                REQUIRE(playList->movePlayListItem(2, PlayListPlace::beforeItem, 3));
+
+                THEN("the move is reported although C keeps its index") {
+                    REQUIRE(playList->getPlayListItem(2) == c);
+                    REQUIRE(c->getAbsolutePositionRange(clocks).getEnd() == Catch::Approx(d->getAbsolutePosition(clocks)));
+                }
+            }
+
             AND_WHEN("a clip is moved in front of or behind itself") {
                 THEN("nothing changes") {
                     REQUIRE_FALSE(playList->movePlayListItem(1, PlayListPlace::beforeItem, 1));
@@ -498,6 +508,118 @@ SCENARIO("moving a play list item to another row leaves no gap", "[engine][playl
                 REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(shortLength));
                 REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(length + shortLength));
                 REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(4.0 * length));
+            }
+        }
+    }
+}
+
+// A move that leaves the moved clip where it was can still change the play
+// list: the clips behind it took up the gap it was dropped next to. That
+// has to be reported, or the change gets no undo step.
+SCENARIO("a row move reports every change it makes", "[engine][playlist][move]")
+{
+    TestEngine engine;
+
+    auto inFile = File(String(CURRENT_SOURCE_DIR) + String("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE(inFile.existsAsFile());
+
+    GIVEN("A and B back to back, a gap as long as B, then C") {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto a = playList->getPlayListItem(0);
+        auto region = a->getRegion();
+        const auto length = a->getDurationTime(clocks);
+        auto b = playList->createPlayListItemUI(region, 1);
+        auto c = playList->createPlayListItemAtPositionUI(region, 3.0 * length, clocks);
+        REQUIRE(playList->getPlayListItem(2) == c);
+
+        WHEN("B is moved in front of C") {
+            const auto changed = playList->movePlayListItem(1, PlayListPlace::beforeItem, 2);
+
+            THEN("B stays where it is, C follows it, and the move says so") {
+                REQUIRE(playList->getPlayListItem(1) == b);
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                REQUIRE(changed);
+            }
+        }
+
+        WHEN("B is moved behind A, where it is") {
+            THEN("nothing moves and the move says so") {
+                REQUIRE_FALSE(playList->movePlayListItem(1, PlayListPlace::afterItem, 0));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(3.0 * length));
+            }
+        }
+    }
+
+    GIVEN("a short clip B inside a long clip A, and C behind A") {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto a = playList->getPlayListItem(0);
+        auto region = a->getRegion();
+        const auto length = a->getDurationTime(clocks);
+        auto regions = region->getResourceGroup()->getAudioRegionContainer();
+        auto shortRegion = regions->createRegion(regions->getUniqueName(region->getName()),
+                                                 juce::Range<double>(0.0, 0.25 * length),
+                                                 track,
+                                                 region->getResourceGroup(),
+                                                 region,
+                                                 clocks);
+        REQUIRE(shortRegion != nullptr);
+        auto b = playList->createPlayListItemAtPositionUI(shortRegion, 0.25 * length, clocks);
+        auto c = playList->createPlayListItemAtPositionUI(region, length, clocks);
+        REQUIRE(playList->getPlayListItem(1) == b);
+        REQUIRE(playList->getPlayListItem(2) == c);
+
+        WHEN("B is moved to the end") {
+            REQUIRE(playList->movePlayListItem(1, PlayListPlace::afterItem, 2));
+
+            THEN("C stays behind A: B covered no time of its own") {
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+            }
+        }
+
+        WHEN("an item is placed behind B") {
+            auto inserted = playList->createPlayListItemUI(shortRegion, PlayListPlace::afterItem, 1);
+
+            THEN("it goes behind A, which still covers the time behind B, and pushes C") {
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(1.25 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+    }
+
+    GIVEN("A, B and C, each starting a quarter before the end of the one in front") {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+        REQUIRE(track->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto a = playList->getPlayListItem(0);
+        auto region = a->getRegion();
+        const auto length = a->getDurationTime(clocks);
+        auto b = playList->createPlayListItemAtPositionUI(region, 0.75 * length, clocks);
+        auto c = playList->createPlayListItemAtPositionUI(region, 1.75 * length, clocks);
+        auto d = playList->createPlayListItemAtPositionUI(region, 2.75 * length, clocks);
+        REQUIRE(playList->getPlayListItem(1) == b);
+
+        WHEN("B is moved to the end") {
+            REQUIRE(playList->movePlayListItem(1, PlayListPlace::afterItem, 3));
+
+            THEN("C moves left only by the time B alone covered, and follows A") {
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
             }
         }
     }

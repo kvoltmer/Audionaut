@@ -57,6 +57,13 @@ void PlayListContainerComponent::updateRows()
             playListComponent->updateRows();
 }
 
+void PlayListContainerComponent::clearGapSelectionsExcept (const PlayListComponent* keep)
+{
+    for (auto& playListComponent : playListComponents)
+        if (playListComponent != nullptr && playListComponent.get() != keep)
+            playListComponent->clearGapSelection();
+}
+
 void PlayListContainerComponent::createComponents()
 {
     removeAllChildren();

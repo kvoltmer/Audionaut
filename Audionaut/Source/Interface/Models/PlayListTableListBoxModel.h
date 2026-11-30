@@ -33,15 +33,31 @@ public:
     }
     
     // The rows are the clips and the gaps between them (see PlayListRow),
-    // read anew whenever the table asks how many there are.
+    // as refreshRows() last read them.
     int getNumRows() override
     {
-        rows = audium::buildPlayListRows (*audioTrack->getPlayListContainer());
-
-        // a selected gap that is gone takes its selection with it
-        std::erase_if (selectedGaps, [this] (int itemIndex) { return gapRowBefore (itemIndex) < 0; });
-
         return static_cast<int> (rows.size());
+    }
+
+    /**
+     * Reads the rows from the play list. The component does that before it
+     * tells the table that its content changed; nothing else does, so what
+     * rowsOutOfDate() compares with is what the table shows.
+     */
+    void refreshRows()
+    {
+        const auto clipsBefore = shownClips;
+        rows = audium::buildPlayListRows (*audioTrack->getPlayListContainer());
+        shownClips = clipsOfPlayList();
+
+        // A gap is known by the clip behind it. When the clips are others,
+        // or in another order, that clip may stand for something else (a
+        // read can give an object another clip's state), so the selection
+        // of gaps goes; otherwise only that of a gap that is gone.
+        if (shownClips != clipsBefore)
+            selectedGaps.clear();
+        else
+            std::erase_if (selectedGaps, [this] (const audium::PlayListItem* clip) { return gapRowBefore (clip) < 0; });
     }
 
     /** The row with this number; a row there is none of comes back as a gap of no clip. */
@@ -52,9 +68,16 @@ public:
         return { -1, true, 0.0 };
     }
 
-    /** True when the play list no longer has the rows the table shows (a gap's length is not shown). */
+    /**
+     * True when the play list no longer has the rows the table shows:
+     * other clips, another order, or a gap come or gone. A gap's length is
+     * not shown, so a change of it alone is none.
+     */
     bool rowsOutOfDate() const
     {
+        if (shownClips != clipsOfPlayList())
+            return true;
+
         const auto current = audium::buildPlayListRows (*audioTrack->getPlayListContainer());
         return ! std::equal (rows.begin(), rows.end(), current.begin(), current.end(),
                              [] (const audium::PlayListRow& a, const audium::PlayListRow& b)
@@ -69,25 +92,35 @@ public:
      *
      * A gap is no object of the project, so its selection lives here. It
      * goes with the list's own selection (selectedRowsChanged) and is
-     * dropped when the clips' selection changed anywhere else: selecting
-     * a clip on the timeline deselects a gap as it deselects other clips.
+     * dropped when the project's selection changed anywhere else: a clip
+     * selected on the timeline, on this track or another, deselects a gap
+     * as it deselects other clips.
      */
     juce::SparseSet<int> rowsForSelection (const juce::SparseSet<int>& selectedItems)
     {
-        if (selectedItems != lastSelectedItems)
+        const auto selection = projectSelection();
+        if (selection != lastSeenSelection)
         {
             selectedGaps.clear();
-            lastSelectedItems = selectedItems;
+            lastSeenSelection = selection;
         }
 
         auto result = rowsForItems (selectedItems);
-        for (const auto itemIndex : selectedGaps)
+        for (const auto* clip : selectedGaps)
         {
-            const auto row = gapRowBefore (itemIndex);
+            const auto row = gapRowBefore (clip);
             if (row >= 0)
                 result.addRange ({ row, row + 1 });
         }
         return result;
+    }
+
+    /** Deselects this list's gaps; true when there were any. */
+    bool clearSelectedGaps()
+    {
+        const auto hadAny = ! selectedGaps.empty();
+        selectedGaps.clear();
+        return hadAny;
     }
 
     /** The table rows of the clips with these play list indices. */
@@ -153,7 +186,14 @@ public:
 
         // from the last gap to the first, so the indices of those still to
         // close are not touched
-        auto gaps = selectedGaps;
+        const auto clips = clipsOfPlayList();   // as the play list is now, not as last shown
+        std::vector<int> gaps;
+        for (const auto* clip : selectedGaps)
+        {
+            const auto found = std::find (clips.begin(), clips.end(), clip);
+            if (found != clips.end())
+                gaps.push_back (static_cast<int> (std::distance (clips.begin(), found)));
+        }
         selectedGaps.clear();
         std::sort (gaps.begin(), gaps.end(), std::greater<int>());
 
@@ -203,14 +243,14 @@ public:
             if (row.itemIndex < 0)
                 continue;
 
-            if (row.isGap)
-                selectedGaps.push_back (row.itemIndex);
-            else
+            if (! row.isGap)
                 selectedItems.addRange ({ row.itemIndex, row.itemIndex + 1 });
+            else if (row.itemIndex < static_cast<int> (shownClips.size()))
+                selectedGaps.push_back (shownClips[static_cast<size_t> (row.itemIndex)]);
         }
 
         audioTrack->getPlayListContainer()->playListItems.setSelectedRows(selectedItems);
-        lastSelectedItems = selectedItems;
+        lastSeenSelection = projectSelection();
     }
     
     void backgroundClicked (const juce::MouseEvent&) override
@@ -237,18 +277,43 @@ private:
     
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<audium::AudioTrack> audioTrack;
-    /** The row of the gap in front of the clip with this play list index, or -1. */
-    int gapRowBefore (int itemIndex) const
+    /** The row of the gap in front of this clip, or -1. */
+    int gapRowBefore (const audium::PlayListItem* clip) const
     {
+        const auto found = std::find (shownClips.begin(), shownClips.end(), clip);
+        if (found == shownClips.end())
+            return -1;
+
+        const auto itemIndex = static_cast<int> (std::distance (shownClips.begin(), found));
         for (size_t i = 0; i < rows.size(); ++i)
             if (rows[i].isGap && rows[i].itemIndex == itemIndex)
                 return static_cast<int> (i);
         return -1;
     }
 
+    /** The play list's clips in its order, to tell them from others later. */
+    std::vector<const audium::PlayListItem*> clipsOfPlayList() const
+    {
+        std::vector<const audium::PlayListItem*> clips;
+        for (const auto& item : audioTrack->getPlayListContainer()->getPlayListItems())
+            clips.push_back (item.get());
+        return clips;
+    }
+
+    /** What is selected in the project, on any track, to tell a change of it. */
+    std::vector<const void*> projectSelection() const
+    {
+        std::vector<const void*> selection;
+        for (const auto& object : audioTrack->getAudioTrackContainer().getSelectionManager()->getSelectedObjects())
+            selection.push_back (object.get());
+        std::sort (selection.begin(), selection.end());
+        return selection;
+    }
+
     std::vector<audium::PlayListRow> rows;
-    std::vector<int> selectedGaps;            // by the play list index of the clip behind each
-    juce::SparseSet<int> lastSelectedItems;   // the clips' selection as this list last saw it
+    std::vector<const audium::PlayListItem*> shownClips;     // the clips the rows show, in play list order
+    std::vector<const audium::PlayListItem*> selectedGaps;   // each by the clip behind it
+    std::vector<const void*> lastSeenSelection;              // the project's selection as this list last saw it
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayListTableListBoxModel)
 };

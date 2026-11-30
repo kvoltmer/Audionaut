@@ -46,20 +46,20 @@ inline constexpr double playListGapThresholdSeconds = 0.001;
  */
 inline std::vector<PlayListRow> buildPlayListRows (const PlayListContainer& playList)
 {
-    std::vector<PlayListRow> rows;
-    auto furthestEnd = 0.0;
-    auto index = 0;
+    // what a gap is, is the play list's to say (getGapsBefore); here it
+    // only has to be long enough to be worth a row
+    const auto gaps = playList.getGapsBefore (audium::seconds);
 
-    for (const auto& item : playList.getPlayListItems())
+    std::vector<PlayListRow> rows;
+    rows.reserve (gaps.size() * 2);
+
+    for (auto index = 0; index < static_cast<int> (gaps.size()); ++index)
     {
-        const auto range = item->getAbsolutePositionRange (audium::seconds);
-        const auto gap = range.getStart() - furthestEnd;
+        const auto gap = gaps[static_cast<size_t> (index)];
         if (gap > playListGapThresholdSeconds)
             rows.push_back ({ index, true, gap });
 
         rows.push_back ({ index, false, 0.0 });
-        furthestEnd = std::max (furthestEnd, range.getEnd());
-        ++index;
     }
 
     return rows;

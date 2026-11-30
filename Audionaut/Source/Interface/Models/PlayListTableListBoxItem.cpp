@@ -12,6 +12,7 @@
 
 
 #include "Interface/Components/RightPanel/PlayListComponent.h"
+#include "Interface/Components/RightPanel/PlayListContainerComponent.h"
 #include "Interface/Controls/RegionLabel.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
@@ -225,7 +226,13 @@ void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
 
         auto track = playListModel->getAudioTrack();
         if (! e.mods.isAnyModifierKeyDown())
+        {
+            // a plain click selects this gap alone: no clips, and no gaps
+            // of the other tracks' lists
             track->getAudioTrackContainer().getSelectionManager()->deselectAll();
+            if (auto* lists = findParentComponentOfClass<PlayListContainerComponent>())
+                lists->clearGapSelectionsExcept (playListModel->listBox->owner);
+        }
 
         getParentComponent()->mouseDown(e);
         track->getAudioTrackContainer().sendActionMessage(audium::updateSelection);

@@ -124,6 +124,13 @@ public:
     
     std::shared_ptr<audium::AudioTrack> getAudioTrack() const { return audioTrack; }
 
+    /** Deselects this list's gaps: a gap was selected in another list (see PlayListContainerComponent). */
+    void clearGapSelection()
+    {
+        if (playListTableListBoxModel->clearSelectedGaps())
+            updateSelection();
+    }
+
 private:
     /**
      * Reads the rows anew and sets the selection on them. The rows come
@@ -135,6 +142,7 @@ private:
     {
         {
             const juce::ScopedValueSetter<bool> refreshing (playListTableListBoxModel->refreshingRows, true);
+            playListTableListBoxModel->refreshRows();
             playListTableListBox->updateContent();
         }
         updateSelection();

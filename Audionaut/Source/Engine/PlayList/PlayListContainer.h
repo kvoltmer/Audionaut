@@ -105,6 +105,22 @@ public:
      * @return False when there is no gap there.
      */
     bool closeGapBefore(int itemIndex);
+
+    /**
+     * @brief The furthest end of the items in front of an item (0 for the
+     *        first): where the gap in front of it begins, if there is one.
+     *
+     * Not simply the end of the item before it: an item in front may
+     * reach further than its successors (a short clip inside a long one).
+     */
+    double getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const;
+
+    /**
+     * @brief The gap in front of every item, in play list order: its start
+     *        less getFurthestEndBefore(). Zero or negative where an item
+     *        in front still covers the item's start.
+     */
+    std::vector<double> getGapsBefore(audium::TimeContextType context) const;
     
     void deletePlayListItem(int atIndex);
     bool deletePlayListItem(PlayListItem* playListItem, bool deleteRegion);
