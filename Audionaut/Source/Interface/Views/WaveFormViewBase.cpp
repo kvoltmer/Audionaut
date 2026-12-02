@@ -150,7 +150,10 @@ juce::Rectangle<double> WaveFormViewBase::getClippedDrawingArea() const
     
     // clip to the area of its parent (owner)
     jassert(parentComponent);
-    const auto parentOffset = static_cast<double>(parentComponent->getBounds().getX());
+    // where the clip is shown, which a preview may have moved off its
+    // laid-out place (AudioTrackComponent::setItemOffsets); the audio drawn
+    // in a column still comes from the laid-out place, see paint()
+    const auto parentOffset = static_cast<double>(parentComponent->getBoundsInParent().getX());
     const auto scrollOffset = zoomHandler->getVisibleRange().getStart();
     // whole pixels: paint() derives the drawn time range from this x and
     // hands drawChannel the rounded rect - computed from a fractional x the

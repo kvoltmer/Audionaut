@@ -1522,6 +1522,9 @@
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\AudioTrackComponent.cpp">
       <Filter>Audionaut\Source\Interface\Components\MiddlePanel\ArrangementView</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListDropPreview.cpp">
+      <Filter>Audionaut\Source\Interface\Components\MiddlePanel\ArrangementView</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListItemComponent.cpp">
       <Filter>Audionaut\Source\Interface\Components\MiddlePanel\ArrangementView</Filter>
     </ClCompile>
@@ -5292,6 +5295,9 @@
     <ClInclude Include="..\..\Source\Engine\PlayList\PlayListContainer.h">
       <Filter>Audionaut\Source\Engine\PlayList</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\PlayList\PlayListLayout.h">
+      <Filter>Audionaut\Source\Engine\PlayList</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Engine\PlayList\ClipDynamics.h">
       <Filter>Audionaut\Source\Engine\PlayList</Filter>
     </ClInclude>
@@ -5557,6 +5563,9 @@
       <Filter>Audionaut\Source\Interface\Components\MiddlePanel\ArrangementView</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\AudioTrackComponent.h">
+      <Filter>Audionaut\Source\Interface\Components\MiddlePanel\ArrangementView</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListDropPreview.h">
       <Filter>Audionaut\Source\Interface\Components\MiddlePanel\ArrangementView</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListItemComponent.h">

@@ -74,6 +74,11 @@ MainComponent::MainComponent (std::shared_ptr<audium::AudiumEngine> audiumEngine
     audiumEngine->getUndoManager()->addChangeListener(this);
 }
 
+PlayListDropPreview& MainComponent::getPlayListDropPreview()
+{
+    return middlePanelComponent->getPlayListDropPreview();
+}
+
 MainComponent::~MainComponent()
 {
     audiumEngine->getAudioTrackContainer()->removeActionListener(this);

@@ -7,6 +7,7 @@
 
 #include <JuceHeader.h>
 #include "Interface/Controls/ClipExportMenu.h"
+#include "Engine/PlayList/PlayListLayout.h"
 
 class PlayListTableListBoxModel;
 
@@ -60,6 +61,7 @@ public:
     void itemDragExit (const SourceDetails &dragSourceDetails) override
     {
         hideInsertLines();
+        clearDropPreview();
     }
     
     void itemDropped (const SourceDetails &dragSourceDetails) override;
@@ -91,6 +93,23 @@ private:
     
     bool insertAfter = false;
     void paintGap (juce::Graphics& g);
+
+    /// What a drop of this drag at this point of the row is: the lines
+    /// drawn, the arrangement's preview and the drop itself all go by it.
+    struct Drop
+    {
+        enum class Kind { none, moveItem, insertRegions };
+        Kind kind = Kind::none;
+        int sourceIndex = -1;   // moveItem: the play list index of the dragged clip
+        audium::PlayListPlace place = audium::PlayListPlace::beforeItem;
+        int itemIndex = -1;     // the item the place is relative to
+    };
+    Drop dropFor (const SourceDetails& dragSourceDetails) const;
+
+    // the arrangement's preview of the drop (PlayListDropPreview)
+    void showDropPreview (const SourceDetails& dragSourceDetails);
+    void clearDropPreview();
+    void finishDropPreview();
 
     bool insertBefore = false;
     bool dropOnGap = false;   // a drag hovers over this gap row

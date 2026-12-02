@@ -236,6 +236,7 @@ OBJECTS_APP := \
   $(JUCE_OBJDIR)/ChannelGroupHeaderComponent_57dc7e93.o \
   $(JUCE_OBJDIR)/ChannelsComponent_c4a4038c.o \
   $(JUCE_OBJDIR)/AudioTrackComponent_e9b51eee.o \
+  $(JUCE_OBJDIR)/PlayListDropPreview_818a468d.o \
   $(JUCE_OBJDIR)/PlayListItemComponent_669a79e.o \
   $(JUCE_OBJDIR)/AudioTrackBaseComponent_81af44fd.o \
   $(JUCE_OBJDIR)/HeaderComponent_9265485e.o \
@@ -1111,6 +1112,11 @@ $(JUCE_OBJDIR)/ChannelsComponent_c4a4038c.o: ../../Source/Interface/Components/M
 $(JUCE_OBJDIR)/AudioTrackComponent_e9b51eee.o: ../../Source/Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.cpp
 	-$(V_AT)mkdir -p $(@D)
 	@echo "Compiling AudioTrackComponent.cpp"
+	$(V_AT)$(CXX) $(JUCE_CXXFLAGS) $(JUCE_CPPFLAGS_APP) $(JUCE_CFLAGS_APP) -o "$@" -c "$<"
+
+$(JUCE_OBJDIR)/PlayListDropPreview_818a468d.o: ../../Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.cpp
+	-$(V_AT)mkdir -p $(@D)
+	@echo "Compiling PlayListDropPreview.cpp"
 	$(V_AT)$(CXX) $(JUCE_CXXFLAGS) $(JUCE_CPPFLAGS_APP) $(JUCE_CFLAGS_APP) -o "$@" -c "$<"
 
 $(JUCE_OBJDIR)/PlayListItemComponent_669a79e.o: ../../Source/Interface/Components/MiddlePanel/ArrangementView/PlayListItemComponent.cpp

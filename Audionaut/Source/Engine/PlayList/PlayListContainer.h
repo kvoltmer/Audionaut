@@ -13,6 +13,7 @@
 #include "Engine/Streamable.h"
 #include "Engine/Selection/SelectableObjectContainer.h"
 #include "Engine/PlayList/PlayListItem.h"
+#include "Engine/PlayList/PlayListLayout.h"
 
 
 namespace audium {
@@ -20,32 +21,6 @@ namespace audium {
 class AudioRegionContainer;
 class VoiceSourceContainer;
 class AudioChannel;
-
-/**
- * @brief Where an item goes in a play list, relative to another item.
- *
- * The play list reads as a row of clips and the gaps between them, and a
- * gap is an element of that row like a clip:
- *
- * - beforeItem: directly in front of the item, ending where it starts. A
- *   gap in front of the item shrinks by the new item's length and nothing
- *   moves.
- * - afterItem: directly behind the item. A gap behind the item shrinks by
- *   the new item's length and nothing moves.
- * - intoGapBeforeItem: in place of the gap in front of the item. It starts
- *   where the gap starts, and the item and everything behind it follow it
- *   directly: they move left by what is left of the gap.
- *
- * In all three, a gap shorter than the new item (or none at all) is used
- * up, and everything behind moves right by what it lacks. Whatever moves,
- * moves by the same amount, so the other gaps keep their width.
- */
-enum class PlayListPlace
-{
-    beforeItem,
-    afterItem,
-    intoGapBeforeItem
-};
 
 /**
  * \class PlayListContainer
@@ -121,6 +96,21 @@ public:
      *        in front still covers the item's start.
      */
     std::vector<double> getGapsBefore(audium::TimeContextType context) const;
+
+    /**
+     * @brief Where the items would start after movePlayListItem() with
+     *        these arguments, without moving anything.
+     * @return The start of every item in clocks, by its index now.
+     */
+    std::vector<double> previewMove(int currentIndex, PlayListPlace place, int itemIndex) const;
+
+    /**
+     * @brief Where the items would start after new items of these lengths
+     *        (clocks) were placed as AudioTrack::dropSelectedAudioRegions()
+     *        places regions, without placing anything.
+     * @return The start of every item in clocks, by its index now.
+     */
+    std::vector<double> previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const;
     
     void deletePlayListItem(int atIndex);
     bool deletePlayListItem(PlayListItem* playListItem, bool deleteRegion);
@@ -164,6 +154,9 @@ public:
     // Puts an item that is not in the list at a place of it and makes
     // way for it; returns its index.
     int placeItem(std::shared_ptr<PlayListItem> item, PlayListPlace place, int itemIndex);
+
+    /// The time each item covers; see PlayListLayout.h.
+    std::vector<PlayListSlot> getSlots(audium::TimeContextType context = audium::clocks) const;
 
     // Gives each of selectedItemsIn a symmetric crossfade with the neighbour
     // it partially overlaps on either side: the left clip fades out and the
