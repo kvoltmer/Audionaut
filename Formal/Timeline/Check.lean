@@ -30,3 +30,13 @@ open Timeline
 #print axioms ripple_all_keeps_sync
 #print axioms panelDrop_overlaps
 #print axioms paste_overlaps
+#print axioms placeBetween_seq
+#print axioms placeBetween_material
+#print axioms placeBetween_pastKept
+#print axioms lack_least
+#print axioms push_le_place
+#print axioms place_eq_push_of_tight
+#print axioms placeBetween_eq_ripple
+#print axioms place_no_undo
+#print axioms move_tight
+#print axioms move_back_differs
