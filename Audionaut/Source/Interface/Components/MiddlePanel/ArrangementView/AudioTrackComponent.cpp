@@ -73,10 +73,8 @@ void AudioTrackComponent::refreshComponent (std::shared_ptr<audium::AudioTrack> 
         model->setAudioTrack(track);
         forceRebuildComponents = true;
         itemOffsets.clear();   // they were for the other track's clips
-        dropGhosts.clear();
-        dropGhostsEndAtNextLayout = false;
-        draggedGhosts.clear();
-        draggedGhostsEndAtNextLayout = false;
+        previewGhosts = {};
+        draggedGhosts = {};
         draggedRegions.reset();   // their order is by the other track's ids
         dropTargetIndex = -1;
     }
@@ -135,14 +133,9 @@ void AudioTrackComponent::updateContents(bool forceRebuildComponents)
     applyItemOffsets();
 
     // and so do the clips shown for it: the real ones are there
-    if (dropGhostsEndAtNextLayout) {
-        dropGhostsEndAtNextLayout = false;
-        dropGhosts.clear();
-    }
-    if (draggedGhostsEndAtNextLayout) {
-        draggedGhostsEndAtNextLayout = false;
-        draggedGhosts.clear();
-    }
+    for (auto* list : { &previewGhosts, &draggedGhosts })
+        if (list->endAtNextLayout)
+            *list = {};
 
     // keep the fade overlay above every clip (including ones just added)
     // and refreshed on zoom/scroll/clip-move relayouts
@@ -159,25 +152,30 @@ void AudioTrackComponent::setItemOffsets(std::vector<float> offsets, bool endAtN
     fadeOverlay->repaint();   // it draws beside the clips, where they are shown
 }
 
-void AudioTrackComponent::setDropGhosts(std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout)
+void AudioTrackComponent::setGhosts(GhostList& list, std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout)
 {
-    if (ghosts == dropGhosts && opacity == dropGhostOpacity && endAtNextLayout == dropGhostsEndAtNextLayout)
+    if (ghosts == list.ghosts && opacity == list.opacity && endAtNextLayout == list.endAtNextLayout)
         return;
 
-    dropGhosts = std::move(ghosts);
-    dropGhostOpacity = opacity;
-    dropGhostsEndAtNextLayout = endAtNextLayout;
+    list.ghosts = std::move(ghosts);
+    list.opacity = opacity;
+    list.endAtNextLayout = endAtNextLayout;
     fadeOverlay->repaint();
 }
 
-void AudioTrackComponent::setDraggedGhosts(std::vector<PlayListDropGhost> ghosts, bool endAtNextLayout)
+void AudioTrackComponent::setDropGhosts(std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout)
 {
-    if (ghosts == draggedGhosts && endAtNextLayout == draggedGhostsEndAtNextLayout)
-        return;
+    setGhosts(previewGhosts, std::move(ghosts), opacity, endAtNextLayout);
+}
 
-    draggedGhosts = std::move(ghosts);
-    draggedGhostsEndAtNextLayout = endAtNextLayout;
-    fadeOverlay->repaint();
+void AudioTrackComponent::setDraggedGhosts(std::vector<PlayListDropGhost> ghosts)
+{
+    setGhosts(draggedGhosts, std::move(ghosts), 1.0f, false);
+}
+
+void AudioTrackComponent::keepDraggedGhostsUntilLayout()
+{
+    setGhosts(draggedGhosts, std::vector<PlayListDropGhost>(draggedGhosts.ghosts), 1.0f, true);
 }
 
 void AudioTrackComponent::setDropTarget(int itemIndex, const juce::String& label)
@@ -345,17 +343,22 @@ DraggedAudioFiles* AudioTrackComponent::getDraggedFiles()
 
 void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
 {
-    AudioTrackBaseComponent::fileDragMove(files, x, y);
+    // The grid lines go by where the drop goes: the snapped position, and
+    // the end of the clip to come where there is one. (The base class
+    // lights them at the mouse.)
+    auto pos = zoomHandler->xToClocks(x);
+    zoomHandler->snapToGrid(pos);
+    auto length = 0.01;
 
     auto* dragged = getDraggedFiles();
     if (dragged == nullptr)
+    {
+        zoomHandler->getSnapToGridHandler()->publishRange({ pos, pos + length });
         return;
+    }
 
     // read once per drag, for all lanes
     const auto& draggedFilesGhost = dragged->asClip(files, *audiumEngine->getAudioResourceContainer());
-
-    auto pos = zoomHandler->xToClocks(x);
-    zoomHandler->snapToGrid(pos);
 
     // On a clip the files become further channels of it, and no clip is
     // made: that clip is marked, with what it gets.
@@ -387,10 +390,12 @@ void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
                         + zoomHandler->secondsToX(ghost.fileSeconds) - zoomHandler->secondsToX(0.0);
         ghost.lengthClocks = zoomHandler->xToClocks(endX) - pos;
 
-        zoomHandler->getSnapToGridHandler()->publishRange({ pos, pos + ghost.lengthClocks });
+        length = ghost.lengthClocks;
         ghosts.push_back(std::move(ghost));
     }
     setDraggedGhosts(std::move(ghosts));
+
+    zoomHandler->getSnapToGridHandler()->publishRange({ pos, pos + length });
 }
 
 void AudioTrackComponent::fileDragExit (const juce::StringArray& files)
@@ -405,7 +410,7 @@ void AudioTrackComponent::filesDropped (const juce::StringArray& filenames, int 
 {
     // the clip to come stays until the lane has laid the real one out;
     // where the drop makes none, the next layout takes it away as well
-    setDraggedGhosts(std::vector<PlayListDropGhost>(draggedGhosts), true);
+    keepDraggedGhostsUntilLayout();
     setDropTarget(-1);
     if (auto* dragged = getDraggedFiles())
         dragged->forget();
@@ -435,7 +440,7 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
     bool success = false;
     if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr) {
         // the clips to come stay until the lane has laid the real ones out
-        setDraggedGhosts(std::vector<PlayListDropGhost>(draggedGhosts), true);
+        keepDraggedGhostsUntilLayout();
         success = audioTrack->dropSelectedAudioRegions(pos, audium::clocks);
         if (! success)
             setDraggedGhosts({});
@@ -449,7 +454,7 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
         // edit from outside): nothing to drop then
         if (auto item = playListTableListBoxItem->getPlayListItem()) {
             // the clip to come stays until the lane has laid the real one out
-            setDraggedGhosts(std::vector<PlayListDropGhost>(draggedGhosts), true);
+            keepDraggedGhostsUntilLayout();
             audioTrack->dropPlayListItem(item, pos, audium::clocks, true);
             success = true;
         }

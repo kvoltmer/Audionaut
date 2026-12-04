@@ -372,6 +372,10 @@ private:
 
     /// One thumbnail per file URL, held weakly: the views own them.
     std::map<juce::String, std::weak_ptr<AudioThumbnail>> sharedThumbnails;
+    /// The thumbnail kept under this key, or a new one that giveSource gives
+    /// its audio; nullptr when that says there is none.
+    std::shared_ptr<AudioThumbnail> getSharedThumbnail(const juce::String& key,
+                                                       const std::function<bool (AudioThumbnail&)>& giveSource);
 
     /// Shared pointer to the `TempoProvider`.
     std::shared_ptr<TempoProvider> tempoProvider;

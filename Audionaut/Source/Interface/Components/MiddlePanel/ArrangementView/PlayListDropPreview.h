@@ -56,9 +56,12 @@ namespace audium { class AudioResourceContainer; class AudioThumbnail; }
  *        long as the first file and named after it (AudioTrack::addAudioFiles).
  *
  * Reading them opens every file, so it is done once per drag and not by
- * every lane the drag crosses. The thumbnails are held, so they go on
- * loading while the drag hovers; a while after the last lane asked, or
- * with the drop, they are let go of.
+ * every lane the drag crosses, and a few files at a time: a drag of many
+ * files does not hold the mouse up, and the clip to come gets its rows as
+ * they are read. The first file, which gives the clip its length and
+ * name, is read at once. The thumbnails are held, so they go on loading
+ * while the drag hovers; a while after the last lane asked, or with the
+ * drop, they are let go of.
  */
 class DraggedAudioFiles : private juce::Timer
 {
@@ -79,6 +82,7 @@ private:
     void timerCallback() override { forget(); }
 
     juce::StringArray files;
+    int numRead = 0;          // of the files, in their order
     PlayListDropGhost clip;
     std::vector<std::shared_ptr<audium::AudioThumbnail>> thumbnails;
 

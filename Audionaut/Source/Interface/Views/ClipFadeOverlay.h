@@ -89,21 +89,24 @@ private:
     };
     std::vector<ChannelBand> channelBands (const std::shared_ptr<audium::ResourceGroup>& resourceGroup);
 
-    // Thumbnails for the ghost waveforms, one per source file (keyed by URL;
-    // the heavy data is shared through the engine's AudioThumbnailCache).
+    // Thumbnails for the dimmed waveforms, one per source file (keyed by
+    // URL; the heavy data is shared through the engine's AudioThumbnailCache).
+    // One of a file that is only dragged over the lane (PlayListDropGhost)
+    // is kept while a clip made of it is drawn, and no longer.
+    struct ThumbnailEntry
+    {
+        std::shared_ptr<audium::AudioThumbnail> thumbnail;
+        bool onlyOfDraggedFile = false;
+    };
+    std::map<juce::String, ThumbnailEntry> thumbnails;
+
     std::shared_ptr<audium::AudioThumbnail> getOrCreateThumbnail(
         const std::shared_ptr<audium::AudioResource>& resource);
+    std::shared_ptr<audium::AudioThumbnail> getOrCreateFileThumbnail (const juce::File& file);
 
     std::shared_ptr<audium::AudioTrack> audioTrack;
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<ZoomHandler> zoomHandler;
-
-    std::map<juce::String, std::shared_ptr<audium::AudioThumbnail>> thumbnails;
-
-    // Thumbnails of files a clip to come is made of (PlayListDropGhost),
-    // by path; kept only while such a clip is drawn.
-    std::shared_ptr<audium::AudioThumbnail> getOrCreateFileThumbnail (const juce::File& file);
-    std::map<juce::String, std::shared_ptr<audium::AudioThumbnail>> fileThumbnails;
 
     // keyed by the clip; entries a paint pass did not draw are dropped at its
     // end, so removed clips don't accumulate (an address reused by a new clip

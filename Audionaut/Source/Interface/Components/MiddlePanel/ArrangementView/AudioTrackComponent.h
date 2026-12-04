@@ -110,7 +110,7 @@ public:
 
     /** The clips to come of a drag over this lane, set by its own drag
         handlers and shown in full. */
-    const std::vector<PlayListDropGhost>& getDraggedGhosts() const { return draggedGhosts; }
+    const std::vector<PlayListDropGhost>& getDraggedGhosts() const { return draggedGhosts.ghosts; }
     /** Marks the clip with this play list index as the one a drop goes
         into, with a line saying what it gets (-1: none marked). Files
         dropped on a clip make no clip: they become further channels of it. */
@@ -118,8 +118,8 @@ public:
     int getDropTargetIndex() const { return dropTargetIndex; }
     const juce::String& getDropTargetLabel() const { return dropTargetLabel; }
 
-    const std::vector<PlayListDropGhost>& getDropGhosts() const { return dropGhosts; }
-    float getDropGhostOpacity() const { return dropGhosts.empty() ? 0.0f : dropGhostOpacity; }
+    const std::vector<PlayListDropGhost>& getDropGhosts() const { return previewGhosts.ghosts; }
+    float getDropGhostOpacity() const { return previewGhosts.ghosts.empty() ? 0.0f : previewGhosts.opacity; }
 
 private:
     class ItemComponent;
@@ -133,11 +133,20 @@ private:
     std::vector<float> itemOffsets;         // see setItemOffsets()
     bool itemOffsetsEndAtNextLayout = false;
 
-    std::vector<PlayListDropGhost> dropGhosts;   // see setDropGhosts()
+    // Clips to come, how visible they are, and whether they end with the
+    // lane's next layout: then the drop was made and the real clips are there.
+    struct GhostList
+    {
+        std::vector<PlayListDropGhost> ghosts;
+        float opacity = 0.0f;
+        bool endAtNextLayout = false;
+    };
+    void setGhosts(GhostList& list, std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout);
 
-    void setDraggedGhosts(std::vector<PlayListDropGhost> ghosts, bool endAtNextLayout = false);
-    std::vector<PlayListDropGhost> draggedGhosts;   // see getDraggedGhosts()
-    bool draggedGhostsEndAtNextLayout = false;
+    GhostList previewGhosts;   // see setDropGhosts()
+    GhostList draggedGhosts;   // see getDraggedGhosts()
+    void setDraggedGhosts(std::vector<PlayListDropGhost> ghosts);
+    void keepDraggedGhostsUntilLayout();   // a drop of what they show is made next
 
     int dropTargetIndex = -1;                    // see setDropTarget()
     juce::String dropTargetLabel;
@@ -150,8 +159,6 @@ private:
     // a drag of regions comes over the lane and not with every move of it.
     std::optional<std::vector<std::shared_ptr<audium::AudioRegion>>> draggedRegions;
     std::vector<std::shared_ptr<audium::AudioRegion>> draggedSelection;   // the selection that order is of
-    float dropGhostOpacity = 0.0f;
-    bool dropGhostsEndAtNextLayout = false;
 
     std::unique_ptr<ClipFadeOverlay> fadeOverlay;
     

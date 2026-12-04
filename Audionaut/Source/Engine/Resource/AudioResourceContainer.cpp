@@ -547,49 +547,51 @@ void AudioResourceContainer::onRecordingFinished()
     }
 }
 
+std::shared_ptr<AudioThumbnail> AudioResourceContainer::getSharedThumbnail(const juce::String& key,
+                                                                           const std::function<bool (AudioThumbnail&)>& giveSource)
+{
+    // the map holds a weak reference per file ever asked for; drop the ones
+    // whose thumbnail is gone so it does not grow for the life of the engine
+    std::erase_if(sharedThumbnails, [](const auto& entry) { return entry.second.expired(); });
+
+    if (auto found = sharedThumbnails.find(key); found != sharedThumbnails.end())
+        return found->second.lock();
+
+    constexpr int sourceSamplesPerThumbnailSample = 64;
+    auto thumbnail = std::make_shared<AudioThumbnail>(sourceSamplesPerThumbnailSample, *formatManager, *audioThumbnailCache);
+    if (! giveSource(*thumbnail))
+        return nullptr;
+
+    sharedThumbnails[key] = thumbnail;
+    return thumbnail;
+}
+
 std::shared_ptr<AudioThumbnail> AudioResourceContainer::getThumbnailForResource(const std::shared_ptr<AudioResource>& resource)
 {
     if (resource == nullptr || resource->audioFormatReader == nullptr)
         return nullptr;
 
-    // the map holds a weak reference per file ever asked for; drop the ones
-    // whose thumbnail is gone so it does not grow for the life of the engine
-    std::erase_if(sharedThumbnails, [](const auto& entry) { return entry.second.expired(); });
-
     const auto key = resource->getUrl().toString(true);
-    if (auto found = sharedThumbnails.find(key); found != sharedThumbnails.end())
-        return found->second.lock();
-
-    constexpr int sourceSamplesPerThumbnailSample = 64;
-    auto thumbnail = std::make_shared<AudioThumbnail>(sourceSamplesPerThumbnailSample, *formatManager, *audioThumbnailCache);
-    sharedThumbnails[key] = thumbnail;
-
-    // a memory-mapped reader is shared with the thumbnail, anything else gets its own input source
-    if (dynamic_cast<MemoryMappedAudioFormatReader*>(resource->audioFormatReader.get()) != nullptr)
-        thumbnail->setReader(resource->audioFormatReader, key.hashCode64());
-    else
-        thumbnail->setSource(new juce::URLInputSource(resource->getUrl()));
-
-    return thumbnail;
+    return getSharedThumbnail(key, [&resource, &key] (AudioThumbnail& thumbnail)
+    {
+        // a memory-mapped reader is shared with the thumbnail, anything else gets its own input source
+        if (dynamic_cast<MemoryMappedAudioFormatReader*>(resource->audioFormatReader.get()) != nullptr)
+            thumbnail.setReader(resource->audioFormatReader, key.hashCode64());
+        else
+            thumbnail.setSource(new juce::URLInputSource(resource->getUrl()));
+        return true;
+    });
 }
 
 std::shared_ptr<AudioThumbnail> AudioResourceContainer::getThumbnailForFile(const juce::File& file)
 {
-    std::erase_if(sharedThumbnails, [](const auto& entry) { return entry.second.expired(); });
-
-    const auto key = juce::URL(file).toString(true);
-    if (auto found = sharedThumbnails.find(key); found != sharedThumbnails.end())
-        return found->second.lock();
-
-    constexpr int sourceSamplesPerThumbnailSample = 64;
-    auto thumbnail = std::make_shared<AudioThumbnail>(sourceSamplesPerThumbnailSample, *formatManager, *audioThumbnailCache);
-
-    // no audio, or a file this process may not read: nothing to show
-    if (! thumbnail->setSource(new juce::FileInputSource(file)) || thumbnail->getTotalLength() <= 0.0)
-        return nullptr;
-
-    sharedThumbnails[key] = thumbnail;
-    return thumbnail;
+    // under the key a resource of that file has: a file of the project
+    // dragged in again is drawn from the thumbnail there is
+    return getSharedThumbnail(juce::URL(file).toString(true), [&file] (AudioThumbnail& thumbnail)
+    {
+        // no audio, or a file this process may not read: nothing to show
+        return thumbnail.setSource(new juce::FileInputSource(file)) && thumbnail.getTotalLength() > 0.0;
+    });
 }
 
 } // namespace audium

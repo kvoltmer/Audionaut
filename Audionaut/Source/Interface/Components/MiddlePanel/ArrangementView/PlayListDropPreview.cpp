@@ -23,19 +23,19 @@ namespace
 const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& files_,
                                                     audium::AudioResourceContainer& resources)
 {
-    constexpr int keepMs = 3000;   // over the gap between two lanes, and a pause of the mouse
-    startTimer (keepMs);
+    constexpr int keepMs = 3000;      // over the gap between two lanes, and a pause of the mouse
+    constexpr int filesPerCall = 2;   // opening a file takes its time; the drag asks again as it moves
 
-    if (files_ == files)
-        return clip;
-
-    forget();
-    startTimer (keepMs);
-    files = files_;
-
-    for (const auto& path : files)
+    if (files_ != files)
     {
-        const juce::File file (path);
+        forget();
+        files = files_;
+    }
+    startTimer (keepMs);
+
+    for (auto read = 0; read < filesPerCall && numRead < files.size(); ++read, ++numRead)
+    {
+        const juce::File file (files[numRead]);
         auto thumbnail = resources.getThumbnailForFile (file);
         if (thumbnail == nullptr)
             continue;   // no audio, or not to be read before it is dropped
@@ -59,6 +59,7 @@ void DraggedAudioFiles::forget()
 {
     stopTimer();
     files.clear();
+    numRead = 0;
     clip = {};
     thumbnails.clear();
 }

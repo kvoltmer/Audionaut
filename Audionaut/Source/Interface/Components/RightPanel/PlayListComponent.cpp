@@ -20,9 +20,13 @@ bool PlayListComponent::isInterestedInDragSource (const juce::DragAndDropTarget:
 
 bool PlayListComponent::isBelowRows (const SourceDetails& dragSourceDetails) const
 {
-    auto height = playListTableListBox->getY();   // below the header
-    height += playListTableListBox->getRowHeight() * playListTableListBoxModel->getNumRows();
-    return dragSourceDetails.localPosition.y > height;
+    return dragSourceDetails.localPosition.y > rowsBottom();
+}
+
+int PlayListComponent::rowsBottom() const
+{
+    return playListTableListBox->getY()   // below the header
+         + playListTableListBox->getRowHeight() * playListTableListBoxModel->getNumRows();
 }
 
 void PlayListComponent::itemDropped (const SourceDetails &dragSourceDetails)
@@ -43,6 +47,7 @@ void PlayListComponent::itemDropped (const SourceDetails &dragSourceDetails)
         // arrangement has laid the real ones out there
         if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
             host->getPlayListDropPreview().finish();
+        dropPreviewShown = false;
 
         // behind the last clip, as a drop onto the lower half of its row
         audioTrack->dropSelectedAudioRegions(audium::PlayListPlace::afterItem,
@@ -80,7 +85,11 @@ void PlayListComponent::updateInsertLines(const juce::DragAndDropTarget::SourceD
 
 void PlayListComponent::showDropPreview()
 {
-    // the same again with every move of the mouse; the preview tells
+    // the drop is the same with every move of the mouse below the rows
+    if (dropPreviewShown)
+        return;
+    dropPreviewShown = true;
+
     if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
         host->getPlayListDropPreview().showInsert(audioTrack,
                                                   audioTrack->getSelectedAudioRegions(),
@@ -90,6 +99,7 @@ void PlayListComponent::showDropPreview()
 
 void PlayListComponent::clearDropPreview()
 {
+    dropPreviewShown = false;
     if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
         host->getPlayListDropPreview().clear();
 }
@@ -98,9 +108,7 @@ void PlayListComponent::paint(juce::Graphics &g)
 {
     if (itemDrag) {
         g.setColour(audioTrack->getViewState().getColour());
-        auto height = playListTableListBox->getY();   // below the header
-        height += playListTableListBox->getRowHeight() * playListTableListBoxModel->getNumRows();
-        g.fillRect(0, height, getWidth(), 3);
+        g.fillRect(0, rowsBottom(), getWidth(), 3);
     }
 
 }

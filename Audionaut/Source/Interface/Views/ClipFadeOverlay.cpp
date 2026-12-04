@@ -43,27 +43,7 @@ ClipFadeOverlay::ClipFadeOverlay(std::shared_ptr<audium::AudioTrack> audioTrack_
 ClipFadeOverlay::~ClipFadeOverlay()
 {
     for (auto& entry : thumbnails)
-        if (entry.second != nullptr)
-            entry.second->removeChangeListener(this);
-
-    for (auto& entry : fileThumbnails)
-        entry.second->removeChangeListener(this);
-}
-
-std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateFileThumbnail (const juce::File& file)
-{
-    const auto key = file.getFullPathName();
-
-    auto it = fileThumbnails.find(key);
-    if (it != fileThumbnails.end())
-        return it->second;
-
-    auto thumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForFile(file);
-    if (thumbnail != nullptr) {
-        thumbnail->addChangeListener(this);   // it loads while the drag hovers
-        fileThumbnails[key] = thumbnail;
-    }
-    return thumbnail;
+        entry.second.thumbnail->removeChangeListener(this);
 }
 
 void ClipFadeOverlay::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -75,18 +55,34 @@ void ClipFadeOverlay::changeListenerCallback (juce::ChangeBroadcaster*)
 std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateThumbnail(
     const std::shared_ptr<audium::AudioResource>& resource)
 {
-    auto key = resource->getUrl().toString(true);
+    const auto key = resource->getUrl().toString(true);
 
-    auto it = thumbnails.find(key);
-    if (it != thumbnails.end())
-        return it->second;
+    if (auto it = thumbnails.find(key); it != thumbnails.end()) {
+        it->second.onlyOfDraggedFile = false;   // a clip draws from it now
+        return it->second.thumbnail;
+    }
 
+    // not kept when there is none: a recording resource may gain a reader later
     auto thumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForResource(resource);
     if (thumbnail != nullptr) {
         thumbnail->addChangeListener(this);
-        // don't cache the nullptr case: a recording resource may gain a
-        // reader later
-        thumbnails[key] = thumbnail;
+        thumbnails[key] = { thumbnail, false };
+    }
+    return thumbnail;
+}
+
+std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateFileThumbnail (const juce::File& file)
+{
+    // the key a resource of that file has
+    const auto key = juce::URL(file).toString(true);
+
+    if (auto it = thumbnails.find(key); it != thumbnails.end())
+        return it->second.thumbnail;
+
+    auto thumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForFile(file);
+    if (thumbnail != nullptr) {
+        thumbnail->addChangeListener(this);   // it loads while the drag hovers
+        thumbnails[key] = { thumbnail, true };
     }
     return thumbnail;
 }
@@ -358,17 +354,16 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
 
     // and the thumbnails of files no longer shown: they are no part of
     // the project, and a file that was only dragged past is let go of
-    if (! filesDrawn && ! fileThumbnails.empty()) {
-        // A dragged file that is in the project already has the thumbnail
-        // a clip's extension draws from here as well (the engine hands out
-        // one per file): that one is still listened to.
-        for (auto& entry : fileThumbnails) {
-            const auto alsoOfAClip = std::any_of(thumbnails.begin(), thumbnails.end(),
-                                                 [&entry] (const auto& other) { return other.second == entry.second; });
-            if (! alsoOfAClip)
-                entry.second->removeChangeListener(this);
+    if (! filesDrawn) {
+        for (auto it = thumbnails.begin(); it != thumbnails.end();) {
+            if (it->second.onlyOfDraggedFile) {
+                it->second.thumbnail->removeChangeListener(this);
+                it = thumbnails.erase(it);
+            }
+            else {
+                ++it;
+            }
         }
-        fileThumbnails.clear();
     }
 }
 
