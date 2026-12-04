@@ -267,7 +267,10 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
 
         std::vector<PlayListDropGhost> ghosts;
         auto start = pos;
-        for (const auto& region : audioTrack->getSelectedAudioRegionsById())
+        if (! draggedRegions.has_value())
+            draggedRegions = audioTrack->getSelectedAudioRegionsById();
+
+        for (const auto& region : *draggedRegions)
         {
             const auto regionLength = region->getRegionData(audium::clocks).getLength();
             ghosts.push_back({ region, start, regionLength });
@@ -320,53 +323,28 @@ void AudioTrackComponent::itemDragExit (const SourceDetails &dragSourceDetails)
 {
     zoomHandler->getSnapToGridHandler()->clearRange();
     setDraggedGhosts({});
+    draggedRegions.reset();
     externalDragAndDrop = false;
     repaint();
 }
 
-void AudioTrackComponent::readDraggedFiles (const juce::StringArray& files)
+DraggedAudioFiles* AudioTrackComponent::getDraggedFiles()
 {
-    if (files == draggedFiles)
-        return;
-
-    forgetDraggedFiles();
-    draggedFiles = files;
-
-    // a row for each channel of each file, and a clip as long as the first
-    // file, named after it (AudioTrack::addAudioFiles)
-    auto resources = audiumEngine->getAudioResourceContainer();
-    for (const auto& path : files)
-    {
-        const juce::File file (path);
-        auto thumbnail = resources->getThumbnailForFile(file);
-        if (thumbnail == nullptr)
-            continue;   // no audio, or not to be read before it is dropped
-
-        if (draggedFileThumbnails.empty())
-        {
-            draggedFilesGhost.fileSeconds = thumbnail->getTotalLength();
-            draggedFilesGhost.name = file.getFileNameWithoutExtension();
-        }
-
-        for (auto channel = 0; channel < thumbnail->getNumChannels(); ++channel)
-            draggedFilesGhost.fileChannels.push_back({ file, channel });
-
-        draggedFileThumbnails.push_back(thumbnail);
-    }
-}
-
-void AudioTrackComponent::forgetDraggedFiles()
-{
-    draggedFiles.clear();
-    draggedFilesGhost = {};
-    draggedFileThumbnails.clear();
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        return &host->getPlayListDropPreview().getDraggedFiles();
+    return nullptr;
 }
 
 void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
 {
     AudioTrackBaseComponent::fileDragMove(files, x, y);
 
-    readDraggedFiles(files);
+    auto* dragged = getDraggedFiles();
+    if (dragged == nullptr)
+        return;
+
+    // read once per drag, for all lanes
+    const auto& draggedFilesGhost = dragged->asClip(files, *audiumEngine->getAudioResourceContainer());
 
     auto pos = zoomHandler->xToClocks(x);
     zoomHandler->snapToGrid(pos);
@@ -386,7 +364,7 @@ void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
         const auto numChannels = static_cast<int>(draggedFilesGhost.fileChannels.size());
         auto label = "+ " + juce::String(numChannels) + (numChannels == 1 ? " channel: " : " channels: ")
                    + draggedFilesGhost.name;
-        if (draggedFileThumbnails.size() > 1)
+        if (dragged->getNumAudioFiles() > 1)
             label += ", ...";
         setDropTarget(playList->getPlayListItemIndex(clipUnderDrop), label);
     }
@@ -409,9 +387,9 @@ void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
 
 void AudioTrackComponent::fileDragExit (const juce::StringArray& files)
 {
+    // the files stay read for the next lane (see DraggedAudioFiles)
     setDraggedGhosts({});
     setDropTarget(-1);
-    forgetDraggedFiles();
     AudioTrackBaseComponent::fileDragExit(files);
 }
 
@@ -421,7 +399,8 @@ void AudioTrackComponent::filesDropped (const juce::StringArray& filenames, int 
     // where the drop makes none, the next layout takes it away as well
     setDraggedGhosts(std::vector<PlayListDropGhost>(draggedGhosts), true);
     setDropTarget(-1);
-    forgetDraggedFiles();
+    if (auto* dragged = getDraggedFiles())
+        dragged->forget();
 
     const auto clipsBefore = audioTrack->getPlayListContainer()->getPlayListItems().size();
     AudioTrackBaseComponent::filesDropped(filenames, mouseX, mouseY);
@@ -480,6 +459,7 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
     }
 
     zoomHandler->getSnapToGridHandler()->clearRange();
+    draggedRegions.reset();
     externalDragAndDrop = false;
     repaint();
 }

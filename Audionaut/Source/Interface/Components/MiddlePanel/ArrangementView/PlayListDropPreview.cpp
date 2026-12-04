@@ -10,12 +10,57 @@
 
 #include "Engine/PlayList/PlayListContainer.h"
 #include "Engine/Region/AudioRegion.h"
+#include "Engine/Resource/AudioResourceContainer.h"
+#include "Engine/Resource/audium_AudioThumbnail.h"
 #include "Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.h"
 
 namespace
 {
     constexpr double glideMs = 200.0;
     constexpr int framesPerSecond = 60;
+}
+
+const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& files_,
+                                                    audium::AudioResourceContainer& resources)
+{
+    constexpr int keepMs = 3000;   // over the gap between two lanes, and a pause of the mouse
+    startTimer (keepMs);
+
+    if (files_ == files)
+        return clip;
+
+    forget();
+    startTimer (keepMs);
+    files = files_;
+
+    for (const auto& path : files)
+    {
+        const juce::File file (path);
+        auto thumbnail = resources.getThumbnailForFile (file);
+        if (thumbnail == nullptr)
+            continue;   // no audio, or not to be read before it is dropped
+
+        if (thumbnails.empty())
+        {
+            clip.fileSeconds = thumbnail->getTotalLength();
+            clip.name = file.getFileNameWithoutExtension();
+        }
+
+        for (auto channel = 0; channel < thumbnail->getNumChannels(); ++channel)
+            clip.fileChannels.push_back ({ file, channel });
+
+        thumbnails.push_back (thumbnail);
+    }
+
+    return clip;
+}
+
+void DraggedAudioFiles::forget()
+{
+    stopTimer();
+    files.clear();
+    clip = {};
+    thumbnails.clear();
 }
 
 PlayListDropPreview::PlayListDropPreview (std::shared_ptr<ZoomHandler> zoomHandler_, LaneFinder laneFinder_)

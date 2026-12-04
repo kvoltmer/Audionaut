@@ -853,12 +853,17 @@ std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegions() 
 
 std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegionsById() const
 {
-    auto regions = getSelectedAudioRegions();
-    std::sort(regions.begin(), regions.end(),
-              [this](const std::shared_ptr<AudioRegion>& i1, const std::shared_ptr<AudioRegion>& i2)
-              {
-        return (getAudioRegionId(i1) < getAudioRegionId(i2));
-    });
+    // each region's id once: finding it goes through all the track's regions
+    std::vector<std::pair<int, std::shared_ptr<AudioRegion>>> byId;
+    for (const auto& region : getSelectedAudioRegions())
+        byId.emplace_back(getAudioRegionId(region), region);
+
+    std::stable_sort(byId.begin(), byId.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    std::vector<std::shared_ptr<AudioRegion>> regions;
+    for (const auto& entry : byId)
+        regions.push_back(entry.second);
     return regions;
 }
 

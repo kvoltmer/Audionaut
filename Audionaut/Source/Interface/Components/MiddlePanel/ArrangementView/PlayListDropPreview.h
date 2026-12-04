@@ -48,6 +48,43 @@ struct PlayListDropGhost
     bool operator== (const PlayListDropGhost&) const = default;
 };
 
+namespace audium { class AudioResourceContainer; class AudioThumbnail; }
+
+/**
+ * @brief Audio files dragged in from outside, as the clip a drop on empty
+ *        timeline makes of them: a row for each channel of each file, as
+ *        long as the first file and named after it (AudioTrack::addAudioFiles).
+ *
+ * Reading them opens every file, so it is done once per drag and not by
+ * every lane the drag crosses. The thumbnails are held, so they go on
+ * loading while the drag hovers; a while after the last lane asked, or
+ * with the drop, they are let go of.
+ */
+class DraggedAudioFiles : private juce::Timer
+{
+public:
+    DraggedAudioFiles() = default;
+    ~DraggedAudioFiles() override { stopTimer(); }
+
+    /// The clip to come, without its place; no file channels when none of
+    /// the files can be read as audio.
+    const PlayListDropGhost& asClip (const juce::StringArray& files, audium::AudioResourceContainer& resources);
+
+    /// How many of the files last asked for are audio.
+    int getNumAudioFiles() const { return static_cast<int> (thumbnails.size()); }
+
+    void forget();
+
+private:
+    void timerCallback() override { forget(); }
+
+    juce::StringArray files;
+    PlayListDropGhost clip;
+    std::vector<std::shared_ptr<audium::AudioThumbnail>> thumbnails;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DraggedAudioFiles)
+};
+
 /**
  * @brief Shows in the arrangement what a drop onto a play list would do,
  *        before it is made: the clips glide to where they would end up,
@@ -89,6 +126,9 @@ public:
     /// The drag left: the clips glide back.
     void clear();
 
+    /// Files dragged over the arrangement; the lanes share what was read of them.
+    DraggedAudioFiles& getDraggedFiles() { return draggedFiles; }
+
     /// The drop is made next: the clips go to where the preview has them
     /// at once, and the lane lays them out anew when the play list changed.
     void finish();
@@ -125,6 +165,8 @@ private:
     Offsets shownTargets;
     std::vector<const audium::PlayListItem*> shownItems;
     double glideStartMs = 0.0;
+
+    DraggedAudioFiles draggedFiles;
 
     // A clip to come: it glides from place to place as the clips do while
     // the drag goes over the rows.

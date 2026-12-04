@@ -142,14 +142,13 @@ private:
     int dropTargetIndex = -1;                    // see setDropTarget()
     juce::String dropTargetLabel;
 
-    // The files of the drag over this lane as a clip to come, without its
-    // place: read once per drag, not with every move of the mouse. The
-    // thumbnails are held so they go on loading while the drag hovers.
-    juce::StringArray draggedFiles;
-    PlayListDropGhost draggedFilesGhost;
-    std::vector<std::shared_ptr<audium::AudioThumbnail>> draggedFileThumbnails;
-    void readDraggedFiles (const juce::StringArray& files);
-    void forgetDraggedFiles();
+    // What is read of the files of a drag, shared by the lanes (see
+    // DraggedAudioFiles); nullptr outside the main window's arrangement.
+    DraggedAudioFiles* getDraggedFiles();
+
+    // The selected regions in the order a drop here places them, read when
+    // a drag of regions comes over the lane and not with every move of it.
+    std::optional<std::vector<std::shared_ptr<audium::AudioRegion>>> draggedRegions;
     float dropGhostOpacity = 0.0f;
     bool dropGhostsEndAtNextLayout = false;
 
