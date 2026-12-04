@@ -7,6 +7,7 @@
 #include "Engine/PlayList/PlayListContainer.h"
 #include "Interface/Controls/RegionLabel.h"
 #include "Engine/Group/AudioTrackContainer.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 
 
 bool PlayListComponent::isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
@@ -17,21 +18,35 @@ bool PlayListComponent::isInterestedInDragSource (const juce::DragAndDropTarget:
     return false;
 }
 
+bool PlayListComponent::isBelowRows (const SourceDetails& dragSourceDetails) const
+{
+    auto height = playListTableListBox->getY();   // below the header
+    height += playListTableListBox->getRowHeight() * playListTableListBoxModel->getNumRows();
+    return dragSourceDetails.localPosition.y > height;
+}
+
 void PlayListComponent::itemDropped (const SourceDetails &dragSourceDetails)
 {
+    // the list below its rows takes the drop; the header does not
+    if (! isBelowRows(dragSourceDetails)) {
+        itemDrag = false;
+        clearDropPreview();
+        repaint();
+        return;
+    }
+
     auto action = std::make_unique<audium::UndoableContainerAction>(audioTrack->getAudioTrackContainer(), false);
     
     if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr) {
         
-        bool success = false;
-        auto pos = 0.0;
-        if (audioTrack->getPlayListContainer()->playListItems.objects.size() > 0) {
-            auto last = audioTrack->getPlayListContainer()->playListItems.objects.back();
-            pos = last->getAbsolutePositionRange(audium::clocks).getEnd();
-        }
-        
-        audioTrack->dropSelectedAudioRegions(pos, audium::clocks);
-        success = true;
+        // the clips to come are shown where the drop puts them until the
+        // arrangement has laid the real ones out there
+        if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+            host->getPlayListDropPreview().finish();
+
+        // behind the last clip, as a drop onto the lower half of its row
+        audioTrack->dropSelectedAudioRegions(audium::PlayListPlace::afterItem,
+                                             audioTrack->getPlayListContainer()->getNumItems() - 1);
     }
     
     action->storeNewState();
@@ -49,17 +64,34 @@ void PlayListComponent::itemDropped (const SourceDetails &dragSourceDetails)
 
 void PlayListComponent::updateInsertLines(const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
 {
-    auto height = playListTableListBox->getY();   // below the header
-    height += playListTableListBox->getRowHeight() * playListTableListBoxModel->getNumRows();
-    
-    auto after = dragSourceDetails.localPosition.y > height;
-    
     if ((dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr) &&
-        after) {
+        isBelowRows(dragSourceDetails)) {
         itemDrag = true;
+        showDropPreview();
+    }
+    else if (itemDrag) {
+        // over the header: no drop there
+        itemDrag = false;
+        clearDropPreview();
     }
 
     repaint();
+}
+
+void PlayListComponent::showDropPreview()
+{
+    // the same again with every move of the mouse; the preview tells
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        host->getPlayListDropPreview().showInsert(audioTrack,
+                                                  audioTrack->getSelectedAudioRegions(),
+                                                  audium::PlayListPlace::afterItem,
+                                                  audioTrack->getPlayListContainer()->getNumItems() - 1);
+}
+
+void PlayListComponent::clearDropPreview()
+{
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        host->getPlayListDropPreview().clear();
 }
 
 void PlayListComponent::paint(juce::Graphics &g)

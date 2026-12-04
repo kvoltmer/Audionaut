@@ -81,6 +81,7 @@ public:
     void itemDragExit (const SourceDetails &dragSourceDetails) override
     {
         itemDrag = false;
+        clearDropPreview();
         repaint();
     }
     
@@ -197,6 +198,11 @@ private:
     std::unique_ptr<PlayListTableListBoxModel> playListTableListBoxModel;
     
     bool itemDrag = false;
+
+    // the arrangement's preview of a drop behind the last row (PlayListDropPreview)
+    bool isBelowRows (const SourceDetails& dragSourceDetails) const;
+    void showDropPreview();
+    void clearDropPreview();
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayListComponent)
 };
