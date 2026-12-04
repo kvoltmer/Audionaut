@@ -851,20 +851,25 @@ std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegions() 
     return regions;
 }
 
-bool AudioTrack::dropSelectedAudioRegions(double pos, audium::TimeContextType context)
+std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegionsById() const
 {
-    // drop all selected regions
-    auto selectedRegions = getSelectedAudioRegions();
-
-    if (selectedRegions.empty())
-        return false;
-    // sort selected regions by id
-    std::sort(selectedRegions.begin(), selectedRegions.end(),
-              [this](const std::shared_ptr<AudioRegion> i1, const std::shared_ptr<AudioRegion> i2)
+    auto regions = getSelectedAudioRegions();
+    std::sort(regions.begin(), regions.end(),
+              [this](const std::shared_ptr<AudioRegion>& i1, const std::shared_ptr<AudioRegion>& i2)
               {
         return (getAudioRegionId(i1) < getAudioRegionId(i2));
     });
-    
+    return regions;
+}
+
+bool AudioTrack::dropSelectedAudioRegions(double pos, audium::TimeContextType context)
+{
+    // drop all selected regions
+    const auto selectedRegions = getSelectedAudioRegionsById();
+
+    if (selectedRegions.empty())
+        return false;
+
     for (const auto& selected : selectedRegions) {
         auto region = regionOfThisTrack(selected);
 

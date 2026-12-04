@@ -229,6 +229,44 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
 {
     auto x = dragSourceDetails.localPosition.x;
     auto length = 0.01;
+
+    // Regions of the region list: they are shown as the clips the drop
+    // would make of them, one behind the other from the snapped position
+    // (AudioTrack::dropSelectedAudioRegions).
+    if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
+    {
+        auto pos = zoomHandler->xToClocks(x);
+        zoomHandler->snapToGrid(pos);
+
+        std::vector<PlayListDropGhost> ghosts;
+        auto start = pos;
+        for (const auto& region : audioTrack->getSelectedAudioRegionsById())
+        {
+            const auto regionLength = region->getRegionData(audium::clocks).getLength();
+            ghosts.push_back({ region, start, regionLength });
+            start += regionLength;
+        }
+
+        if (! ghosts.empty())
+            length = start - pos;
+        setDropGhosts(std::move(ghosts), 1.0f);
+    }
+    // A row of the play list: the drop puts a copy of its clip here
+    // (AudioTrack::dropPlayListItem), as long as the clip is on the timeline.
+    else if (auto* row = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
+    {
+        std::vector<PlayListDropGhost> ghosts;
+        if (auto item = row->getPlayListItem())
+        {
+            auto pos = zoomHandler->xToClocks(x);
+            zoomHandler->snapToGrid(pos);
+
+            length = item->getDurationTime(audium::clocks);
+            ghosts.push_back({ item->getRegion(), pos, length });
+        }
+        setDropGhosts(std::move(ghosts), 1.0f);
+    }
+
     if (auto playListItemComponent = dynamic_cast<PlayListItemComponent*>(dragSourceDetails.sourceComponent.get()))
     {
         // apply x offset
@@ -251,6 +289,7 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
 void AudioTrackComponent::itemDragExit (const SourceDetails &dragSourceDetails)
 {
     zoomHandler->getSnapToGridHandler()->clearRange();
+    setDropGhosts({}, 0.0f);
     externalDragAndDrop = false;
     repaint();
 }
@@ -271,13 +310,19 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
     
     bool success = false;
     if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr) {
+        // the clips to come stay until the lane has laid the real ones out
+        setDropGhosts(std::vector<PlayListDropGhost>(dropGhosts), 1.0f, true);
         success = audioTrack->dropSelectedAudioRegions(pos, audium::clocks);
+        if (! success)
+            setDropGhosts({}, 0.0f);
     }
     else if (auto playListItemComponent = dynamic_cast<PlayListItemComponent*>(dragSourceDetails.sourceComponent.get())) {
         audioTrack->dropPlayListItem(playListItemComponent->getPlayListItem(), pos, audium::clocks);
         success = true;
     }
     else if (auto playListTableListBoxItem = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get())) {
+        // the clip to come stays until the lane has laid the real one out
+        setDropGhosts(std::vector<PlayListDropGhost>(dropGhosts), 1.0f, true);
         audioTrack->dropPlayListItem(playListTableListBoxItem->getPlayListItem(), pos, audium::clocks, true);
         success = true;
     }

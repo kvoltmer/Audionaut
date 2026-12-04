@@ -163,6 +163,9 @@ public:
     void dropSelectedAudioRegions(PlayListPlace place, int itemIndex);
     /// The regions dropSelectedAudioRegions() would place, in its order.
     std::vector<std::shared_ptr<AudioRegion>> getSelectedAudioRegions() const;
+    /// The same in the order the drop at a position places them, one
+    /// behind the other: by their id.
+    std::vector<std::shared_ptr<AudioRegion>> getSelectedAudioRegionsById() const;
     /// Places the selected regions at `pos`, one after the other; false
     /// (and nothing placed) when no region is selected.
     bool dropSelectedAudioRegions(double pos, TimeContextType context);
