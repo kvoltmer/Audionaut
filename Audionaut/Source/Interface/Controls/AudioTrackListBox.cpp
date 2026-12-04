@@ -308,26 +308,17 @@ void AudioTrackListBox::hideTrackToCome()
         trackToCome->hide();
 }
 
-DraggedAudioFiles* AudioTrackListBox::getDraggedFiles()
-{
-    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
-        return &host->getPlayListDropPreview().getDraggedFiles();
-    return nullptr;
-}
-
 std::vector<PlayListDropGhost> AudioTrackListBox::clipsOfFiles (const juce::StringArray& files, double startClocks)
 {
-    auto* dragged = getDraggedFiles();
+    auto* dragged = DraggedAudioFiles::of (*this);
     if (dragged == nullptr)
         return {};
 
     // read once per drag, shared with the lanes
-    auto clip = dragged->asClip (files, *audiumEngine->getAudioResourceContainer());
+    auto clip = dragged->asClipAt (files, *audiumEngine->getAudioResourceContainer(), *zoomHandler, startClocks);
     if (clip.fileChannels.empty())
         return {};
 
-    clip.startClocks = startClocks;
-    clip.lengthClocks = PlayListDropGhost::clocksOfSeconds (*zoomHandler, startClocks, clip.fileSeconds);
     return { clip };
 }
 
@@ -383,7 +374,7 @@ void AudioTrackListBox::filesDropped (const juce::StringArray& filenames, double
         hideTrackToCome();
     }
 
-    if (auto* dragged = getDraggedFiles())
+    if (auto* dragged = DraggedAudioFiles::of (*this))
         dragged->forget();
 
     externalDragAndDrop = false;
@@ -392,6 +383,17 @@ void AudioTrackListBox::filesDropped (const juce::StringArray& filenames, double
 
 void AudioTrackListBox::filesDropped (const juce::StringArray& filenames, int mouseX, int mouseY)
 {
+    // the ruler takes no drop, as it shows none and takes none of items
+    if (isOverRuler(mouseY)) {
+        hideTrackToCome();
+        if (auto* dragged = DraggedAudioFiles::of (*this))
+            dragged->forget();
+        zoomHandler->getSnapToGridHandler()->clearRange();
+        externalDragAndDrop = false;
+        repaint();
+        return;
+    }
+
     auto position = zoomHandler->xToClocksWithOffset(mouseX);
     filesDropped(filenames, position, true);
 }

@@ -52,39 +52,39 @@ void ClipFadeOverlay::changeListenerCallback (juce::ChangeBroadcaster*)
     repaint();
 }
 
-std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateThumbnail(
-    const std::shared_ptr<audium::AudioResource>& resource)
+std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::thumbnailFor (
+    const juce::String& key, const std::function<std::shared_ptr<audium::AudioThumbnail>()>& get)
 {
-    const auto key = resource->getUrl().toString(true);
-
     if (auto it = thumbnails.find(key); it != thumbnails.end()) {
-        it->second.onlyOfDraggedFile = false;   // a clip draws from it now
+        it->second.paintPass = paintPass;
         return it->second.thumbnail;
     }
 
     // not kept when there is none: a recording resource may gain a reader later
-    auto thumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForResource(resource);
+    auto thumbnail = get();
     if (thumbnail != nullptr) {
-        thumbnail->addChangeListener(this);
-        thumbnails[key] = { thumbnail, false };
+        thumbnail->addChangeListener(this);   // it may still be loading
+        thumbnails[key] = { thumbnail, paintPass };
     }
     return thumbnail;
 }
 
+std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateThumbnail(
+    const std::shared_ptr<audium::AudioResource>& resource)
+{
+    return thumbnailFor(resource->getUrl().toString(true), [&]
+    {
+        return audiumEngine->getAudioResourceContainer()->getThumbnailForResource(resource);
+    });
+}
+
 std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateFileThumbnail (const juce::File& file)
 {
-    // the key a resource of that file has
-    const auto key = juce::URL(file).toString(true);
-
-    if (auto it = thumbnails.find(key); it != thumbnails.end())
-        return it->second.thumbnail;
-
-    auto thumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForFile(file);
-    if (thumbnail != nullptr) {
-        thumbnail->addChangeListener(this);   // it loads while the drag hovers
-        thumbnails[key] = { thumbnail, true };
-    }
-    return thumbnail;
+    // under the key a resource of that file has
+    return thumbnailFor(juce::URL(file).toString(true), [&]
+    {
+        return audiumEngine->getAudioResourceContainer()->getThumbnailForFile(file);
+    });
 }
 
 std::vector<ClipFadeOverlay::ChannelBand> ClipFadeOverlay::channelBands(
@@ -210,9 +210,14 @@ void ClipFadeOverlay::paintClipToCome (juce::Graphics& g,
     if (body.isEmpty() || opacity <= 0.0f)
         return;
 
+    // a layer only for a clip that is fading: shown in full, the colours
+    // carry all there is to its dimness
+    const auto fading = opacity < 1.0f;
+
     juce::Graphics::ScopedSaveState state (g);
     g.reduceClipRegion(body);
-    g.beginTransparencyLayer(opacity);
+    if (fading)
+        g.beginTransparencyLayer(opacity);
 
     // the body of a clip, dimmed: it is not there yet
     g.setColour(colour.withAlpha(0.2f));
@@ -259,13 +264,13 @@ void ClipFadeOverlay::paintClipToCome (juce::Graphics& g,
         }
     }
 
-    g.endTransparencyLayer();
+    if (fading)
+        g.endTransparencyLayer();
 }
 
 void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> visibleRange)
 {
     auto* lane = dynamic_cast<AudioTrackComponent*>(getParentComponent());
-    auto filesDrawn = false;
 
     if (lane != nullptr) {
 
@@ -295,7 +300,6 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
                 auto resourceGroup = ofFiles ? nullptr : ghost.region->getResourceGroup();
                 auto& cache = dropGhostCaches[ghost.region.get()];   // nullptr: the files
                 cache.paintPass = paintPass;
-                filesDrawn = filesDrawn || ofFiles;
 
                 // One band per channel of this track, each with the file the
                 // region has for that channel, or none: the rows the clip will
@@ -375,17 +379,16 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
             ++it;
     }
 
-    // and the thumbnails of files no longer shown: they are no part of
-    // the project, and a file that was only dragged past is let go of
-    if (! filesDrawn) {
-        for (auto it = thumbnails.begin(); it != thumbnails.end();) {
-            if (it->second.onlyOfDraggedFile) {
-                it->second.thumbnail->removeChangeListener(this);
-                it = thumbnails.erase(it);
-            }
-            else {
-                ++it;
-            }
+    // and the thumbnails this pass drew from none of: of a clip that is out
+    // of view or gone, of a region or a file that was only dragged past.
+    // The engine hands the same one out again while a clip's view holds it.
+    for (auto it = thumbnails.begin(); it != thumbnails.end();) {
+        if (it->second.paintPass != paintPass) {
+            it->second.thumbnail->removeChangeListener(this);
+            it = thumbnails.erase(it);
+        }
+        else {
+            ++it;
         }
     }
 }

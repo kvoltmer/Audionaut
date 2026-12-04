@@ -439,30 +439,35 @@ bool AudioTrackContainer::anyChannelSolo() const
     return false;
 }
 
-juce::Colour AudioTrackContainer::getNewAudioTrackColour() const
+std::pair<juce::Colour, int> AudioTrackContainer::nextAudioTrackColour() const
 {
-    auto newColour = audium::WaveFormColours::getNewWaveFormColour();
-    
+    // the next of the rotation, and the one after it for every track that
+    // has the colour come to
+    auto steps = 0;
+    auto newColour = audium::WaveFormColours::peekWaveFormColour(steps++);
+
     for (auto track : audioTracks) {
         if(newColour == track->getViewState().getColour())
-            newColour = audium::WaveFormColours::getNewWaveFormColour();
+            newColour = audium::WaveFormColours::peekWaveFormColour(steps++);
     }
-    
+
+    return { newColour, steps };
+}
+
+juce::Colour AudioTrackContainer::getNewAudioTrackColour() const
+{
+    const auto [newColour, steps] = nextAudioTrackColour();
+
+    // taken: the rotation moves on by what was looked at
+    for (auto step = 0; step < steps; ++step)
+        audium::WaveFormColours::getNewWaveFormColour();
+
     return newColour;
 }
 
 juce::Colour AudioTrackContainer::peekNewAudioTrackColour() const
 {
-    // the steps of getNewAudioTrackColour(), looking ahead instead of taking
-    auto ahead = 0;
-    auto newColour = audium::WaveFormColours::peekWaveFormColour(ahead++);
-
-    for (auto track : audioTracks) {
-        if(newColour == track->getViewState().getColour())
-            newColour = audium::WaveFormColours::peekWaveFormColour(ahead++);
-    }
-
-    return newColour;
+    return nextAudioTrackColour().first;
 }
 
 bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)

@@ -118,15 +118,17 @@ private:
 
     // Thumbnails for the dimmed waveforms, one per source file (keyed by
     // URL; the heavy data is shared through the engine's AudioThumbnailCache).
-    // One of a file that is only dragged over the lane (PlayListDropGhost)
-    // is kept while a clip made of it is drawn, and no longer.
+    // Each is kept while a paint pass draws from it, and no longer: one of
+    // a region or file that was only dragged past does not stay.
     struct ThumbnailEntry
     {
         std::shared_ptr<audium::AudioThumbnail> thumbnail;
-        bool onlyOfDraggedFile = false;
+        juce::uint32 paintPass = 0;   // the last paint() that drew from it
     };
     std::map<juce::String, ThumbnailEntry> thumbnails;
 
+    std::shared_ptr<audium::AudioThumbnail> thumbnailFor (
+        const juce::String& key, const std::function<std::shared_ptr<audium::AudioThumbnail>()>& get);
     std::shared_ptr<audium::AudioThumbnail> getOrCreateThumbnail(
         const std::shared_ptr<audium::AudioResource>& resource);
     std::shared_ptr<audium::AudioThumbnail> getOrCreateFileThumbnail (const juce::File& file);

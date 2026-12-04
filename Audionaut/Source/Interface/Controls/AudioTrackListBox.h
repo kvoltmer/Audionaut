@@ -11,7 +11,6 @@
 #include "Engine/Group/AudioTrack.h"
 
 class ZoomHandler;
-class DraggedAudioFiles;
 struct PlayListDropGhost;
 
 class AudioTrackListBox  : public audium::ListBox, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget
@@ -61,7 +60,6 @@ private:
     std::vector<PlayListDropGhost> clipsOfFiles (const juce::StringArray& files, double startClocks);
     /// The selected regions, in the order a drop puts them into a new track.
     std::vector<std::shared_ptr<audium::AudioRegion>> selectedRegions() const;
-    DraggedAudioFiles* getDraggedFiles();
     /// The ruler at the top of the list takes no drop.
     bool isOverRuler (int y) const;
     

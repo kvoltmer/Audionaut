@@ -894,7 +894,8 @@ void AudioTrack::dropPlayListItem(std::shared_ptr<PlayListItem> item,
     auto region = item->getRegion();
     
     if (newPlayListItem) {
-        if (auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(region, pos, context)) {
+        // of this track: a clip of another track's play list brings its files along
+        if (auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(regionOfThisTrack(region), pos, context)) {
             newItem->getDynamics().copyFrom(item->getDynamics());
             newItem->copySpeedFrom(*item);
         }

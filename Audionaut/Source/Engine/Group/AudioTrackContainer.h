@@ -287,6 +287,10 @@ public:
     /// The colour the next getNewAudioTrackColour() gives, without taking
     /// it: for showing a track before it is made.
     juce::Colour peekNewAudioTrackColour() const;
+private:
+    /// The colour the next track gets and how many steps of the rotation it takes.
+    std::pair<juce::Colour, int> nextAudioTrackColour() const;
+public:
 
     /**
      * @brief Copies selected channels to a new track.

@@ -74,7 +74,7 @@ const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& fil
         if (thumbnail == nullptr)
             continue;   // no audio, or not to be read before it is dropped
 
-        if (thumbnails.empty())
+        if (numAudio++ == 0)
         {
             clip.fileSeconds = thumbnail->getTotalLength();
             clip.name = file.getFileNameWithoutExtension();
@@ -89,11 +89,37 @@ const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& fil
     return clip;
 }
 
+PlayListDropGhost DraggedAudioFiles::asClipAt (const juce::StringArray& files_, audium::AudioResourceContainer& resources,
+                                              const ZoomHandler& zoomHandler, double startClocks)
+{
+    auto placed = asClip (files_, resources);
+    placed.startClocks = startClocks;
+    placed.lengthClocks = PlayListDropGhost::clocksOfSeconds (zoomHandler, startClocks, placed.fileSeconds);
+    return placed;
+}
+
+DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
+{
+    if (auto* host = inside.findParentComponentOfClass<PlayListDropPreviewHost>())
+        return &host->getPlayListDropPreview().getDraggedFiles();
+    return nullptr;
+}
+
+void DraggedAudioFiles::timerCallback()
+{
+    // The mouse rests, or the drag is gone: the thumbnails are let go of.
+    // What was read of the files stays, so a drag that moves on finds the
+    // clip as it was; whoever draws it holds the thumbnails it draws from.
+    stopTimer();
+    thumbnails.clear();
+}
+
 void DraggedAudioFiles::forget()
 {
     stopTimer();
     files.clear();
     numRead = 0;
+    numAudio = 0;
     clip = {};
     thumbnails.clear();
 }

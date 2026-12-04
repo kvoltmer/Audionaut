@@ -73,8 +73,8 @@ namespace audium { class AudioResourceContainer; class AudioThumbnail; }
  * files does not hold the mouse up, and the clip to come gets its rows as
  * they are read. The first file, which gives the clip its length and
  * name, is read at once. The thumbnails are held, so they go on loading
- * while the drag hovers; a while after the last lane asked, or with the
- * drop, they are let go of.
+ * while the drag hovers; a while after the last lane asked they are let go
+ * of (what was read of the files stays), and with the drop all of it.
  */
 class DraggedAudioFiles : private juce::Timer
 {
@@ -82,20 +82,28 @@ public:
     DraggedAudioFiles() = default;
     ~DraggedAudioFiles() override { stopTimer(); }
 
+    /// The one of the window `inside` is in, or nullptr.
+    static DraggedAudioFiles* of (juce::Component& inside);
+
     /// The clip to come, without its place; no file channels when none of
     /// the files can be read as audio.
     const PlayListDropGhost& asClip (const juce::StringArray& files, audium::AudioResourceContainer& resources);
 
+    /// The same at a place of the timeline, as long as the first file is there.
+    PlayListDropGhost asClipAt (const juce::StringArray& files, audium::AudioResourceContainer& resources,
+                                const ZoomHandler& zoomHandler, double startClocks);
+
     /// How many of the files last asked for are audio.
-    int getNumAudioFiles() const { return static_cast<int> (thumbnails.size()); }
+    int getNumAudioFiles() const { return numAudio; }
 
     void forget();
 
 private:
-    void timerCallback() override { forget(); }
+    void timerCallback() override;
 
     juce::StringArray files;
     int numRead = 0;          // of the files, in their order
+    int numAudio = 0;         // of those, the ones that are audio
     PlayListDropGhost clip;
     std::vector<std::shared_ptr<audium::AudioThumbnail>> thumbnails;
 
