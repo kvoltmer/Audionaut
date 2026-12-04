@@ -390,13 +390,26 @@ def stays (i : Nat) (p : Place) (j : Nat) (tr : Track) : Bool :=
   (p == .after && j + 1 == i && tr[j]?.map Clip.stop == tr[i]?.map Clip.start) ||
   (p == .before && j == i + 1 && tr[j]?.map Clip.start == tr[i]?.map Clip.stop)
 
+/-- `closeGapBefore`: the clip at index `j` and everything behind it move
+    left by the gap in front of it. This is Delete on a gap row. -/
+def closeGapBefore (j : Nat) (tr : Track) : Track :=
+  match tr[j]? with
+  | none => tr
+  | some c => tr.take j ++ (tr.drop j).map (Clip.unshift (c.start - trackEnd (tr.take j)))
+
 /-- Move the clip at index `i` to place `p` of the clip at index `j`, both
-    indices as they are before the move. -/
+    indices as they are before the move.
+
+    Onto the gap in front of itself or the gap behind itself the clip stays
+    in its row and that gap closes. Picked up first, it would leave the gaps
+    on its two sides as one, and the drop would take both. -/
 def move (i : Nat) (p : Place) (j : Nat) (tr : Track) : Track :=
   match tr[i]? with
   | none => tr
   | some x =>
-    if stays i p j tr then tr else place p x (if i < j then j - 1 else j) (pickUp i tr)
+    if p = .intoGap ∧ (j = i ∨ j = i + 1) then closeGapBefore j tr
+    else if stays i p j tr then tr
+    else place p x (if i < j then j - 1 else j) (pickUp i tr)
 
 /-! A play list without gaps stays without gaps under a move. -/
 
@@ -611,6 +624,40 @@ theorem split_at {tr : Track} {i : Nat} {x : Clip} (h : tr[i]? = some x) :
       simp only [List.take_succ_cons, List.drop_succ_cons, List.cons_append]
       exact congrArg (c :: ·) (ih h)
 
+theorem drop_at {tr : Track} {i : Nat} {x : Clip} (h : tr[i]? = some x) :
+    tr.drop i = x :: tr.drop (i + 1) := by
+  induction tr generalizing i with
+  | nil => simp at h
+  | cons c rest ih =>
+    cases i with
+    | zero => simp at h; simp [h]
+    | succ i =>
+      simp only [List.getElem?_cons_succ] at h
+      simp only [List.drop_succ_cons]
+      exact ih h
+
+/-- Without gaps there is at most the gap in front of the first clip to
+    close. -/
+theorem closeGapBefore_tight (j : Nat) {tr : Track} (h : Tight tr) :
+    Tight (closeGapBefore j tr) := by
+  unfold closeGapBefore
+  cases hx : tr[j]? with
+  | none => exact h
+  | some c =>
+    simp only
+    have h' : Tight (tr.take j ++ c :: tr.drop (j + 1)) := by rw [← split_at hx]; exact h
+    rw [drop_at hx]
+    have hpre := tight_prefix h'
+    have hsuf := tight_suffix h'
+    have hge := tight_start_le hsuf
+    have ht := tight_map_unshift (c.start - trackEnd (tr.take j)) hsuf (by
+      intro z hz; have := hge z hz; omega)
+    rw [List.map_cons] at ht ⊢
+    refine tight_join hpre ht ?_
+    by_cases hne : tr.take j = []
+    · exact Or.inl hne
+    · right; have := trackEnd_tight h' hne; simp only [Clip.unshift]; omega
+
 theorem lift_tight {pre : Track} {x : Clip} {post : Track} (h : Tight (pre ++ x :: post)) :
     Tight (lift pre x post) := by
   have hpre := tight_prefix h
@@ -658,8 +705,10 @@ theorem move_tight (i : Nat) (p : Place) (j : Nat) {tr : Track} (h : Tight tr) :
   | some x =>
     simp only
     split
-    · exact h
-    · exact place_tight p x _ (pickUp_tight i h)
+    · exact closeGapBefore_tight j h
+    · split
+      · exact h
+      · exact place_tight p x _ (pickUp_tight i h)
 
 /-- The track `reorderBefore` opened a hole in. -/
 example : move 0 .before 2 [⟨1, 0, 0, 2⟩, ⟨2, 2, 0, 2⟩, ⟨3, 4, 0, 2⟩] =
@@ -707,6 +756,33 @@ example : move 1 .before 2 [⟨1, 0, 0, 4⟩, ⟨2, 4, 0, 4⟩, ⟨3, 12, 0, 4�
     so C stays when B is moved to the end. -/
 example : move 1 .after 2 [⟨1, 0, 0, 8⟩, ⟨2, 2, 0, 2⟩, ⟨3, 8, 0, 4⟩] =
     [⟨1, 0, 0, 8⟩, ⟨3, 8, 0, 4⟩, ⟨2, 12, 0, 2⟩] := by decide
+
+/-! ### A clip moved onto a gap next to itself
+
+"C is moved onto the gap behind itself" and "onto the gap in front of
+itself" of the engine's tests, in half lengths of two ticks: A and B back to
+back from tick 1, C behind a gap of four ticks, D behind one of three. -/
+
+def gaps : Track := [⟨1, 1, 0, 2⟩, ⟨2, 3, 0, 2⟩, ⟨3, 9, 0, 2⟩, ⟨4, 14, 0, 2⟩]
+
+/-- Onto the gap behind itself: C stays, D follows it, and the gap in front
+    of C keeps its width. -/
+example : move 2 .intoGap 3 gaps = [⟨1, 1, 0, 2⟩, ⟨2, 3, 0, 2⟩, ⟨3, 9, 0, 2⟩, ⟨4, 11, 0, 2⟩] := by
+  decide
+
+/-- Onto the gap in front of itself: C follows B, and the gap behind C keeps
+    its width. -/
+example : move 2 .intoGap 2 gaps = [⟨1, 1, 0, 2⟩, ⟨2, 3, 0, 2⟩, ⟨3, 5, 0, 2⟩, ⟨4, 10, 0, 2⟩] := by
+  decide
+
+/-- B follows A directly: there is no gap in front of it, and nothing moves. -/
+example : move 1 .intoGap 1 gaps = gaps := by decide
+
+/-- Pick-up and drop alone, as the engine had it at first: C goes to the
+    start of the two gaps taken as one, and D follows it directly. Both gaps
+    are gone, and C moved left for a drop made behind it. -/
+example : place .intoGap ⟨3, 9, 0, 2⟩ 2 (pickUp 2 gaps) =
+    [⟨1, 1, 0, 2⟩, ⟨2, 3, 0, 2⟩, ⟨3, 5, 0, 2⟩, ⟨4, 7, 0, 2⟩] := by decide
 
 /-! ### Where a move with gaps departs from close-gap + Ripple
 

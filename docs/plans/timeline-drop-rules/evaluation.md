@@ -149,6 +149,10 @@ Both follow from the rule as stated in the PR ("a gap in front shrinks", "a reor
 
 If that is not wanted, the pairing that keeps a move local is the one from recommendation D: on a move, treat the gap at the drop site as content (Ripple), and keep the gap-using placement for a region that comes from outside.
 
+### A clip moved onto a gap next to itself
+
+Pick-up and drop alone go wrong for one target: the gap directly in front of or behind the moved clip. The pick-up leaves the gaps on the clip's two sides as one, the drop takes that as the gap it was made on, and both gaps go; for a drop onto the gap behind it the clip even moves left. The model shows it on a concrete track (`Place.lean`, "A clip moved onto a gap next to itself"). The engine now treats the case by itself, and `move` follows it: the clip stays in its row and only the gap it was dropped on closes (`closeGapBefore`). `move_tight` holds with it.
+
 ### Not covered
 
 - `planInsert` (several regions dropped at once, used for the preview) is not modelled.
