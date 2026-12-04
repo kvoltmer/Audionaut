@@ -267,6 +267,20 @@ SCENARIO("play list items are created from regions and keep their order", "[engi
             }
         }
 
+        // Behind no item is the begin of the timeline. It used to put the
+        // item there without making way for it.
+        WHEN("an item is placed behind no item, and the first clip starts at the begin") {
+            auto inserted = playList->createPlayListItemUI(region, PlayListPlace::afterItem, -1);
+
+            THEN("it takes the start and the clip moves behind it") {
+                REQUIRE(playList->getPlayListItem(0) == inserted);
+                REQUIRE(playList->getPlayListItem(1) == first);
+                REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                REQUIRE(first->getAbsolutePosition(clocks) == Catch::Approx(length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
         WHEN("the first clip leaves room in front of it") {
             first->setAbsolutePosition(2.0 * length, clocks);
             auto second = insertAtIndex(playList, region, playList->getNumItems());
@@ -280,6 +294,17 @@ SCENARIO("play list items are created from regions and keep their order", "[engi
                     REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
                     REQUIRE(first->getAbsolutePosition(clocks) == Catch::Approx(length));
                     REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                }
+            }
+
+            AND_WHEN("an item is placed behind no item") {
+                auto inserted = playList->createPlayListItemUI(region, PlayListPlace::afterItem, -1);
+
+                THEN("it starts at the begin of the timeline, the room shrinks and nothing moves") {
+                    REQUIRE(playList->getPlayListItem(0) == inserted);
+                    REQUIRE(inserted->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                    REQUIRE(first->getAbsolutePosition(clocks) == Catch::Approx(2.0 * length));
+                    REQUIRE(second->getAbsolutePosition(clocks) == Catch::Approx(3.0 * length));
                 }
             }
 

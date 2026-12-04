@@ -114,19 +114,17 @@ inline PlayListPlacement planPlace (const std::vector<PlayListSlot>& slots,
         }
 
         case PlayListPlace::afterItem:
+            // behind the item, and behind any longer one in front of it
+            // that still covers that time. Behind no item (index -1) is
+            // the begin of the timeline, in front of the first one.
             result.insertIndex = itemIndex + 1;
-            if (itemIndex >= 0)
+            result.position = furthestEndBefore (slots, result.insertIndex);
+            if (result.insertIndex < numItems)
             {
-                // behind the item, and behind any longer one in front of
-                // it that still covers that time
-                result.position = furthestEndBefore (slots, result.insertIndex);
-                if (result.insertIndex < numItems)
-                {
-                    // an item behind that overlaps this one (a crossfade): the
-                    // new one starts with it, or it would sort behind it
-                    result.position = std::min (result.position, start (result.insertIndex));
-                    result.shift = lacking (start (result.insertIndex) - result.position);
-                }
+                // an item behind that overlaps this one (a crossfade): the
+                // new one starts with it, or it would sort behind it
+                result.position = std::min (result.position, start (result.insertIndex));
+                result.shift = lacking (start (result.insertIndex) - result.position);
             }
             break;
 
