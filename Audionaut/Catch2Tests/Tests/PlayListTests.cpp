@@ -588,6 +588,22 @@ SCENARIO("a row move reports every change it makes", "[engine][playlist][move]")
             }
         }
 
+        // A covered time of its own on both sides of B. The part in front
+        // of B is all that B has to come up by; C comes up by both.
+        WHEN("A, which B lies in, is moved to the end") {
+            REQUIRE(playList->movePlayListItem(0, PlayListPlace::afterItem, 2));
+
+            THEN("B goes to the begin, C follows B and A follows C, without a gap") {
+                REQUIRE(playList->getPlayListItem(0) == b);
+                REQUIRE(playList->getPlayListItem(1) == c);
+                REQUIRE(playList->getPlayListItem(2) == a);
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(0.0).margin(1.0e-9));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(0.25 * length));
+                REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(1.25 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
         WHEN("an item is placed behind B") {
             auto inserted = playList->createPlayListItemUI(shortRegion, PlayListPlace::afterItem, 1);
 

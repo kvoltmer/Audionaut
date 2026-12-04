@@ -159,8 +159,8 @@ struct PlayListMove
 
 /**
  * Works out a move of the slot at currentIndex; see PlayListPlace. The slot
- * leaves no gap where it was: what is behind it moves left by the time it
- * alone covered. Moved onto a gap next to itself it stays in its row, and
+ * leaves no gap where it was: the others move left by the time it alone
+ * covered in front of them. Moved onto a gap next to itself it stays in its row, and
  * that gap closes.
  */
 inline PlayListMove planMove (const std::vector<PlayListSlot>& slots,
@@ -209,19 +209,23 @@ inline PlayListMove planMove (const std::vector<PlayListSlot>& slots,
         return result;
     }
 
-    // The slot leaves the list, and no gap: everything behind it moves left
-    // by the time it alone covered - its length, less where the next one
-    // overlapped it, and less where one in front reaches past its start
-    // (a crossfade, or a longer clip it lies in).
-    const auto uncoveredFrom = std::max (moved.start, furthestEndBefore (slots, currentIndex));
+    // The slot leaves the list, and no gap: the time it alone covered goes,
+    // and each of the others moves left by what of that lay in front of it.
+    // Behind the slot that is its length, less where the next one overlapped
+    // it and where one in front reaches past its start (a crossfade, or a
+    // longer clip it lies in). A clip inside it comes up by less than the
+    // clips behind it: only by the part in front of that clip.
     auto others = slots;
     others.erase (others.begin() + currentIndex);
-    if (currentIndex < static_cast<int> (others.size()))
+
+    auto coveredUntil = moved.start;   // by the others, as far as it matters
+    auto removed = 0.0;
+    for (auto& other : others)
     {
-        const auto uncoveredTo = std::min (moved.end(), others[static_cast<size_t> (currentIndex)].start);
-        const auto hole = std::max (0.0, uncoveredTo - uncoveredFrom);
-        for (auto i = static_cast<size_t> (currentIndex); i < others.size(); ++i)
-            others[i].start -= hole;
+        const auto end = other.end();
+        removed += std::max (0.0, std::min (other.start, moved.end()) - coveredUntil);
+        other.start -= removed;
+        coveredUntil = std::max (coveredUntil, end);
     }
 
     // the indices behind it moved up by one; its own, for the gap in front
