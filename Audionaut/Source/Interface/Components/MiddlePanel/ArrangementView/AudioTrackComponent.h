@@ -13,6 +13,7 @@
 #include "Interface/Components/MiddlePanel/AudioTrackBaseComponent.h"
 #include "Interface/Models/ArrangementModel.h"
 #include "Interface/Views/ClipFadeOverlay.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 
 using namespace juce;
 

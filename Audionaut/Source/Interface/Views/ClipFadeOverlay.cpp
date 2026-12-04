@@ -71,6 +71,45 @@ std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateThumbnail(
     return thumbnail;
 }
 
+std::vector<ClipFadeOverlay::ChannelBand> ClipFadeOverlay::channelBands(
+    const std::shared_ptr<audium::ResourceGroup>& resourceGroup)
+{
+    std::vector<ChannelBand> bands;
+
+    auto top = DraggerControl::draggerHeight;   // below the clip's header
+    for (auto ch = 0; ch < audioTrack->getNumAudioTrackChannels(); ++ch) {
+
+        auto channel = audioTrack->getChannel(ch);
+        if (channel == nullptr)
+            break;
+
+        ChannelBand band;
+        band.channel = ch;
+        band.top = top;
+        band.height = static_cast<int>(channel->getChannelHeight());
+
+        if (resourceGroup != nullptr) {
+            if (auto resource = resourceGroup->getAudioResourceAtChannel(ch)) {
+                const auto sourceChannel = resource->getChannelMapping().getSourceChannel();
+                if (sourceChannel >= 0 && sourceChannel < resource->getNumAudioFileChannels()) {
+                    if (auto thumbnail = getOrCreateThumbnail(resource)) {
+                        if (thumbnail->getTotalLength() > 0.0) {
+                            band.resource = resource;
+                            band.thumbnail = thumbnail;
+                            band.sourceChannel = sourceChannel;
+                        }
+                    }
+                }
+            }
+        }
+
+        bands.push_back(std::move(band));
+        top += bands.back().height;
+    }
+
+    return bands;
+}
+
 void ClipFadeOverlay::paint (juce::Graphics& g)
 {
     if (audioTrack == nullptr || zoomHandler == nullptr)
@@ -207,39 +246,23 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
             // region has for that channel, or none: the rows the clip will
             // have. A region of another track comes with its files and
             // their channels as they are (AudioTrack::createNewResourceGroup).
-            auto bandTop = headerHeight;
-            for (auto ch = 0; ch < audioTrack->getNumAudioTrackChannels(); ++ch) {
+            if (! drawn.isEmpty()) {
+                for (const auto& band : channelBands(resourceGroup)) {
 
-                auto channel = audioTrack->getChannel(ch);
-                if (channel == nullptr)
-                    break;
+                    if (band.thumbnail == nullptr)
+                        continue;
 
-                const auto bandHeight = static_cast<int>(channel->getChannelHeight());
-
-                if (resourceGroup != nullptr && ! drawn.isEmpty()) {
-                    if (auto resource = resourceGroup->getAudioResourceAtChannel(ch)) {
-                        const auto sourceChannel = resource->getChannelMapping().getSourceChannel();
-                        if (sourceChannel >= 0 && sourceChannel < resource->getNumAudioFileChannels()) {
-                            if (auto thumbnail = getOrCreateThumbnail(resource)) {
-                                if (thumbnail->getTotalLength() > 0.0) {
-                                    // for every band: drawing one leaves
-                                    // another colour behind
-                                    g.setColour(colour.withAlpha(0.7f));
-                                    thumbnail->drawChannel(g,
-                                                           drawn.withY(bandTop).withHeight(bandHeight),
-                                                           secondsAtX(drawn.getX()),
-                                                           secondsAtX(drawn.getRight()),
-                                                           sourceChannel,
-                                                           AudiumLookAndFeel::waveformScale,
-                                                           nullptr,
-                                                           cache.bands[ch]);
-                                }
-                            }
-                        }
-                    }
+                    // for every band: drawing one leaves another colour behind
+                    g.setColour(colour.withAlpha(0.7f));
+                    band.thumbnail->drawChannel(g,
+                                                drawn.withY(band.top).withHeight(band.height),
+                                                secondsAtX(drawn.getX()),
+                                                secondsAtX(drawn.getRight()),
+                                                band.sourceChannel,
+                                                AudiumLookAndFeel::waveformScale,
+                                                nullptr,
+                                                cache.bands[band.channel]);
                 }
-
-                bandTop += bandHeight;
             }
 
             g.endTransparencyLayer();
@@ -322,94 +345,84 @@ void ClipFadeOverlay::paintItemExtensions (juce::Graphics& g,
 
     // one continuation band per channel row, so each row's FadeInOutView
     // ramp reads as an unbroken curve across the clip edge
-    auto bandTop = static_cast<float>(DraggerControl::draggerHeight);
+    for (const auto& band : channelBands(resourceGroup)) {
 
-    for (auto ch = 0; ch < audioTrack->getNumAudioTrackChannels(); ++ch) {
-
-        auto channel = audioTrack->getChannel(ch);
-        if (channel == nullptr)
-            break;
-
-        auto bandHeight = static_cast<float>(channel->getChannelHeight());
+        const auto ch = band.channel;
+        auto bandTop = static_cast<float>(band.top);
+        auto bandHeight = static_cast<float>(band.height);
         auto bandBottom = bandTop + bandHeight;
 
         // GHOST WAVEFORM of the extended material, dimmed, under the ramps.
         // The band's resource is the one mapped to this destination channel,
         // drawn with the same source channel / gain as the clip's row view.
-        if (resourceGroup != nullptr && clipW > 0.f) {
-            if (auto resource = resourceGroup->getAudioResourceAtChannel(ch)) {
-                auto sourceChannel = resource->getChannelMapping().getSourceChannel();
-                if (sourceChannel >= 0 &&
-                    sourceChannel < resource->getNumAudioFileChannels()) {
-                    if (auto thumbnail = getOrCreateThumbnail(resource)) {
-                        if (thumbnail->getTotalLength() > 0.0) {
+        if (band.thumbnail != nullptr && clipW > 0.f) {
 
-                            auto gain = static_cast<float>(dynamics.getGain(ch)) * AudiumLookAndFeel::waveformScale;   // as the clip's row view draws it
+            const auto& resource = band.resource;
+            const auto& thumbnail = band.thumbnail;
+            const auto sourceChannel = band.sourceChannel;
 
-                            g.saveState();
-                            // clip-local x space, so the envelope applies
-                            // unchanged
-                            g.addTransform(AffineTransform::translation(clipX, 0.f));
-                            g.setColour(ghostColour);
+            auto gain = static_cast<float>(dynamics.getGain(ch)) * AudiumLookAndFeel::waveformScale;   // as the clip's row view draws it
 
-                            // fade-in extension: material before the region
-                            // window, ending at the clip's own left column (whose
-                            // file time the clip view draws from). The left column
-                            // is kept inside the file - negative start times leave
-                            // stale cache columns on the zoomed-in thumbnail path.
-                            if (startFrac < 0.f) {
-                                auto rawStart     = regionSeconds.getStart() + startFrac * regionLenSeconds;
-                                auto clampedStart = std::max(0.0, rawStart);
-                                auto leftX        = std::floor(timelineXAtFileTime(clampedStart));
-                                if (fileTimeAtX(leftX) < 0.0)
-                                    leftX += 1.0;
-                                auto widthPx      = static_cast<int>(std::round(clipX - leftX));
-                                auto startSeconds = fileTimeAtX(leftX);
-                                auto endSeconds   = fileTimeAtX(clipX);
-                                if (widthPx > 0 && endSeconds > startSeconds)
-                                    thumbnail->drawChannel(g,
-                                                           juce::Rectangle<int>(-widthPx,
-                                                                          static_cast<int>(bandTop),
-                                                                          widthPx,
-                                                                          static_cast<int>(bandHeight)),
-                                                           startSeconds,
-                                                           endSeconds,
-                                                           sourceChannel,
-                                                           gain,
-                                                           &envelope,
-                                                           caches.fadeIn);
-                            }
+            g.saveState();
+            // clip-local x space, so the envelope applies
+            // unchanged
+            g.addTransform(AffineTransform::translation(clipX, 0.f));
+            g.setColour(ghostColour);
 
-                            // fade-out extension: material after the region
-                            // window, starting at the clip's right column and
-                            // clamped to the file end (missing material = silence
-                            // = simply not drawn)
-                            if (endFrac < 0.f) {
-                                auto rawEnd       = regionSeconds.getEnd() - endFrac * regionLenSeconds;
-                                auto clampedEnd   = std::min(resource->getFileLength(audium::seconds), rawEnd);
-                                auto rightX       = std::floor(timelineXAtFileTime(clampedEnd));
-                                auto widthPx      = static_cast<int>(std::round(rightX - clipRight));
-                                auto startSeconds = fileTimeAtX(clipRight);
-                                auto endSeconds   = fileTimeAtX(rightX);
-                                if (widthPx > 0 && endSeconds > startSeconds)
-                                    thumbnail->drawChannel(g,
-                                                           juce::Rectangle<int>(static_cast<int>(clipW),
-                                                                          static_cast<int>(bandTop),
-                                                                          widthPx,
-                                                                          static_cast<int>(bandHeight)),
-                                                           startSeconds,
-                                                           endSeconds,
-                                                           sourceChannel,
-                                                           gain,
-                                                           &envelope,
-                                                           caches.fadeOut);
-                            }
-
-                            g.restoreState();
-                        }
-                    }
-                }
+            // fade-in extension: material before the region
+            // window, ending at the clip's own left column (whose
+            // file time the clip view draws from). The left column
+            // is kept inside the file - negative start times leave
+            // stale cache columns on the zoomed-in thumbnail path.
+            if (startFrac < 0.f) {
+                auto rawStart     = regionSeconds.getStart() + startFrac * regionLenSeconds;
+                auto clampedStart = std::max(0.0, rawStart);
+                auto leftX        = std::floor(timelineXAtFileTime(clampedStart));
+                if (fileTimeAtX(leftX) < 0.0)
+                    leftX += 1.0;
+                auto widthPx      = static_cast<int>(std::round(clipX - leftX));
+                auto startSeconds = fileTimeAtX(leftX);
+                auto endSeconds   = fileTimeAtX(clipX);
+                if (widthPx > 0 && endSeconds > startSeconds)
+                    thumbnail->drawChannel(g,
+                                           juce::Rectangle<int>(-widthPx,
+                                                          static_cast<int>(bandTop),
+                                                          widthPx,
+                                                          static_cast<int>(bandHeight)),
+                                           startSeconds,
+                                           endSeconds,
+                                           sourceChannel,
+                                           gain,
+                                           &envelope,
+                                           caches.fadeIn);
             }
+
+            // fade-out extension: material after the region
+            // window, starting at the clip's right column and
+            // clamped to the file end (missing material = silence
+            // = simply not drawn)
+            if (endFrac < 0.f) {
+                auto rawEnd       = regionSeconds.getEnd() - endFrac * regionLenSeconds;
+                auto clampedEnd   = std::min(resource->getFileLength(audium::seconds), rawEnd);
+                auto rightX       = std::floor(timelineXAtFileTime(clampedEnd));
+                auto widthPx      = static_cast<int>(std::round(rightX - clipRight));
+                auto startSeconds = fileTimeAtX(clipRight);
+                auto endSeconds   = fileTimeAtX(rightX);
+                if (widthPx > 0 && endSeconds > startSeconds)
+                    thumbnail->drawChannel(g,
+                                           juce::Rectangle<int>(static_cast<int>(clipW),
+                                                          static_cast<int>(bandTop),
+                                                          widthPx,
+                                                          static_cast<int>(bandHeight)),
+                                           startSeconds,
+                                           endSeconds,
+                                           sourceChannel,
+                                           gain,
+                                           &envelope,
+                                           caches.fadeOut);
+            }
+
+            g.restoreState();
         }
 
         // FADE IN continuation: ramp from (rampStartX, silence) rising over
@@ -447,6 +460,5 @@ void ClipFadeOverlay::paintItemExtensions (juce::Graphics& g,
             g.strokePath(curve.createPathWithRoundedCorners(4), PathStrokeType(2.f));
         }
 
-        bandTop = bandBottom;
     }
 }

@@ -17,21 +17,8 @@ class AudioTrack;
 class AudioRegion;
 class AudioResource;
 class PlayListItem;
+class ResourceGroup;
 }
-
-/**
- * A region shown in a lane as the clip a drop would make of it, before the
- * drop is made (see PlayListDropPreview): where it would start and how long
- * it would be, in clocks.
- */
-struct PlayListDropGhost
-{
-    std::shared_ptr<audium::AudioRegion> region;
-    double startClocks = 0.0;
-    double lengthClocks = 0.0;
-
-    bool operator== (const PlayListDropGhost&) const = default;
-};
 
 class ZoomHandler;
 
@@ -45,7 +32,8 @@ class ZoomHandler;
  * children; it is transparent to the mouse itself.
  *
  * It also draws the clips a drop would add (PlayListDropGhost, kept by the
- * lane): there is no play list item to give a clip component yet.
+ * lane, see AudioTrackComponent::getDropGhosts()): there is no play list
+ * item to give a clip component yet.
  */
 class ClipFadeOverlay : public juce::Component, public juce::ChangeListener
 {
@@ -86,6 +74,20 @@ private:
         juce::uint32 paintPass = 0;
     };
     std::map<const audium::AudioRegion*, DropGhostCache> dropGhostCaches;
+
+    // A channel row of the lane, below a clip's header, and what a region
+    // has to draw in it: the file mapped to that channel. No thumbnail
+    // where there is none, or nothing of it to draw yet.
+    struct ChannelBand
+    {
+        int channel = 0;
+        int top = 0;
+        int height = 0;
+        std::shared_ptr<audium::AudioResource> resource;
+        std::shared_ptr<audium::AudioThumbnail> thumbnail;
+        int sourceChannel = 0;
+    };
+    std::vector<ChannelBand> channelBands (const std::shared_ptr<audium::ResourceGroup>& resourceGroup);
 
     // Thumbnails for the ghost waveforms, one per source file (keyed by URL;
     // the heavy data is shared through the engine's AudioThumbnailCache).

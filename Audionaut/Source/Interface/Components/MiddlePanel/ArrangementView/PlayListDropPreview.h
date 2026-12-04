@@ -16,7 +16,22 @@
 #include "Engine/PlayList/PlayListItem.h"
 #include "Engine/PlayList/PlayListLayout.h"
 #include "Interface/Handlers/ZoomHandler.h"
-#include "Interface/Views/ClipFadeOverlay.h"
+
+namespace audium { class AudioRegion; }
+
+/**
+ * A region shown in a lane as the clip a drop would make of it, before the
+ * drop is made (see PlayListDropPreview): where it would start and how long
+ * it would be, in clocks.
+ */
+struct PlayListDropGhost
+{
+    std::shared_ptr<audium::AudioRegion> region;
+    double startClocks = 0.0;
+    double lengthClocks = 0.0;
+
+    bool operator== (const PlayListDropGhost&) const = default;
+};
 
 /**
  * @brief Shows in the arrangement what a drop onto a play list would do,

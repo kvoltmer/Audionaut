@@ -174,6 +174,9 @@ public:
     // resource groups:
     std::shared_ptr<ResourceGroup> createNewResourceGroup();
     std::shared_ptr<ResourceGroup> createNewResourceGroup(const std::shared_ptr<ResourceGroup> otherResourceGroup);
+    /// The region itself when it is this track's; for another track's, a
+    /// region of this track made of it, with its files (a new resource group).
+    std::shared_ptr<AudioRegion> regionOfThisTrack(std::shared_ptr<AudioRegion> region);
     std::shared_ptr<ResourceGroup> findExistingResourceGroup(json jsonResourceGroup);
     std::shared_ptr<ResourceGroup> getDefaultResourceGroup() const;
     std::vector<std::shared_ptr<ResourceGroup>> getResourceGroups() const { return resourceGroupContainer->getObjects(); }
