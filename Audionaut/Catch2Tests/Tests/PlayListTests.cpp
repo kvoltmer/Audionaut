@@ -992,3 +992,40 @@ SCENARIO("a preview of a play list drop says what the drop does", "[engine][play
         }
     }
 }
+
+// A track shown before a drop makes it (the track list's preview of a drop
+// below the last track) is drawn in the colour it will get. Asking for that
+// must not take the colour: the track made next would get another.
+SCENARIO("the colour of the next track can be looked at without taking it", "[engine][track][colour]")
+{
+    TestEngine engine;
+
+    auto inFile = File(String(CURRENT_SOURCE_DIR) + String("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE(inFile.existsAsFile());
+
+    GIVEN("a project with a track") {
+        engine->getProjectSerializer()->createNewProject();
+        auto tracks = engine->getAudioTrackContainer();
+
+        WHEN("the colour of the next track is looked at twice") {
+            const auto first = tracks->peekNewAudioTrackColour();
+            const auto second = tracks->peekNewAudioTrackColour();
+
+            THEN("it is the same, and the one the next track gets") {
+                REQUIRE(first == second);
+                REQUIRE(tracks->getNewAudioTrackColour() == first);
+            }
+        }
+
+        WHEN("tracks are made one after the other") {
+            THEN("each gets the colour that was looked at before it was made") {
+                for (auto i = 0; i < 20; ++i) {
+                    const auto expected = tracks->peekNewAudioTrackColour();
+                    REQUIRE(tracks->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+                    const auto made = tracks->getAudioTrack(tracks->getNumItems() - 1);
+                    REQUIRE(made->getViewState().getColour() == expected);
+                }
+            }
+        }
+    }
+}

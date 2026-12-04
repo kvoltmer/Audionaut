@@ -46,6 +46,19 @@ struct PlayListDropGhost
     juce::String name;
 
     bool operator== (const PlayListDropGhost&) const = default;
+
+    /// Regions as the clips a drop at a position makes of them: one behind
+    /// the other from `startClocks`, in the order given.
+    static std::vector<PlayListDropGhost> ofRegions (const std::vector<std::shared_ptr<audium::AudioRegion>>& regions,
+                                                     double startClocks);
+    /// A clip as its copy or itself at another place: as long as it is on
+    /// the timeline.
+    static PlayListDropGhost ofItem (const audium::PlayListItem& item, double startClocks);
+    /// Where the last of them ends (`fallback` for none).
+    static double endOf (const std::vector<PlayListDropGhost>& ghosts, double fallback);
+    /// The clocks a clip of this many seconds covers from `startClocks`, at
+    /// the tempo of the timeline.
+    static double clocksOfSeconds (const ZoomHandler& zoomHandler, double startClocks, double seconds);
 };
 
 namespace audium { class AudioResourceContainer; class AudioThumbnail; }

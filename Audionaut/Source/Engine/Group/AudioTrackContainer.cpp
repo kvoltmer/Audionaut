@@ -451,6 +451,20 @@ juce::Colour AudioTrackContainer::getNewAudioTrackColour() const
     return newColour;
 }
 
+juce::Colour AudioTrackContainer::peekNewAudioTrackColour() const
+{
+    // the steps of getNewAudioTrackColour(), looking ahead instead of taking
+    auto ahead = 0;
+    auto newColour = audium::WaveFormColours::peekWaveFormColour(ahead++);
+
+    for (auto track : audioTracks) {
+        if(newColour == track->getViewState().getColour())
+            newColour = audium::WaveFormColours::peekWaveFormColour(ahead++);
+    }
+
+    return newColour;
+}
+
 bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)
 {
     return applyAsUndoableEdit(*this, [this, copyChannels]

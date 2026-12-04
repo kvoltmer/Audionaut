@@ -284,6 +284,9 @@ public:
      * @return The new color for the audio track.
      */
     juce::Colour getNewAudioTrackColour() const;
+    /// The colour the next getNewAudioTrackColour() gives, without taking
+    /// it: for showing a track before it is made.
+    juce::Colour peekNewAudioTrackColour() const;
 
     /**
      * @brief Copies selected channels to a new track.

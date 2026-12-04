@@ -266,8 +266,6 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
         auto pos = zoomHandler->xToClocks(x);
         zoomHandler->snapToGrid(pos);
 
-        std::vector<PlayListDropGhost> ghosts;
-        auto start = pos;
         // put in order once, and again only for another selection
         auto selection = audioTrack->getSelectedAudioRegions();
         if (! draggedRegions.has_value() || selection != draggedSelection)
@@ -276,15 +274,9 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
             draggedSelection = std::move(selection);
         }
 
-        for (const auto& region : *draggedRegions)
-        {
-            const auto regionLength = region->getRegionData(audium::clocks).getLength();
-            ghosts.push_back({ region, start, regionLength });
-            start += regionLength;
-        }
-
+        auto ghosts = PlayListDropGhost::ofRegions(*draggedRegions, pos);
         if (! ghosts.empty()) {
-            length = start - pos;
+            length = PlayListDropGhost::endOf(ghosts, pos) - pos;
             snappedStart = pos;
         }
         setDraggedGhosts(std::move(ghosts));
@@ -299,9 +291,9 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
             auto pos = zoomHandler->xToClocks(x);
             zoomHandler->snapToGrid(pos);
 
-            length = item->getDurationTime(audium::clocks);
+            ghosts.push_back(PlayListDropGhost::ofItem(*item, pos));
+            length = ghosts.back().lengthClocks;
             snappedStart = pos;
-            ghosts.push_back({ item->getRegion(), pos, length });
         }
         setDraggedGhosts(std::move(ghosts));
     }
@@ -385,10 +377,7 @@ void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
         auto ghost = draggedFilesGhost;
         ghost.startClocks = pos;
 
-        // the files' seconds as clocks, at the tempo the timeline has
-        const auto endX = zoomHandler->clocksToX(pos)
-                        + zoomHandler->secondsToX(ghost.fileSeconds) - zoomHandler->secondsToX(0.0);
-        ghost.lengthClocks = zoomHandler->xToClocks(endX) - pos;
+        ghost.lengthClocks = PlayListDropGhost::clocksOfSeconds(*zoomHandler, pos, ghost.fileSeconds);
 
         length = ghost.lengthClocks;
         ghosts.push_back(std::move(ghost));

@@ -11,6 +11,8 @@
 #include "Engine/Group/AudioTrack.h"
 
 class ZoomHandler;
+class DraggedAudioFiles;
+struct PlayListDropGhost;
 
 class AudioTrackListBox  : public audium::ListBox, public juce::FileDragAndDropTarget, public juce::DragAndDropTarget
 {
@@ -45,6 +47,23 @@ private:
     std::shared_ptr<ZoomHandler> zoomHandler;
     
     bool externalDragAndDrop = false;
+
+    // A drop below the last track makes a new track. While a drag hovers
+    // there, that track is shown where it will be: its channel rows and
+    // the clips the drop puts into it. It is only drawn; the project is
+    // as it was until the drop.
+    class TrackToCome;
+    std::unique_ptr<TrackToCome> trackToCome;
+    void showTrackToCome (std::vector<PlayListDropGhost> clips);
+    void hideTrackToCome();
+
+    /// The files of a drag as the clip the drop makes of them at this place; none when they are no audio.
+    std::vector<PlayListDropGhost> clipsOfFiles (const juce::StringArray& files, double startClocks);
+    /// The selected regions, in the order a drop puts them into a new track.
+    std::vector<std::shared_ptr<audium::AudioRegion>> selectedRegions() const;
+    DraggedAudioFiles* getDraggedFiles();
+    /// The ruler at the top of the list takes no drop.
+    bool isOverRuler (int y) const;
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioTrackListBox)
 };

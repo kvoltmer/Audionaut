@@ -47,6 +47,33 @@ public:
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
+    /// A channel row of a clip to come: where it is below the clip's top,
+    /// and the audio drawn in it, from the caller's own draw cache.
+    struct ClipToComeBand
+    {
+        int top = 0;
+        int height = 0;
+        std::shared_ptr<audium::AudioThumbnail> thumbnail;
+        int sourceChannel = 0;
+        audium::AudioThumbnail::DrawCache* cache = nullptr;
+    };
+
+    /**
+     * Draws a clip that is not there yet: its body, dimmed, the name in its
+     * header band and the waveform of `seconds` in each band, of which only
+     * the part in `visibleRange` (x, in the coordinates of `body`) is worked
+     * out. For a lane's overlay and for whoever shows a clip where there is
+     * no lane (a track to come).
+     */
+    static void paintClipToCome (juce::Graphics& g,
+                                 juce::Rectangle<int> body,
+                                 juce::Colour colour,
+                                 const juce::String& name,
+                                 float opacity,
+                                 juce::Range<double> visibleRange,
+                                 juce::Range<double> seconds,
+                                 const std::vector<ClipToComeBand>& bands);
+
 private:
     // The draw caches of one clip's ghost extensions: the thumbnail is
     // shared per file, so each extension keeps its own columns. Both channel

@@ -20,6 +20,40 @@ namespace
     constexpr int framesPerSecond = 60;
 }
 
+std::vector<PlayListDropGhost> PlayListDropGhost::ofRegions (const std::vector<std::shared_ptr<audium::AudioRegion>>& regions,
+                                                             double startClocks)
+{
+    std::vector<PlayListDropGhost> ghosts;
+    auto start = startClocks;
+    for (const auto& region : regions)
+    {
+        const auto length = region->getRegionData (audium::clocks).getLength();
+        ghosts.push_back ({ region, start, length });
+        start += length;
+    }
+    return ghosts;
+}
+
+PlayListDropGhost PlayListDropGhost::ofItem (const audium::PlayListItem& item, double startClocks)
+{
+    // the timeline extent: a re-pitched clip is longer or shorter than its region
+    return { item.getRegion(), startClocks, item.getDurationTime (audium::clocks) };
+}
+
+double PlayListDropGhost::endOf (const std::vector<PlayListDropGhost>& ghosts, double fallback)
+{
+    auto end = fallback;
+    for (const auto& ghost : ghosts)
+        end = std::max (end, ghost.startClocks + ghost.lengthClocks);
+    return end;
+}
+
+double PlayListDropGhost::clocksOfSeconds (const ZoomHandler& zoomHandler, double startClocks, double seconds)
+{
+    const auto endX = zoomHandler.clocksToX (startClocks) + zoomHandler.secondsToX (seconds) - zoomHandler.secondsToX (0.0);
+    return zoomHandler.xToClocks (endX) - startClocks;
+}
+
 const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& files_,
                                                     audium::AudioResourceContainer& resources)
 {
