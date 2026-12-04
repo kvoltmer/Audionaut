@@ -573,4 +573,23 @@ std::shared_ptr<AudioThumbnail> AudioResourceContainer::getThumbnailForResource(
     return thumbnail;
 }
 
+std::shared_ptr<AudioThumbnail> AudioResourceContainer::getThumbnailForFile(const juce::File& file)
+{
+    std::erase_if(sharedThumbnails, [](const auto& entry) { return entry.second.expired(); });
+
+    const auto key = juce::URL(file).toString(true);
+    if (auto found = sharedThumbnails.find(key); found != sharedThumbnails.end())
+        return found->second.lock();
+
+    constexpr int sourceSamplesPerThumbnailSample = 64;
+    auto thumbnail = std::make_shared<AudioThumbnail>(sourceSamplesPerThumbnailSample, *formatManager, *audioThumbnailCache);
+
+    // no audio, or a file this process may not read: nothing to show
+    if (! thumbnail->setSource(new juce::FileInputSource(file)) || thumbnail->getTotalLength() <= 0.0)
+        return nullptr;
+
+    sharedThumbnails[key] = thumbnail;
+    return thumbnail;
+}
+
 } // namespace audium

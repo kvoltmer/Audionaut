@@ -44,6 +44,25 @@ ClipFadeOverlay::~ClipFadeOverlay()
     for (auto& entry : thumbnails)
         if (entry.second != nullptr)
             entry.second->removeChangeListener(this);
+
+    for (auto& entry : fileThumbnails)
+        entry.second->removeChangeListener(this);
+}
+
+std::shared_ptr<audium::AudioThumbnail> ClipFadeOverlay::getOrCreateFileThumbnail (const juce::File& file)
+{
+    const auto key = file.getFullPathName();
+
+    auto it = fileThumbnails.find(key);
+    if (it != fileThumbnails.end())
+        return it->second;
+
+    auto thumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForFile(file);
+    if (thumbnail != nullptr) {
+        thumbnail->addChangeListener(this);   // it loads while the drag hovers
+        fileThumbnails[key] = thumbnail;
+    }
+    return thumbnail;
 }
 
 void ClipFadeOverlay::changeListenerCallback (juce::ChangeBroadcaster*)
@@ -186,6 +205,7 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
 {
     auto* lane = dynamic_cast<AudioTrackComponent*>(getParentComponent());
     const auto opacity = lane != nullptr ? lane->getDropGhostOpacity() : 0.0f;
+    auto filesDrawn = false;
 
     if (lane != nullptr && opacity > 0.0f) {
 
@@ -194,7 +214,9 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
 
         for (const auto& ghost : lane->getDropGhosts()) {
 
-            if (ghost.region == nullptr || ghost.lengthClocks <= 0.0)
+            // made of a region, or of files that are none yet
+            const auto ofFiles = (ghost.region == nullptr);
+            if (ghost.lengthClocks <= 0.0 || (ofFiles && ghost.fileChannels.empty()))
                 continue;
 
             const auto xRange = zoomHandler->clocksToX(juce::Range<double>(ghost.startClocks,
@@ -218,7 +240,7 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
 
             g.setColour(juce::Colours::white.withAlpha(0.7f));
             g.setFont(12.0f);
-            g.drawText(ghost.region->getName(),
+            g.drawText(ofFiles ? ghost.name : ghost.region->getName(),
                        body.withHeight(headerHeight).reduced(4, 0),
                        juce::Justification::centredLeft, true);
 
@@ -231,41 +253,87 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
                 drawn = drawn.withLeft(left).withRight(jmax(left, right));
             }
 
-            const auto regionSeconds = ghost.region->getRegionData(audium::seconds);
+            const auto regionSeconds = ofFiles ? juce::Range<double>(0.0, ghost.fileSeconds)
+                                               : ghost.region->getRegionData(audium::seconds);
             const auto secondsAtX = [&] (int x)
             {
                 return regionSeconds.getStart()
                      + regionSeconds.getLength() * (x - body.getX()) / static_cast<double>(body.getWidth());
             };
 
-            auto resourceGroup = ghost.region->getResourceGroup();
-            auto& cache = dropGhostCaches[ghost.region.get()];
+            auto resourceGroup = ofFiles ? nullptr : ghost.region->getResourceGroup();
+            auto& cache = dropGhostCaches[ghost.region.get()];   // nullptr: the files
             cache.paintPass = paintPass;
+            filesDrawn = filesDrawn || ofFiles;
 
             // One band per channel of this track, each with the file the
             // region has for that channel, or none: the rows the clip will
             // have. A region of another track comes with its files and
             // their channels as they are (AudioTrack::createNewResourceGroup).
+            //
+            // Files take the channel rows from the first on, a row for
+            // each channel of each file (AudioTrack::addAudioFiles); rows
+            // the track gets for them only with the drop are not shown.
             if (! drawn.isEmpty()) {
                 for (const auto& band : channelBands(resourceGroup)) {
 
-                    if (band.thumbnail == nullptr)
+                    auto thumbnail = band.thumbnail;
+                    auto sourceChannel = band.sourceChannel;
+
+                    if (ofFiles) {
+                        const auto index = static_cast<size_t>(band.channel);
+                        if (index >= ghost.fileChannels.size())
+                            break;
+                        thumbnail = getOrCreateFileThumbnail(ghost.fileChannels[index].file);
+                        sourceChannel = ghost.fileChannels[index].sourceChannel;
+                    }
+
+                    if (thumbnail == nullptr)
                         continue;
 
                     // for every band: drawing one leaves another colour behind
                     g.setColour(colour.withAlpha(0.7f));
-                    band.thumbnail->drawChannel(g,
-                                                drawn.withY(band.top).withHeight(band.height),
-                                                secondsAtX(drawn.getX()),
-                                                secondsAtX(drawn.getRight()),
-                                                band.sourceChannel,
-                                                AudiumLookAndFeel::waveformScale,
-                                                nullptr,
-                                                cache.bands[band.channel]);
+                    thumbnail->drawChannel(g,
+                                           drawn.withY(band.top).withHeight(band.height),
+                                           secondsAtX(drawn.getX()),
+                                           secondsAtX(drawn.getRight()),
+                                           sourceChannel,
+                                           AudiumLookAndFeel::waveformScale,
+                                           nullptr,
+                                           cache.bands[band.channel]);
                 }
             }
 
             g.endTransparencyLayer();
+        }
+    }
+
+    // The clip a drop goes into: its outline, and over its header what it
+    // gets. Where the clip is shown, as its fade extensions are.
+    if (lane != nullptr && lane->getDropTargetIndex() >= 0) {
+
+        const auto index = lane->getDropTargetIndex();
+        const auto xRange = lane->getItemXRange(index) + static_cast<double>(lane->getItemOffset(index));
+
+        if (visibleRange.isEmpty() || xRange.intersects(visibleRange)) {
+
+            const auto body = juce::Rectangle<double>(xRange.getStart(), 0.0, xRange.getLength(), getHeight())
+                                  .getSmallestIntegerContainer();
+
+            g.setColour(juce::Colours::white.withAlpha(0.9f));
+            g.drawRoundedRectangle(body.toFloat().reduced(1.0f), 3.0f, 2.0f);
+
+            // the line starts where the clip is in view, so it is read on
+            // a clip that begins far to the left
+            auto header = body.withHeight(DraggerControl::draggerHeight).reduced(2, 2);
+            if (! visibleRange.isEmpty())
+                header = header.withLeft(jmax(header.getX(), static_cast<int>(std::ceil(visibleRange.getStart())) + 2));
+
+            g.setColour(juce::Colours::black.withAlpha(0.6f));
+            g.fillRoundedRectangle(header.toFloat(), 2.0f);
+            g.setColour(juce::Colours::white);
+            g.setFont(12.0f);
+            g.drawText(lane->getDropTargetLabel(), header.reduced(4, 0), juce::Justification::centredLeft, true);
         }
     }
 
@@ -275,6 +343,14 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
             it = dropGhostCaches.erase(it);
         else
             ++it;
+    }
+
+    // and the thumbnails of files no longer shown: they are no part of
+    // the project, and a file that was only dragged past is let go of
+    if (! filesDrawn && ! fileThumbnails.empty()) {
+        for (auto& entry : fileThumbnails)
+            entry.second->removeChangeListener(this);
+        fileThumbnails.clear();
     }
 }
 

@@ -66,6 +66,12 @@ public:
     void itemDragExit (const SourceDetails &dragSourceDetails) override;
     void itemDropped (const SourceDetails &dragSourceDetails) override;
     bool shouldDrawDragImageWhenOver () override { return true; }
+
+    /// Files dragged in from outside: shown as the clip the drop makes of
+    /// them, with their waveforms as they load.
+    void fileDragMove (const StringArray& files, int x, int y) override;
+    void fileDragExit (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& filenames, int mouseX, int mouseY) override;
     
     ArrangementModel* getModel() const { return model.get(); }
 
@@ -97,6 +103,13 @@ public:
         (0: none shown); the overlay above the clips draws them. For the
         same preview as setItemOffsets(), and ending as those do. */
     void setDropGhosts(std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout = false);
+    /** Marks the clip with this play list index as the one a drop goes
+        into, with a line saying what it gets (-1: none marked). Files
+        dropped on a clip make no clip: they become further channels of it. */
+    void setDropTarget(int itemIndex, const juce::String& label = {});
+    int getDropTargetIndex() const { return dropTargetIndex; }
+    const juce::String& getDropTargetLabel() const { return dropTargetLabel; }
+
     const std::vector<PlayListDropGhost>& getDropGhosts() const { return dropGhosts; }
     float getDropGhostOpacity() const { return dropGhosts.empty() ? 0.0f : dropGhostOpacity; }
 
@@ -113,6 +126,18 @@ private:
     bool itemOffsetsEndAtNextLayout = false;
 
     std::vector<PlayListDropGhost> dropGhosts;   // see setDropGhosts()
+
+    int dropTargetIndex = -1;                    // see setDropTarget()
+    juce::String dropTargetLabel;
+
+    // The files of the drag over this lane as a clip to come, without its
+    // place: read once per drag, not with every move of the mouse. The
+    // thumbnails are held so they go on loading while the drag hovers.
+    juce::StringArray draggedFiles;
+    PlayListDropGhost draggedFilesGhost;
+    std::vector<std::shared_ptr<audium::AudioThumbnail>> draggedFileThumbnails;
+    void readDraggedFiles (const juce::StringArray& files);
+    void forgetDraggedFiles();
     float dropGhostOpacity = 0.0f;
     bool dropGhostsEndAtNextLayout = false;
 

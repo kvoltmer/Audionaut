@@ -303,6 +303,13 @@ public:
      * @return nullptr for resources without a reader (live recordings).
      */
     std::shared_ptr<AudioThumbnail> getThumbnailForResource(const std::shared_ptr<AudioResource>& resource);
+
+    /**
+     * The same for an audio file that is no resource of the project (yet):
+     * one dragged in from outside, to show what a drop would bring.
+     * @return nullptr when the file cannot be read as audio.
+     */
+    std::shared_ptr<AudioThumbnail> getThumbnailForFile(const juce::File& file);
     
     /**
      * @brief Retrieves the `TempoProvider`.

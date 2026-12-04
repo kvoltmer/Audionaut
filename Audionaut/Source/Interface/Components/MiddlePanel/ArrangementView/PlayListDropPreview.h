@@ -20,15 +20,30 @@
 namespace audium { class AudioRegion; }
 
 /**
- * A region shown in a lane as the clip a drop would make of it, before the
- * drop is made (see PlayListDropPreview): where it would start and how long
- * it would be, in clocks.
+ * A clip shown in a lane before the drop that makes it (see
+ * PlayListDropPreview): where it would start and how long it would be, in
+ * clocks, and what it is made of. That is a region, or audio files dragged
+ * in from outside that are no part of the project yet.
  */
 struct PlayListDropGhost
 {
     std::shared_ptr<audium::AudioRegion> region;
     double startClocks = 0.0;
     double lengthClocks = 0.0;
+
+    /// Without a region: a channel of a file for each channel row from the
+    /// first on, as a drop of files lays them out, ...
+    struct FileChannel
+    {
+        juce::File file;
+        int sourceChannel = 0;
+
+        bool operator== (const FileChannel&) const = default;
+    };
+    std::vector<FileChannel> fileChannels;
+    /// ... the length in seconds the clip shows of them, and its name.
+    double fileSeconds = 0.0;
+    juce::String name;
 
     bool operator== (const PlayListDropGhost&) const = default;
 };

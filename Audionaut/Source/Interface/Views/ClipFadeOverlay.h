@@ -100,6 +100,11 @@ private:
 
     std::map<juce::String, std::shared_ptr<audium::AudioThumbnail>> thumbnails;
 
+    // Thumbnails of files a clip to come is made of (PlayListDropGhost),
+    // by path; kept only while such a clip is drawn.
+    std::shared_ptr<audium::AudioThumbnail> getOrCreateFileThumbnail (const juce::File& file);
+    std::map<juce::String, std::shared_ptr<audium::AudioThumbnail>> fileThumbnails;
+
     // keyed by the clip; entries a paint pass did not draw are dropped at its
     // end, so removed clips don't accumulate (an address reused by a new clip
     // simply misses on its parameters and refills)
