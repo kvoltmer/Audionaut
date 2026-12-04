@@ -88,7 +88,7 @@ PlayListTableListBoxItem::Drop PlayListTableListBoxItem::dropFor(const SourceDet
     return drop;
 }
 
-void PlayListTableListBoxItem::showDropPreview(const SourceDetails& dragSourceDetails)
+void PlayListTableListBoxItem::showDropPreview(const Drop& drop)
 {
     auto* host = findParentComponentOfClass<PlayListDropPreviewHost>();
     if (host == nullptr)
@@ -96,7 +96,6 @@ void PlayListTableListBoxItem::showDropPreview(const SourceDetails& dragSourceDe
 
     auto& preview = host->getPlayListDropPreview();
     const auto track = playListModel->getAudioTrack();
-    const auto drop = dropFor(dragSourceDetails);
 
     switch (drop.kind)
     {
@@ -114,21 +113,29 @@ void PlayListTableListBoxItem::showDropPreview(const SourceDetails& dragSourceDe
 
 void PlayListTableListBoxItem::clearDropPreview()
 {
+    previewedDrop.reset();
     if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
         host->getPlayListDropPreview().clear();
 }
 
 void PlayListTableListBoxItem::finishDropPreview()
 {
+    previewedDrop.reset();
     if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
         host->getPlayListDropPreview().finish();
 }
 
 void PlayListTableListBoxItem::updateInsertLines(const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
 {
-    showDropPreview(dragSourceDetails);
-
     const auto drop = dropFor(dragSourceDetails);
+
+    // the preview is worked out anew only for another drop
+    if (previewedDrop != drop)
+    {
+        showDropPreview(drop);
+        previewedDrop = drop;
+    }
+
     const auto ontoGap = (drop.place == audium::PlayListPlace::intoGapBeforeItem);
 
     // a clip dragged over its own row is where it is

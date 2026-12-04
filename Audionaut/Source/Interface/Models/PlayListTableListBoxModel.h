@@ -65,25 +65,20 @@ public:
     {
         if (rowNumber >= 0 && rowNumber < static_cast<int> (rows.size()))
             return rows[static_cast<size_t> (rowNumber)];
-        return { -1, true, 0.0 };
+        return { -1, true };
     }
 
     /**
      * True when the play list no longer has the rows the table shows:
      * other clips, another order, or a gap come or gone. A gap's length is
-     * not shown, so a change of it alone is none.
+     * not part of a row, so a change of it alone is none.
      */
     bool rowsOutOfDate() const
     {
         if (shownClips != clipsOfPlayList())
             return true;
 
-        const auto current = audium::buildPlayListRows (*audioTrack->getPlayListContainer());
-        return ! std::equal (rows.begin(), rows.end(), current.begin(), current.end(),
-                             [] (const audium::PlayListRow& a, const audium::PlayListRow& b)
-                             {
-                                 return a.itemIndex == b.itemIndex && a.isGap == b.isGap;
-                             });
+        return rows != audium::buildPlayListRows (*audioTrack->getPlayListContainer());
     }
 
     /**

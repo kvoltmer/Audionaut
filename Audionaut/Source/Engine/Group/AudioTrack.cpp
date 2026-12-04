@@ -822,7 +822,8 @@ std::vector<DspClipData> AudioTrack::getDspClipVector() const
 void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
 {
     auto selectedObjects = getSelectionManager()->getSelectedObjects();
-    
+
+    std::vector<std::shared_ptr<AudioRegion>> regions;
     for (auto object : selectedObjects) {
         if (auto region = std::dynamic_pointer_cast<AudioRegion>(object)) {
             
@@ -834,21 +835,14 @@ void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
                                                                               resourceGroup,
                                                                               region);
             }
-            
-            auto item = playListContainer->createPlayListItemUI(newRegion, place, itemIndex);
-            const auto index = playListContainer->getPlayListItemIndex(item.get());
 
-            // the next one follows it: into what is left of the gap, in
-            // front of the item behind that gap, or else directly behind it
-            if (place == PlayListPlace::intoGapBeforeItem) {
-                itemIndex = index + 1;
-            }
-            else {
-                place = PlayListPlace::afterItem;
-                itemIndex = index;
-            }
+            regions.push_back(newRegion);
         }
     }
+
+    // the first at the place, each further one following the one before it
+    if (! regions.empty())
+        playListContainer->createPlayListItemsUI(regions, place, itemIndex);
 }
 
 std::vector<double> AudioTrack::getSelectedAudioRegionLengths() const

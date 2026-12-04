@@ -108,11 +108,16 @@ private:
         int sourceIndex = -1;   // moveItem: the play list index of the dragged clip
         audium::PlayListPlace place = audium::PlayListPlace::beforeItem;
         int itemIndex = -1;     // the item the place is relative to
+
+        bool operator== (const Drop&) const = default;
     };
     Drop dropFor (const SourceDetails& dragSourceDetails) const;
 
     // the arrangement's preview of the drop (PlayListDropPreview)
-    void showDropPreview (const SourceDetails& dragSourceDetails);
+    void showDropPreview (const Drop& drop);
+    /// The drop the preview was last asked for by this row: a drag asks
+    /// for the same with every move of the mouse.
+    std::optional<Drop> previewedDrop;
     void clearDropPreview();
     void finishDropPreview();
 

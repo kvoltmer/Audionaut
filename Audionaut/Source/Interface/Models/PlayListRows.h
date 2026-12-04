@@ -27,8 +27,6 @@ struct PlayListRow
     /// The clip's index in the play list; for a gap, that of the clip behind it.
     int itemIndex = -1;
     bool isGap = false;
-    /// Length of the gap in seconds (0 for a clip).
-    double gapSeconds = 0.0;
 
     bool operator== (const PlayListRow&) const = default;
 };
@@ -57,9 +55,9 @@ inline std::vector<PlayListRow> buildPlayListRows (const PlayListContainer& play
     {
         const auto gap = gaps[static_cast<size_t> (index)];
         if (gap > playListGapThresholdSeconds)
-            rows.push_back ({ index, true, gap });
+            rows.push_back ({ index, true });
 
-        rows.push_back ({ index, false, 0.0 });
+        rows.push_back ({ index, false });
     }
 
     return rows;

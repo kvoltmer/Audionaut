@@ -253,34 +253,46 @@ inline PlayListMove planMove (const std::vector<PlayListSlot>& slots,
     return result;
 }
 
-/**
- * Works out where the slots there are end up when new ones of these lengths
- * are put in: the first at the place given, each further one following the
- * one before it - into what is left of the gap, or else directly behind it.
- *
- * @return The start of every slot there was, by its index.
- */
-inline std::vector<double> planInsert (const std::vector<PlayListSlot>& slots,
-                                       const std::vector<double>& lengths,
-                                       PlayListPlace place,
-                                       int itemIndex)
+/** What putting new slots into a play list does to it. */
+struct PlayListInsert
 {
-    struct Entry { PlayListSlot slot; int origin; };   // origin -1: a new one
+    /// The start of every slot there was, by its index before.
+    std::vector<double> starts;
+    /// The start of every new slot, in the order they were given.
+    std::vector<double> newStarts;
+    /// The list afterwards, in its order: the index of a slot there was,
+    /// or -1 - k for the k-th new one.
+    std::vector<int> order;
+};
+
+/**
+ * Works out what happens when new slots of these lengths are put in: the
+ * first at the place given, each further one following the one before it -
+ * into what is left of the gap, or else directly behind it. This is the one
+ * place that says so: a drop applies the result, a preview shows it.
+ */
+inline PlayListInsert planInsert (const std::vector<PlayListSlot>& slots,
+                                  const std::vector<double>& lengths,
+                                  PlayListPlace place,
+                                  int itemIndex)
+{
+    struct Entry { PlayListSlot slot; int origin; };   // origin as in PlayListInsert::order
     std::vector<Entry> entries;
     entries.reserve (slots.size() + lengths.size());
     for (size_t i = 0; i < slots.size(); ++i)
         entries.push_back ({ slots[i], static_cast<int> (i) });
 
     std::vector<PlayListSlot> current = slots;
-    for (const auto length : lengths)
+    for (size_t k = 0; k < lengths.size(); ++k)
     {
+        const auto length = lengths[k];
+        const auto origin = -1 - static_cast<int> (k);
+
         const auto placement = planPlace (current, length, place, itemIndex);
         for (auto i = static_cast<size_t> (placement.insertIndex); i < entries.size(); ++i)
             entries[i].slot.start += placement.shift;
 
-        // the newest is told from the others by its origin, for the search below
-        const auto newest = -2;
-        entries.insert (entries.begin() + placement.insertIndex, { { placement.position, length }, newest });
+        entries.insert (entries.begin() + placement.insertIndex, { { placement.position, length }, origin });
 
         // stable, so it stays in front of one that starts where it does
         std::stable_sort (entries.begin(), entries.end(),
@@ -290,11 +302,8 @@ inline std::vector<double> planInsert (const std::vector<PlayListSlot>& slots,
         current.clear();
         for (size_t i = 0; i < entries.size(); ++i)
         {
-            if (entries[i].origin == newest)
-            {
+            if (entries[i].origin == origin)
                 index = static_cast<int> (i);
-                entries[i].origin = -1;
-            }
             current.push_back (entries[i].slot);
         }
 
@@ -309,11 +318,19 @@ inline std::vector<double> planInsert (const std::vector<PlayListSlot>& slots,
         }
     }
 
-    std::vector<double> starts (slots.size(), 0.0);
+    PlayListInsert result;
+    result.starts.assign (slots.size(), 0.0);
+    result.newStarts.assign (lengths.size(), 0.0);
+    result.order.reserve (entries.size());
     for (const auto& entry : entries)
+    {
+        result.order.push_back (entry.origin);
         if (entry.origin >= 0)
-            starts[static_cast<size_t> (entry.origin)] = entry.slot.start;
-    return starts;
+            result.starts[static_cast<size_t> (entry.origin)] = entry.slot.start;
+        else
+            result.newStarts[static_cast<size_t> (-1 - entry.origin)] = entry.slot.start;
+    }
+    return result;
 }
 
 } // namespace audium

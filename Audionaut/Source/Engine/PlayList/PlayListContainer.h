@@ -54,10 +54,11 @@ public:
     std::shared_ptr<PlayListItem> createPlayListItemUI(std::shared_ptr<AudioRegion> region,
                                                        PlayListPlace place,
                                                        int itemIndex);
-    /// In front of the item with this index, behind the last one for an
-    /// index past the end.
-    std::shared_ptr<PlayListItem> createPlayListItemUI(std::shared_ptr<AudioRegion> region,
-                                                       int indexOfItemToPlaceBefore);
+    /// Places a new item of each region: the first at the place given,
+    /// each further one following the one before it (see planInsert()).
+    std::vector<std::shared_ptr<PlayListItem>> createPlayListItemsUI(const std::vector<std::shared_ptr<AudioRegion>>& regions,
+                                                                     PlayListPlace place,
+                                                                     int itemIndex);
     
     std::shared_ptr<PlayListItem> clonePlayListItem(std::shared_ptr<PlayListItem> item);
     
@@ -69,9 +70,6 @@ public:
      * @return False when the item is where it was (a place relative to itself).
      */
     bool movePlayListItem(int currentIndex, PlayListPlace place, int itemIndex);
-    /// In front of the item with this index, behind the last one for an
-    /// index past the end.
-    void movePlayListItemBefore(int currentIndex, int indexOfItemToPlaceBefore);
 
     /**
      * @brief Closes the gap in front of an item: the item and everything
@@ -106,8 +104,8 @@ public:
 
     /**
      * @brief Where the items would start after new items of these lengths
-     *        (clocks) were placed as AudioTrack::dropSelectedAudioRegions()
-     *        places regions, without placing anything.
+     *        (clocks) were placed as createPlayListItemsUI() places them,
+     *        without placing anything.
      * @return The start of every item in clocks, by its index now.
      */
     std::vector<double> previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const;
@@ -151,10 +149,6 @@ public:
     
     double findNextFreePosition(double position, audium::TimeContextType context) const;
     
-    // Puts an item that is not in the list at a place of it and makes
-    // way for it; returns its index.
-    int placeItem(std::shared_ptr<PlayListItem> item, PlayListPlace place, int itemIndex);
-
     /// The time each item covers; see PlayListLayout.h.
     std::vector<PlayListSlot> getSlots(audium::TimeContextType context = audium::clocks) const;
 

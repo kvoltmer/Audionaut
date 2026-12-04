@@ -49,15 +49,15 @@ SCENARIO("the play list's rows are its clips and the gaps between them", "[inter
 
         THEN("a clip at the start is the only row") {
             const auto rows = buildPlayListRows(*playList);
-            REQUIRE(rows == std::vector<PlayListRow>{ { 0, false, 0.0 } });
+            REQUIRE(rows == std::vector<PlayListRow>{ { 0, false } });
         }
 
         WHEN("a second clip follows back to back") {
-            playList->createPlayListItemUI(region, 1);
+            playList->createPlayListItemUI(region, PlayListPlace::afterItem, 0);
 
             THEN("there are two clip rows and no gap") {
                 const auto rows = buildPlayListRows(*playList);
-                REQUIRE(rows == std::vector<PlayListRow>{ { 0, false, 0.0 }, { 1, false, 0.0 } });
+                REQUIRE(rows == std::vector<PlayListRow>{ { 0, false }, { 1, false } });
             }
         }
 
@@ -67,11 +67,11 @@ SCENARIO("the play list's rows are its clips and the gaps between them", "[inter
             THEN("the gap has a row in front of the clip behind it, with its length") {
                 const auto rows = buildPlayListRows(*playList);
                 REQUIRE(rows.size() == 3);
-                REQUIRE(rows[0] == PlayListRow{ 0, false, 0.0 });
+                REQUIRE(rows[0] == PlayListRow{ 0, false });
                 REQUIRE(rows[1].isGap);
                 REQUIRE(rows[1].itemIndex == 1);
-                REQUIRE(rows[1].gapSeconds == Catch::Approx(1.5 * length));
-                REQUIRE(rows[2] == PlayListRow{ 1, false, 0.0 });
+                REQUIRE(playList->getGapsBefore(seconds)[static_cast<size_t>(rows[1].itemIndex)] == Catch::Approx(1.5 * length));
+                REQUIRE(rows[2] == PlayListRow{ 1, false });
 
                 AND_THEN("rows and clips map onto each other, a gap onto no clip") {
                     REQUIRE(rowForItem(rows, 0) == 0);
@@ -94,8 +94,8 @@ SCENARIO("the play list's rows are its clips and the gaps between them", "[inter
                 REQUIRE(rows.size() == 2);
                 REQUIRE(rows[0].isGap);
                 REQUIRE(rows[0].itemIndex == 0);
-                REQUIRE(rows[0].gapSeconds == Catch::Approx(0.5 * length));
-                REQUIRE(rows[1] == PlayListRow{ 0, false, 0.0 });
+                REQUIRE(playList->getGapsBefore(seconds)[static_cast<size_t>(rows[0].itemIndex)] == Catch::Approx(0.5 * length));
+                REQUIRE(rows[1] == PlayListRow{ 0, false });
             }
         }
 
@@ -155,9 +155,9 @@ SCENARIO("the play list's rows are its clips and the gaps between them", "[inter
                     REQUIRE(rows[i].isGap == gaps[i]);
                     REQUIRE(rows[i].itemIndex == items[i]);
                 }
-                REQUIRE(rows[0].gapSeconds == Catch::Approx(length));
-                REQUIRE(rows[2].gapSeconds == Catch::Approx(length));
-                REQUIRE(rows[5].gapSeconds == Catch::Approx(length));
+                REQUIRE(playList->getGapsBefore(seconds)[static_cast<size_t>(rows[0].itemIndex)] == Catch::Approx(length));
+                REQUIRE(playList->getGapsBefore(seconds)[static_cast<size_t>(rows[2].itemIndex)] == Catch::Approx(length));
+                REQUIRE(playList->getGapsBefore(seconds)[static_cast<size_t>(rows[5].itemIndex)] == Catch::Approx(length));
             }
         }
     }

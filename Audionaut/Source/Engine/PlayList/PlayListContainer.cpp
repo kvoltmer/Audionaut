@@ -59,24 +59,51 @@ std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemAtPositionUI(
     return nullptr;
 }
 
-std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemUI(std::shared_ptr<AudioRegion> region, int insertIndex)
-{
-    if (insertIndex >= static_cast<int>(playListItems.size()))
-        return createPlayListItemUI(region, PlayListPlace::afterItem, static_cast<int>(playListItems.size()) - 1);
-
-    return createPlayListItemUI(region, PlayListPlace::beforeItem, insertIndex);
-}
-
 std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItemUI(std::shared_ptr<AudioRegion> region,
                                                                       PlayListPlace place,
                                                                       int itemIndex)
 {
-    jassert(region);
-    auto playListItem = std::shared_ptr<PlayListItem>(new PlayListItem(*this,
-                                                                       region,
-                                                                       region->getAudioTrack()->getSelectionManager()));
-    placeItem(playListItem, place, itemIndex);
-    return playListItem;
+    return createPlayListItemsUI({ region }, place, itemIndex).front();
+}
+
+std::vector<std::shared_ptr<PlayListItem>> PlayListContainer::createPlayListItemsUI(const std::vector<std::shared_ptr<AudioRegion>>& regions,
+                                                                                    PlayListPlace place,
+                                                                                    int itemIndex)
+{
+    auto context = audium::clocks;
+
+    std::vector<std::shared_ptr<PlayListItem>> newItems;
+    std::vector<double> lengths;
+    for (const auto& region : regions) {
+        jassert(region);
+        newItems.push_back(std::shared_ptr<PlayListItem>(new PlayListItem(*this,
+                                                                          region,
+                                                                          region->getAudioTrack()->getSelectionManager())));
+        lengths.push_back(newItems.back()->getAbsolutePositionRange(context).getLength());
+    }
+
+    // where they go and what moves for them: see planInsert(), which a
+    // preview of the drop asks as well
+    const auto slots = getSlots();
+    const auto plan = planInsert(slots, lengths, place, itemIndex);
+
+    auto& items = playListItems.objects;
+    const auto itemsBefore = items;
+
+    items.clear();
+    for (const auto origin : plan.order)
+        items.push_back(origin >= 0 ? itemsBefore[static_cast<size_t>(origin)]
+                                    : newItems[static_cast<size_t>(-1 - origin)]);
+
+    for (size_t i = 0; i < itemsBefore.size(); ++i)
+        if (plan.starts[i] != slots[i].start)
+            itemsBefore[i]->setAbsolutePosition(plan.starts[i], context);
+
+    for (size_t k = 0; k < newItems.size(); ++k)
+        newItems[k]->setAbsolutePosition(plan.newStarts[k], context);
+
+    jassert(sortedByPosition());
+    return newItems;
 }
 
 std::vector<PlayListSlot> PlayListContainer::getSlots(audium::TimeContextType context) const
@@ -88,29 +115,6 @@ std::vector<PlayListSlot> PlayListContainer::getSlots(audium::TimeContextType co
         slots.push_back({ range.getStart(), range.getLength() });
     }
     return slots;
-}
-
-int PlayListContainer::placeItem(std::shared_ptr<PlayListItem> item, PlayListPlace place, int itemIndex)
-{
-    auto context = audium::clocks;
-    auto& items = playListItems.objects;
-
-    // where it goes and what moves for it: see planPlace()
-    const auto placement = planPlace(getSlots(),
-                                     item->getAbsolutePositionRange(context).getLength(),
-                                     place,
-                                     itemIndex);
-
-    if (placement.shift != 0.0)
-        for (auto i = static_cast<size_t>(placement.insertIndex); i < items.size(); ++i)
-            items[i]->moveAbsolutePosition(placement.shift, context);
-
-    items.insert(items.begin() + placement.insertIndex, item);
-    item->setAbsolutePosition(placement.position, context);
-
-    // stable, so the item stays in front of one that starts where it does
-    sortByPosition();
-    return getPlayListItemIndex(item.get());
 }
 
 std::shared_ptr<PlayListItem> PlayListContainer::createPlayListItem(std::shared_ptr<AudioRegion> audioRegion,
@@ -149,14 +153,6 @@ std::shared_ptr<PlayListItem> PlayListContainer::clonePlayListItem(std::shared_p
         newItem->copySpeedFrom(*item);
     }
     return newItem;
-}
-
-void PlayListContainer::movePlayListItemBefore(int currentIndex, int indexOfItemToPlaceBefore)
-{
-    if (indexOfItemToPlaceBefore >= static_cast<int>(playListItems.size()))
-        movePlayListItem(currentIndex, PlayListPlace::afterItem, static_cast<int>(playListItems.size()) - 1);
-    else
-        movePlayListItem(currentIndex, PlayListPlace::beforeItem, indexOfItemToPlaceBefore);
 }
 
 bool PlayListContainer::movePlayListItem(int currentIndex, PlayListPlace place, int itemIndex)
@@ -218,7 +214,7 @@ std::vector<double> PlayListContainer::previewMove(int currentIndex, PlayListPla
 
 std::vector<double> PlayListContainer::previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const
 {
-    return planInsert(getSlots(), lengths, place, itemIndex);
+    return planInsert(getSlots(), lengths, place, itemIndex).starts;
 }
 
 double PlayListContainer::getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const
