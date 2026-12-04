@@ -203,8 +203,6 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
             auto& cache = dropGhostCaches[ghost.region.get()];
             cache.paintPass = paintPass;
 
-            g.setColour(colour.withAlpha(0.7f));
-
             // one band per channel row, as the clip will have them
             auto bandTop = headerHeight;
             for (auto ch = 0; ch < audioTrack->getNumAudioTrackChannels(); ++ch) {
@@ -220,7 +218,10 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
                         const auto sourceChannel = resource->getChannelMapping().getSourceChannel();
                         if (sourceChannel >= 0 && sourceChannel < resource->getNumAudioFileChannels()) {
                             if (auto thumbnail = getOrCreateThumbnail(resource)) {
-                                if (thumbnail->getTotalLength() > 0.0)
+                                if (thumbnail->getTotalLength() > 0.0) {
+                                    // for every band: drawing one leaves
+                                    // another colour behind
+                                    g.setColour(colour.withAlpha(0.7f));
                                     thumbnail->drawChannel(g,
                                                            drawn.withY(bandTop).withHeight(bandHeight),
                                                            secondsAtX(drawn.getX()),
@@ -229,6 +230,7 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
                                                            AudiumLookAndFeel::waveformScale,
                                                            nullptr,
                                                            cache.waveform);
+                                }
                             }
                         }
                     }
