@@ -366,16 +366,24 @@ theorem place_no_undo (p : Place) :
 
 /-! ### Moving a row: `planMove` -/
 
-/-- The clip `x` between `pre` and `post` leaves, and no gap: what is behind
-    it moves left by the time it alone covered. That is its length, less
-    where the next clip overlapped it and where a clip in front reaches past
-    its start. -/
-def lift (pre : Track) (x : Clip) (post : Track) : Track :=
-  match post with
-  | [] => pre
+/-- The clips behind a clip `x` that leaves, each moved left by the time
+    `x` alone covered in front of it. `covered` is how far the clips seen so
+    far reach, `removed` what has gone so far. The hole in front of `y` runs
+    from `covered` to the smaller of `y.start` and `x.stop`. -/
+def liftBehind (x : Clip) (covered removed : Nat) : Track → Track
+  | [] => []
   | y :: rest =>
-    pre ++ (y :: rest).map
-      (Clip.unshift (x.stop - (x.stop - y.start) - (x.start + (trackEnd pre - x.start))))
+    y.unshift (removed + (y.start - (y.start - x.stop) - covered)) ::
+      liftBehind x (covered + (y.stop - covered))
+        (removed + (y.start - (y.start - x.stop) - covered)) rest
+
+/-- The clip `x` between `pre` and `post` leaves, and no gap: the time it
+    alone covered goes. Behind it that is its length, less where the next
+    clip overlapped it and where a clip in front reaches past its start. A
+    clip that lies inside it comes up only by the part in front of that
+    clip. -/
+def lift (pre : Track) (x : Clip) (post : Track) : Track :=
+  pre ++ liftBehind x (x.start + (trackEnd pre - x.start)) 0 post
 
 def pickUp (i : Nat) (tr : Track) : Track :=
   match tr[i]? with
@@ -658,11 +666,21 @@ theorem closeGapBefore_tight (j : Nat) {tr : Track} (h : Tight tr) :
     · exact Or.inl hne
     · right; have := trackEnd_tight h' hne; simp only [Clip.unshift]; omega
 
+/-- Once the clips seen reach past the clip that leaves, nothing more goes. -/
+theorem liftBehind_covered {x : Clip} {covered : Nat} (r : Nat) (l : Track)
+    (h : x.stop ≤ covered) : liftBehind x covered r l = l.map (Clip.unshift r) := by
+  induction l generalizing covered with
+  | nil => rfl
+  | cons y rest ih =>
+    have e : r + (y.start - (y.start - x.stop) - covered) = r := by omega
+    simp only [liftBehind, e, List.map_cons]
+    rw [ih (by omega)]
+
 theorem lift_tight {pre : Track} {x : Clip} {post : Track} (h : Tight (pre ++ x :: post)) :
     Tight (lift pre x post) := by
   have hpre := tight_prefix h
   cases post with
-  | nil => exact hpre
+  | nil => simpa [lift, liftBehind] using hpre
   | cons y rest =>
     have hxy := tight_suffix h
     have hyr := tight_tail hxy
@@ -673,11 +691,20 @@ theorem lift_tight {pre : Track} {x : Clip} {post : Track} (h : Tight (pre ++ x 
       · exact Or.inl hne
       · exact Or.inr (trackEnd_tight h hne)
     have h0 : pre = [] → trackEnd pre = 0 := fun e => by rw [e]; rfl
-    have hk : x.stop - (x.stop - y.start) - (x.start + (trackEnd pre - x.start)) = x.len := by
+    have hc : x.start + (trackEnd pre - x.start) = x.start := by
       rcases hE with e | e
-      · have := h0 e; simp only [Clip.stop] at *; omega
-      · simp only [Clip.stop] at *; omega
-    simp only [lift, hk]
+      · have := h0 e; omega
+      · omega
+    -- behind a clip that follows directly, all of it goes at once
+    have key : liftBehind x (x.start + (trackEnd pre - x.start)) 0 (y :: rest) =
+        (y :: rest).map (Clip.unshift x.len) := by
+      have hr : 0 + (y.start - (y.start - x.stop) - x.start) = x.len := by
+        simp only [Clip.stop] at *; omega
+      rw [hc]
+      simp only [liftBehind, hr, List.map_cons]
+      rw [liftBehind_covered _ _ (by simp only [Clip.stop] at *; omega)]
+    simp only [lift]
+    rw [key]
     have ht := tight_map_unshift x.len hyr (by
       intro z hz; have := hy z hz; simp only [Clip.stop] at *; omega)
     rw [List.map_cons] at ht ⊢
@@ -756,6 +783,13 @@ example : move 1 .before 2 [⟨1, 0, 0, 4⟩, ⟨2, 4, 0, 4⟩, ⟨3, 12, 0, 4�
     so C stays when B is moved to the end. -/
 example : move 1 .after 2 [⟨1, 0, 0, 8⟩, ⟨2, 2, 0, 2⟩, ⟨3, 8, 0, 4⟩] =
     [⟨1, 0, 0, 8⟩, ⟨3, 8, 0, 4⟩, ⟨2, 12, 0, 2⟩] := by decide
+
+/-- "A, which B lies in, is moved to the end": A covered time of its own on
+    both sides of B. B comes up by the part in front of it, C by both, and
+    no gap is left. Measured only up to B's start, the hole was two ticks
+    and C stayed four ticks behind B. -/
+example : move 0 .after 2 [⟨1, 0, 0, 8⟩, ⟨2, 2, 0, 2⟩, ⟨3, 8, 0, 4⟩] =
+    [⟨2, 0, 0, 2⟩, ⟨3, 2, 0, 4⟩, ⟨1, 6, 0, 8⟩] := by decide
 
 /-! ### A clip moved onto a gap next to itself
 
