@@ -12,6 +12,8 @@
 
 
 #include "Interface/Components/RightPanel/PlayListComponent.h"
+#include "Interface/Components/RightPanel/PlayListContainerComponent.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 #include "Interface/Controls/RegionLabel.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
@@ -33,32 +35,121 @@ bool PlayListTableListBoxItem::isInterestedInDragSource (const juce::DragAndDrop
     return false;
 }
 
+void PlayListTableListBoxItem::mouseDrag(const juce::MouseEvent&)
+{
+    if (isGapRow())
+        return;   // there is nothing to drag
+
+    if( juce::DragAndDropContainer* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
+    {
+        container->startDragging("PlayListTableListBoxItem", this);
+    }
+}
+
+bool PlayListTableListBoxItem::isGapRow() const
+{
+    return playListModel->getRow(rowNumber).isGap;
+}
+
+int PlayListTableListBoxItem::getItemIndex() const
+{
+    const auto row = playListModel->getRow(rowNumber);
+    return row.isGap ? -1 : row.itemIndex;
+}
+
+PlayListTableListBoxItem::Drop PlayListTableListBoxItem::dropFor(const SourceDetails& dragSourceDetails) const
+{
+    Drop drop;
+
+    // The rows read as a sequence of clips and gaps, and a drop goes where
+    // it is made: in front of or behind a clip row's clip - a gap next to
+    // it keeps its width - or into a gap row's gap (see PlayListPlace).
+    const auto row = playListModel->getRow(rowNumber);
+    drop.itemIndex = row.itemIndex;
+    drop.place = row.isGap ? audium::PlayListPlace::intoGapBeforeItem
+               : dragSourceDetails.localPosition.y < getHeight() / 2 ? audium::PlayListPlace::beforeItem
+                                                                     : audium::PlayListPlace::afterItem;
+
+    if (row.itemIndex < 0)
+    {
+        // a row the play list has no clip for (any more): nothing to drop on
+    }
+    else if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
+    {
+        drop.sourceIndex = item->getItemIndex();
+        if (drop.sourceIndex >= 0)
+            drop.kind = Drop::Kind::moveItem;
+    }
+    else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
+    {
+        drop.kind = Drop::Kind::insertRegions;
+    }
+
+    return drop;
+}
+
+void PlayListTableListBoxItem::showDropPreview(const Drop& drop)
+{
+    auto* host = findParentComponentOfClass<PlayListDropPreviewHost>();
+    if (host == nullptr)
+        return;
+
+    auto& preview = host->getPlayListDropPreview();
+    const auto track = playListModel->getAudioTrack();
+
+    switch (drop.kind)
+    {
+        case Drop::Kind::moveItem:
+            preview.showMove(track, drop.sourceIndex, drop.place, drop.itemIndex);
+            break;
+        case Drop::Kind::insertRegions:
+            preview.showInsert(track, track->getSelectedAudioRegionLengths(), drop.place, drop.itemIndex);
+            break;
+        case Drop::Kind::none:
+            preview.clear();
+            break;
+    }
+}
+
+void PlayListTableListBoxItem::clearDropPreview()
+{
+    previewedDrop.reset();
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        host->getPlayListDropPreview().clear();
+}
+
+void PlayListTableListBoxItem::finishDropPreview()
+{
+    previewedDrop.reset();
+    if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
+        host->getPlayListDropPreview().finish();
+}
+
 void PlayListTableListBoxItem::updateInsertLines(const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
 {
-    auto before = dragSourceDetails.localPosition.y < getHeight() / 2;
-    auto insertIndex = rowNumber + (before ? 0 : 1);
-    
-    if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
+    const auto drop = dropFor(dragSourceDetails);
+
+    // the preview is worked out anew only for another drop
+    if (previewedDrop != drop)
     {
-        
-        if (rowNumber == item->rowNumber ||
-            item->rowNumber == insertIndex)
-        {
-            repaint();
-            return;
-        }
+        showDropPreview(drop);
+        previewedDrop = drop;
     }
-    
-    if( dragSourceDetails.localPosition.y < getHeight() / 2 )
+
+    const auto ontoGap = (drop.place == audium::PlayListPlace::intoGapBeforeItem);
+
+    // a clip dragged over its own row is where it is
+    if (! ontoGap && drop.kind == Drop::Kind::moveItem && drop.sourceIndex == drop.itemIndex)
     {
-        insertBefore = true;
-        insertAfter = false;
+        repaint();
+        return;
     }
-    else
-    {
-        insertAfter = true;
-        insertBefore = false;
-    }
+
+    // a drop anywhere on a gap goes into the gap, so the whole row is the
+    // target; the lines of the clip rows around it keep the gap
+    dropOnGap = ontoGap;
+    insertBefore = (drop.place == audium::PlayListPlace::beforeItem);
+    insertAfter = (drop.place == audium::PlayListPlace::afterItem);
     
     repaint();
 }
@@ -71,25 +162,25 @@ void PlayListTableListBoxItem::itemDropped (const SourceDetails &dragSourceDetai
     // Undo: store old state
     auto action = std::make_unique<audium::UndoableContainerAction>(playListModel->getAudioTrack()->getAudioTrackContainer());
     
-    auto before = dragSourceDetails.localPosition.y < getHeight() / 2;
-    auto insertIndex = rowNumber + (before ? 0 : 1);
-    
+    const auto drop = dropFor(dragSourceDetails);
+
+    // the clips are shown where the drop puts them until the arrangement
+    // has laid them out there
+    finishDropPreview();
     
     bool modified = false;
     
-    if (auto item = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get()))
+    switch (drop.kind)
     {
-        if (rowNumber != item->rowNumber &&
-            item->rowNumber != insertIndex)
-        {
-            playListContainer->movePlayListItemBefore(item->rowNumber, insertIndex);
+        case Drop::Kind::moveItem:
+            modified = playListContainer->movePlayListItem(drop.sourceIndex, drop.place, drop.itemIndex);
+            break;
+        case Drop::Kind::insertRegions:
+            playListModel->getAudioTrack()->dropSelectedAudioRegions(drop.place, drop.itemIndex);
             modified = true;
-        }
-    }
-    else if (dynamic_cast<RegionLabel*>(dragSourceDetails.sourceComponent.get()) != nullptr)
-    {
-        playListModel->getAudioTrack()->dropSelectedAudioRegions(insertIndex);
-        modified = true;
+            break;
+        case Drop::Kind::none:
+            break;
     }
     
     if (modified)
@@ -112,7 +203,7 @@ void PlayListTableListBoxItem::drawLinearProgress (juce::Graphics& g, double pro
     if (columnNumber == 1)
     {
         auto foreground = selected ? background.darker() : background.brighter();
-        
+
         auto barBounds = getLocalBounds().toFloat();
 
         if (progress >= 0.0f && progress <= 1.0f)
@@ -124,14 +215,30 @@ void PlayListTableListBoxItem::drawLinearProgress (juce::Graphics& g, double pro
     }
 }
 
+void PlayListTableListBoxItem::paintGap(juce::Graphics& g)
+{
+    // a gap is an empty row; the table paints its selection behind it.
+    // Only a drag hovering over it shows: the whole row takes the drop.
+    if (dropOnGap)
+    {
+        g.setColour(playListModel->getAudioTrack()->getViewState().getColour());
+        g.drawRect(getLocalBounds(), 2);
+    }
+}
+
 void PlayListTableListBoxItem::paint(juce::Graphics& g)
 {
+    if (isGapRow()) {
+        paintGap(g);
+        return;
+    }
+
     if (columnNumber == 1) {
         drawLinearProgress(g, progress);
     }
-    
+
     auto container = playListModel->getAudioTrack()->getPlayListContainer();
-    if (auto item = container->getPlayListItem(rowNumber)) {
+    if (auto item = container->getPlayListItem(getItemIndex())) {
         juce::String text;
         auto groupColour = item->getRegion()->getAudioTrack()->getViewState().getColour();
         auto groupHighlightColour = groupColour.brighter().brighter();
@@ -161,51 +268,104 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
     }
 }
 
+void PlayListTableListBoxItem::selectByClick (const juce::ModifierKeys& mods, bool isMouseUp)
+{
+    // The table works the selection out from the modifier keys - plain,
+    // Cmd to add or remove a row, Shift for a range - and tells the model,
+    // which hands the clips' part of it to the project and keeps the gaps'
+    // (selectedRowsChanged). Asked directly: the row component the cells
+    // sit in decides by what it last drew, and leaves a selected row to a
+    // mouse up that the cells do not pass on.
+    auto& table = *playListModel->listBox;
+    table.selectRowsBasedOnModifierKeys (rowNumber, mods, isMouseUp);
+
+    // a click that leaves the rows as they are still has the model take
+    // note of what was deselected in the project around it
+    playListModel->selectedRowsChanged (rowNumber);
+}
+
 void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
 {
+    auto track = playListModel->getAudioTrack();
+
+    // a gap has no clip to select in the project, export or drag. Its row
+    // is selected in the table, so the gap can be deleted.
+    if (isGapRow())
+    {
+        if (e.mods.isPopupMenu())
+            return;
+
+        if (! e.mods.isAnyModifierKeyDown())
+        {
+            // a plain click selects this gap alone: no clips, and no gaps
+            // of the other tracks' lists
+            track->getAudioTrackContainer().getSelectionManager()->deselectAll();
+            if (auto* lists = findParentComponentOfClass<PlayListContainerComponent>())
+                lists->clearGapSelectionsExcept (playListModel->listBox->owner);
+        }
+
+        // at once, also where it is one of several selected rows: there is
+        // no drag of a gap to keep them for
+        selectByClick (e.mods, true);
+        track->getAudioTrackContainer().sendActionMessage(audium::updateSelection);
+        return;
+    }
+
     if (e.mods.isPopupMenu())
         exportMenu.show (*this, getPlayListModel()->getAudiumEngine(), [this] { return getPlayListItem(); });
-    
-    auto track = playListModel->getAudioTrack();
+
     auto container = track->getPlayListContainer();
 
-    if (auto item = container->getPlayListItem(rowNumber)) {
-        
+    if (auto item = container->getPlayListItem(getItemIndex())) {
+
         if (!e.mods.isAnyModifierKeyDown() && !item->isSelected()) {
             track->getAudioTrackContainer().getSelectionManager()->deselectAll();
         }
         else {
+            // a selection is of one track's clips
             auto objects = track->getAudioTrackContainer().getSelectionManager()->getSelectedObjects();
             for (auto object : objects) {
-                if (auto item = dynamic_cast<audium::PlayListItem*>(object.get())) {
-                    if (item->getRegion()->getAudioTrack() != track)
+                if (auto other = dynamic_cast<audium::PlayListItem*>(object.get())) {
+                    if (other->getRegion()->getAudioTrack() != track)
                         object->setSelected(false);
                 }
             }
         }
-        
-        if (e.mods.isCommandDown() && item->isSelected()) {
-            item->setSelected(false);
-        }
-        else {
-            item->setSelected(true);
-        }
-        
     }
-    
-    // pass on the event to the model
-    getParentComponent()->mouseDown(e);
-        
-        
+
+    // A plain click on one of several selected clips leaves them selected
+    // for now: they may be about to be dragged. See mouseUp().
+    selectByClick (e.mods, false);
 
     // update
     track->getAudioTrackContainer().sendActionMessage(audium::updateSelection);
 }
 
+void PlayListTableListBoxItem::mouseUp (const juce::MouseEvent& e)
+{
+    // a plain click on one of several selected clips, and no drag: that
+    // clip alone is selected
+    if (isGapRow()
+        || e.mods.isAnyModifierKeyDown()
+        || e.mods.isPopupMenu()
+        || e.mouseWasDraggedSinceMouseDown())
+        return;
+
+    auto& table = *playListModel->listBox;
+    if (table.getNumSelectedRows() > 1 && table.isRowSelected (rowNumber))
+    {
+        selectByClick (e.mods, true);
+        playListModel->getAudioTrack()->getAudioTrackContainer().sendActionMessage(audium::updateSelection);
+    }
+}
+
 void PlayListTableListBoxItem::mouseDoubleClick (const juce::MouseEvent&)
 {
+    if (isGapRow())
+        return;
+
     auto track = playListModel->getAudioTrack();
-    playListModel->getPlayListScheduler()->setCurrentPositionAtPlayListItemIndex(track, rowNumber);
+    playListModel->getPlayListScheduler()->setCurrentPositionAtPlayListItemIndex(track, getItemIndex());
 }
 
 void PlayListTableListBoxItem::timerCallback()
@@ -213,16 +373,17 @@ void PlayListTableListBoxItem::timerCallback()
     auto track = playListModel->getAudioTrack();
     auto itemPlaying = playListModel->getPlayListScheduler()->getPlayListItemIndexAtCurrentPosition(track);
     
+    const auto itemIndex = getItemIndex();   // -1 for a gap row: it shows no progress
     auto theProgress = 0.0;
-    if (itemPlaying == rowNumber)
+    if (itemIndex >= 0 && itemPlaying == itemIndex)
     {
-        theProgress = playListModel->getPlayListScheduler()->getPlayListItemProgress(track, rowNumber);
+        theProgress = playListModel->getPlayListScheduler()->getPlayListItemProgress(track, itemIndex);
     }
     else
     {
         theProgress = 0.0;
     }
-    
+
     if (progress != theProgress)
     {
         progress = theProgress;
@@ -242,5 +403,5 @@ void PlayListTableListBoxItem::update(int columnId, int rowNumber, bool isSelect
 
 std::shared_ptr<audium::PlayListItem> PlayListTableListBoxItem::getPlayListItem() const
 {
-    return playListModel->getAudioTrack()->getPlayListContainer()->getPlayListItem(rowNumber);
+    return playListModel->getAudioTrack()->getPlayListContainer()->getPlayListItem(getItemIndex());
 }

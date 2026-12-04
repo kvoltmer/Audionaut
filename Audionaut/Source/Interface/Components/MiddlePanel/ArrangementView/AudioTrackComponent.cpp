@@ -72,6 +72,7 @@ void AudioTrackComponent::refreshComponent (std::shared_ptr<audium::AudioTrack> 
         audioTrack = track;
         model->setAudioTrack(track);
         forceRebuildComponents = true;
+        itemOffsets.clear();   // they were for the other track's clips
     }
     
     updateContents(forceRebuildComponents);
@@ -119,11 +120,40 @@ void AudioTrackComponent::updateContents(bool forceRebuildComponents)
         }
     }
 
+    // offsets shown for a change that has been made now end here: the
+    // clips are laid out where it put them
+    if (itemOffsetsEndAtNextLayout) {
+        itemOffsetsEndAtNextLayout = false;
+        itemOffsets.clear();
+    }
+    applyItemOffsets();
+
     // keep the fade overlay above every clip (including ones just added)
     // and refreshed on zoom/scroll/clip-move relayouts
     fadeOverlay->setBounds(getLocalBounds());
     fadeOverlay->toFront(false);
     fadeOverlay->repaint();
+}
+
+void AudioTrackComponent::setItemOffsets(std::vector<float> offsets, bool endAtNextLayout)
+{
+    itemOffsets = std::move(offsets);
+    itemOffsetsEndAtNextLayout = endAtNextLayout;
+    applyItemOffsets();
+    fadeOverlay->repaint();   // it draws beside the clips, where they are shown
+}
+
+void AudioTrackComponent::applyItemOffsets()
+{
+    // a transform, not other bounds: the bounds are the layout's, and the
+    // waveform takes the audio it draws from them
+    for (size_t i = 0; i < itemComponents.size(); ++i) {
+        const auto offset = i < itemOffsets.size() ? itemOffsets[i] : 0.0f;
+        const auto transform = offset != 0.0f ? juce::AffineTransform::translation(offset, 0.0f)
+                                              : juce::AffineTransform();
+        if (itemComponents[i]->getTransform() != transform)
+            itemComponents[i]->setTransform(transform);
+    }
 }
 
 void AudioTrackComponent::resized()

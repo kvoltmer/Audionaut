@@ -379,6 +379,7 @@
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ChannelView\ChannelGroupHeaderComponent.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ChannelView\ChannelsComponent.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\AudioTrackComponent.cpp"/>
+    <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListDropPreview.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListItemComponent.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Components\MiddlePanel\AudioTrackBaseComponent.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Components\HeaderPanel\HeaderComponent.cpp"/>
@@ -3621,6 +3622,7 @@
     <ClInclude Include="..\..\Source\Engine\PlayList\PositionableBase.h"/>
     <ClInclude Include="..\..\Source\Engine\PlayList\SampleTimer.h"/>
     <ClInclude Include="..\..\Source\Engine\PlayList\PlayListContainer.h"/>
+    <ClInclude Include="..\..\Source\Engine\PlayList\PlayListLayout.h"/>
     <ClInclude Include="..\..\Source\Engine\PlayList\ClipDynamics.h"/>
     <ClInclude Include="..\..\Source\Engine\PlayList\StretchMode.h"/>
     <ClInclude Include="..\..\Source\Engine\PlayList\ClipSpeed.h"/>
@@ -3710,6 +3712,7 @@
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ChannelView\ChannelsHeaderComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\ArrangementComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\AudioTrackComponent.h"/>
+    <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListDropPreview.h"/>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementView\PlayListItemComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\ArrangementEditBaseComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Components\MiddlePanel\AudioTrackBaseComponent.h"/>
@@ -3723,6 +3726,7 @@
     <ClInclude Include="..\..\Source\Interface\Models\ChannelGroupListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\ChannelSubGroupListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\AudioTrackListBoxModel.h"/>
+    <ClInclude Include="..\..\Source\Interface\Models\PlayListRows.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxItem.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\RegionTableListBoxModel.h"/>

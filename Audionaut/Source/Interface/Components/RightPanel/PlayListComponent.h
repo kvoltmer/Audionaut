@@ -62,7 +62,7 @@ public:
     
     void handleAsyncUpdate() override
     {
-        playListTableListBox->updateContent();
+        refreshRows();
     }
     
     void updateInsertLines(const SourceDetails &dragSourceDetails);
@@ -93,8 +93,11 @@ public:
     
     void updateSelection()
     {
-        auto selectedRows = audioTrack->getPlayListContainer()->playListItems.getSelectedRows();
-        playListTableListBox->setSelectedRows(selectedRows, juce::dontSendNotification);
+        // the selected clips' rows - gap rows sit between them (see
+        // PlayListRow) - and the gaps selected in this list
+        const auto selectedItems = audioTrack->getPlayListContainer()->playListItems.getSelectedRows();
+        playListTableListBox->setSelectedRows(playListTableListBoxModel->rowsForSelection(selectedItems),
+                                              juce::dontSendNotification);
 
         header->repaint();   // the selection tint
     }
@@ -104,13 +107,48 @@ public:
         audioTrack = audioTrack_;
         playListTableListBoxModel->setAudioTrack(audioTrack_);
         
-        updateSelection();
-        playListTableListBox->updateContent();
+        refreshRows();
+    }
+
+    /**
+     * Brings the rows in line with the play list after a clip moved on the
+     * timeline: a gap may have opened, closed or changed its length, and
+     * the order may have changed. Cheap when nothing did, so it can follow
+     * every step of a drag.
+     */
+    void updateRows()
+    {
+        if (playListTableListBoxModel->rowsOutOfDate())
+            refreshRows();
     }
     
     std::shared_ptr<audium::AudioTrack> getAudioTrack() const { return audioTrack; }
 
+    /** Deselects this list's gaps: a gap was selected in another list (see PlayListContainerComponent). */
+    void clearGapSelection()
+    {
+        if (playListTableListBoxModel->clearSelectedGaps())
+            updateSelection();
+    }
+
 private:
+    /**
+     * Reads the rows anew and sets the selection on them. The rows come
+     * first, as the selection is set by row number; what the table makes
+     * of its old selection while the rows change is not a selection
+     * anyone made (see PlayListTableListBoxModel::selectedRowsChanged).
+     */
+    void refreshRows()
+    {
+        {
+            const juce::ScopedValueSetter<bool> refreshing (playListTableListBoxModel->refreshingRows, true);
+            playListTableListBoxModel->refreshRows();
+            playListTableListBox->updateContent();
+        }
+        updateSelection();
+        playListTableListBox->repaint();
+    }
+
     /**
      * The track's name over its playlist, drawn as the track's header in the
      * arrangement and the band over its mixer strips: the name in the

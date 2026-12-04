@@ -11,6 +11,7 @@
 
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelsComponent.h"
 #include "Interface/Components/MiddlePanel/ArrangementView/ArrangementComponent.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 #include "Interface/Components/MixerPanel/MixerComponent.h"
 #include "Interface/Controls/CollapsiblePanel.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
@@ -26,6 +27,11 @@ public:
         auto playListScheduler = audiumEngine->getPlayListScheduler();
         snapToGridHandler.reset(new SnapToGridHandler(playListScheduler));
         zoomHandler.reset(new ZoomHandler(playListScheduler, snapToGridHandler));
+
+        // the arrangement is made anew on a rebuild, so its lanes are asked for each time
+        playListDropPreview = std::make_unique<PlayListDropPreview> (zoomHandler, [this] (const audium::AudioTrack& track) {
+            return arrangementComponent != nullptr ? arrangementComponent->getTrackComponent (track) : nullptr;
+        });
 
         // the mixer's body height is its content's (set by setFixedSize below); its
         // open state is the user's and goes to the owner for persisting
@@ -230,6 +236,9 @@ public:
         }
     }
     
+    /// The preview of a drop onto a play list, shown in the arrangement.
+    PlayListDropPreview& getPlayListDropPreview() { return *playListDropPreview; }
+
     ArrangementEditBaseComponent* getVisibleComponent() const
     {
         if (arrangementComponent->isVisible())
@@ -266,6 +275,7 @@ private:
     
     std::unique_ptr<ChannelsComponent> channelsComponent;
     std::unique_ptr<ArrangementComponent> arrangementComponent;
+    std::unique_ptr<PlayListDropPreview> playListDropPreview;
     std::unique_ptr<MixerComponent> mixerComponent;
     CollapsiblePanel mixer { 1, 1 };   // sized by setFixedSize from the mixer's content
     

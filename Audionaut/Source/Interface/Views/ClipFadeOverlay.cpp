@@ -115,11 +115,20 @@ void ClipFadeOverlay::paint (juce::Graphics& g)
         if (endFrac < 0.0)
             extended.setEnd(clipRange.getEnd() - endFrac * clipRange.getLength());
 
-        if (! visibleRange.isEmpty() && ! extended.intersects(visibleRange))
+        // a clip shown off its place (a preview of a drop) takes its
+        // extensions with it: they are worked out where the clip is laid
+        // out, as its waveform is, and drawn moved
+        const auto shownOffset = lane != nullptr ? lane->getItemOffset(static_cast<int>(itemIndex)) : 0.0f;
+
+        if (! visibleRange.isEmpty() && ! (extended + static_cast<double>(shownOffset)).intersects(visibleRange))
             continue;
 
         auto& caches = ghostCaches[item.get()];
         caches.paintPass = paintPass;
+
+        juce::Graphics::ScopedSaveState state (g);
+        if (shownOffset != 0.0f)
+            g.addTransform(juce::AffineTransform::translation(shownOffset, 0.0f));
         paintItemExtensions(g, *item, clipRange, caches);
     }
 

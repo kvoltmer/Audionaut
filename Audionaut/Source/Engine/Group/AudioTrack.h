@@ -158,7 +158,12 @@ public:
     void onDragEnd(const juce::String& transactionName = "Set Channel Parameter");
     
     // drag & drop:
-    void dropSelectedAudioRegions(int insertIndex);
+    /// Places the selected regions in the play list, one behind the other,
+    /// the first at the given place (see PlayListPlace).
+    void dropSelectedAudioRegions(PlayListPlace place, int itemIndex);
+    /// The lengths in clocks of the items dropSelectedAudioRegions() would
+    /// place, in its order.
+    std::vector<double> getSelectedAudioRegionLengths() const;
     /// Places the selected regions at `pos`, one after the other; false
     /// (and nothing placed) when no region is selected.
     bool dropSelectedAudioRegions(double pos, TimeContextType context);
