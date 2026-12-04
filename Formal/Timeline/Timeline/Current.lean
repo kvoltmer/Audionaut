@@ -1,8 +1,12 @@
 /-
-  What the engine does today, written in the model, and where it departs from
-  the rules. Each function follows the C++ named in its comment
+  What the engine did when the model was written, in the model, and where it
+  departed from the rules. Each function follows the C++ named in its comment
   (`Source/Engine/PlayList/PlayListContainer.cpp`). Every claim is a concrete
   track that the build checks.
+
+  The two play list gestures, `panelDrop` and `reorderBefore`, have since
+  been replaced in the engine; `Place.lean` has the rules that took their
+  place. The lane drop, Delete and paste are as they were.
 -/
 import Timeline.MultiTrack
 
@@ -19,7 +23,7 @@ The clip is put at the position and nothing else changes. That is `layer`. -/
 
 The clip is removed and nothing else changes. That is `leaveGap`. -/
 
-/-! ### Region dropped on a playlist row: `createPlayListItemUI` -/
+/-! ### Region dropped on a playlist row: `createPlayListItemUI`, as it was -/
 
 /-- `juce::Range::intersects`. -/
 def touches (a b : Clip) : Bool := decide (a.start < b.stop ∧ b.start < a.stop)
@@ -87,7 +91,7 @@ example : push ⟨9, 0, 0, 4⟩ [⟨1, 0, 0, 4⟩, ⟨2, 7, 0, 4⟩] =
 example : push ⟨9, 0, 0, 4⟩ [⟨1, 0, 0, 4⟩, ⟨2, 8, 0, 4⟩] =
     [⟨9, 0, 0, 4⟩, ⟨1, 4, 0, 4⟩, ⟨2, 8, 0, 4⟩] := by decide
 
-/-! ### Reordering playlist rows: `movePlayListItemBefore`
+/-! ### Reordering playlist rows: `movePlayListItemBefore`, as it was
 
 The dragged clip takes the start of the item it is dropped in front of, and
 that item and everything behind it move by the dragged clip's length. The

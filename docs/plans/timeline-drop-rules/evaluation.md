@@ -7,7 +7,9 @@
 1. A drop that lands on existing material cannot keep four things at once. Exactly one has to be given up, and each choice is a known edit mode.
 2. If clips are allowed to move, a gap is either content or free space. Each reading has exactly one rule.
 
-Both statements, and the rest of this document, are machine-checked in Lean 4 (`Formal/Timeline`, about 1500 lines, no Mathlib). Nothing in the application was changed.
+Both statements, and the rest of this document, are machine-checked in Lean 4 (`Formal/Timeline`, about 2200 lines, no Mathlib).
+
+The evaluation itself changed nothing in the application. The play list has since got new rules (PR #303); they are measured against the model in [The play list rules of PR #303](#the-play-list-rules-of-pr-303).
 
 ## The model
 
@@ -84,9 +86,9 @@ A drop is addressed either by time (on a track lane) or by position in the seque
 
 Ripple on one track moves its material against all other tracks (`ripple_one_breaks_sync`). Opening the same hole on every track keeps simultaneous material simultaneous (`ripple_all_keeps_sync`, `MultiTrack.lean`).
 
-## Today's behaviour against the rules
+## The engine's behaviour against the rules
 
-`Current.lean` writes the engine's present functions in the model. Every finding is a concrete track checked by the build.
+`Current.lean` writes the engine's functions in the model, as they were when the evaluation was made. Every finding is a concrete track checked by the build. The two play list rows of the table (region on a row, reorder) describe code that PR #303 replaced; the other rows still hold.
 
 | Gesture | Engine code | In the model | Finding |
 |---|---|---|---|
@@ -106,9 +108,57 @@ Ripple on one track moves its material against all other tracks (`ripple_one_bre
 
 **Paste.** The start is moved past occupied time but the length is not checked: four ticks pasted at tick 1 between clips at `[0,2)` and `[3,5)` go to tick 2 and overlap the second clip (`paste_overlaps`). Relocate goes to tick 5.
 
+## The play list rules of PR #303
+
+PR #303 gives the Playlist panel three drop targets, for a region from the region list and for a row being reordered alike: in front of a clip, behind a clip, and onto a gap, which is now a row of its own. `Place.lean` writes `planPlace` and `planMove` (`Source/Engine/PlayList/PlayListLayout.h`) in the model.
+
+### The rule
+
+The gap at the drop site is free space, every other gap is content:
+
+- the new clip goes into the gap at the drop site, at its front (behind a clip, onto a gap) or at its back (in front of a clip);
+- what the gap lacks, *everything* behind moves by, in one piece;
+- onto a gap row, what is behind also moves left, up to the new clip.
+
+This is neither Ripple nor Push, and not recommendation C, which made every gap content. It sits between the two, and the proofs say where:
+
+| Statement | Proof |
+|---|---|
+| No overlap, and the rows stay in timeline order (P3) | `placeBetween_seq`, `place_seq` |
+| Everything still sounds (P1); the clips in front are untouched (P7) | `placeBetween_material`, `placeBetween_pastKept` |
+| With room in the gap nothing moves at all | `placeBetween_before_fits`, `placeBetween_after_fits` |
+| Otherwise the shift is the least one that moves the clips behind in one piece | `lack_least` |
+| No clip moves less than under Push, none more than under Ripple | `push_le_place`, `lack_le` |
+| No gaps behind the drop site: it is Push | `place_eq_push_of_tight` |
+| No gap at the drop site: it is Ripple, and the three targets are one | `placeBetween_eq_ripple` |
+| A clip that starts later never ends up earlier | `place_no_jump` |
+| A row move keeps a play list without gaps without gaps | `move_tight` |
+
+So the three defects found in `panelDrop` and the one in `reorderBefore` are gone, and on a play list without gaps the rule is exactly the recommended one (close-gap + Ripple).
+
+### What it gives up
+
+**A placement cannot be taken back by a remove rule** (`place_no_undo`). Like Push, it forgets how wide the gap at the drop site was: a clip that followed directly and one that left a tick of room end up in the same place. Dropping a region and deleting it again does not restore the play list where the gap was shorter than the region; the undo history does.
+
+**A row move is a mismatched pair again, the other way round.** The pick-up closes the hole (Ripple family), the drop uses up the gap (Push family). Before, the pick-up left a hole and the track grew; now, wherever there is a gap at the drop site, the clips behind it come up to a clip length earlier:
+
+- A clip of four ticks, one tick behind its neighbour in front and ten in front of the next clip, is dragged up to the neighbour. It moves one tick; the clip behind it, and everything after, moves four. Close-gap + Ripple leaves them where they are.
+- A move and the move back do not restore the play list (`move_back_differs`): C in front of B, then C behind B again, and the gap in front of B is gone.
+
+Both follow from the rule as stated in the PR ("a gap in front shrinks", "a reordered row leaves no gap where it was") and the engine's tests expect the first ("B stays where it is, C follows it"). They are consequences to know, not defects: on a play list with gaps, a row move changes positions outside the span between where the clip was and where it lands, and a track that has to stay aligned with other tracks goes out of line behind the drop site.
+
+If that is not wanted, the pairing that keeps a move local is the one from recommendation D: on a move, treat the gap at the drop site as content (Ripple), and keep the gap-using placement for a region that comes from outside.
+
+### Not covered
+
+- `planInsert` (several regions dropped at once, used for the preview) is not modelled.
+- Overlapping and nested clips: the model's functions follow the engine there (two of the engine's tests are checked as examples), but the theorems are for tracks without overlap.
+- The microsecond tolerance and the stable sort.
+- Paste and duplicate are untouched by the PR: `paste_overlaps` still holds.
+
 ## Recommended rules
 
-This part is a proposal built on the proofs, not a proved result.
+This part is a proposal built on the proofs, not a proved result. It stands as written before PR #303; rows C and D and the two play list rows of the table are where the PR went another way (see above).
 
 **A. The view decides what is kept.** A gesture on a track lane is addressed by time: positions are the truth, so the dropped clip lands where dropped (P4) and nothing else moves unless asked. A gesture in the Playlist panel is addressed by sequence: order and gaps are the truth, so the drop is a Ripple.
 
@@ -162,4 +212,5 @@ Last run: clean build without warnings, no `sorry`, the main results rest only o
 | `Reversibility.lean` | leave-gap, close-gap, what cannot be undone |
 | `Views.lean` | sequence view, drops addressed by index |
 | `MultiTrack.lean` | alignment across tracks |
-| `Current.lean` | the engine's present behaviour and its counterexamples |
+| `Current.lean` | the engine's behaviour at the time of the evaluation and its counterexamples |
+| `Place.lean` | the play list rules of PR #303: before, behind, onto a gap; row moves |
