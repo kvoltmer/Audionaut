@@ -96,10 +96,21 @@ private:
     std::vector<const audium::PlayListItem*> shownItems;
     double glideStartMs = 0.0;
 
-    // The clips to come fade in while the others glide out of their way,
-    // and out again while those glide back. One opacity for all of them.
-    Ghosts ghosts;            // as drawn now, also while they fade out
-    Ghosts askedGhosts;       // what the last show asked for
+    // A clip to come: it glides from place to place as the clips do while
+    // the drag goes over the rows.
+    struct GhostClip
+    {
+        std::shared_ptr<audium::AudioRegion> region;
+        double length = 0.0;   // clocks
+        double from = 0.0;     // its start (clocks) when the glide began
+        double target = 0.0;   // where it is to start
+        double shown = 0.0;    // where it is drawn now
+    };
+
+    // They fade in while the others glide out of their way, and out again
+    // while those glide back. One opacity for all of them.
+    std::vector<GhostClip> ghosts;   // as drawn now, also while they fade out
+    Ghosts askedGhosts;              // what the last show asked for
     double ghostFrom = 0.0, ghostTarget = 0.0, ghostShown = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayListDropPreview)

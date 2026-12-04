@@ -113,27 +113,45 @@ void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, co
     shownTargets = targets;
     shownItems = itemsNow;
 
-    // The clips to come: others than before start unseen, at their new
-    // place; none asked for, those shown fade out where they are.
+    // The clips to come. None asked for: those shown fade out where they
+    // are. The regions that are shown already, also while they fade out: they
+    // glide on to their new places and stay as visible as they are. Other
+    // regions start unseen, at their places.
     if (newClips != askedGhosts)
     {
         askedGhosts = newClips;
         if (newClips.empty())
         {
-            ghostFrom = ghostShown;
             ghostTarget = 0.0;
         }
         else
         {
-            ghosts = newClips;
-            ghostFrom = ghostShown = 0.0;
+            const auto sameRegions = std::equal (ghosts.begin(), ghosts.end(), newClips.begin(), newClips.end(),
+                                                 [] (const GhostClip& shown, const PlayListDropGhost& asked)
+                                                 {
+                                                     return shown.region == asked.region;
+                                                 });
+            if (! sameRegions)
+            {
+                ghosts.clear();
+                for (const auto& asked : newClips)
+                    ghosts.push_back ({ asked.region, asked.lengthClocks,
+                                        asked.startClocks, asked.startClocks, asked.startClocks });
+                ghostShown = 0.0;
+            }
+
+            for (size_t k = 0; k < ghosts.size(); ++k)
+            {
+                ghosts[k].length = newClips[k].lengthClocks;
+                ghosts[k].target = newClips[k].startClocks;
+            }
             ghostTarget = 1.0;
         }
     }
-    else
-    {
-        ghostFrom = ghostShown;
-    }
+
+    ghostFrom = ghostShown;
+    for (auto& ghost : ghosts)
+        ghost.from = ghost.shown;
 
     // where the clips the preview has moved already are shown now, by
     // their index in the play list as it is
@@ -172,6 +190,8 @@ void PlayListDropPreview::finish()
         clip.shown = clip.target;
 
     ghostShown = ghostTarget;
+    for (auto& ghost : ghosts)
+        ghost.shown = ghost.target;
     if (ghostTarget == 0.0)
         ghosts.clear();
 
@@ -213,6 +233,8 @@ void PlayListDropPreview::timerCallback()
         clip.shown = clip.from + (clip.target - clip.from) * eased;
 
     ghostShown = ghostFrom + (ghostTarget - ghostFrom) * eased;
+    for (auto& ghost : ghosts)
+        ghost.shown = ghost.from + (ghost.target - ghost.from) * eased;
 
     if (progress >= 1.0)
     {
@@ -257,5 +279,9 @@ void PlayListDropPreview::pushToLane (bool endAtNextLayout)
     }
 
     lane->setItemOffsets (std::move (offsets), endAtNextLayout);
-    lane->setDropGhosts (ghosts, static_cast<float> (ghostShown), endAtNextLayout);
+    Ghosts shownGhosts;
+    for (const auto& ghost : ghosts)
+        shownGhosts.push_back ({ ghost.region, ghost.shown, ghost.length });
+
+    lane->setDropGhosts (std::move (shownGhosts), static_cast<float> (ghostShown), endAtNextLayout);
 }
