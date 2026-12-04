@@ -74,7 +74,10 @@ void AudioTrackComponent::refreshComponent (std::shared_ptr<audium::AudioTrack> 
         forceRebuildComponents = true;
         itemOffsets.clear();   // they were for the other track's clips
         dropGhosts.clear();
+        dropGhostsEndAtNextLayout = false;
         draggedGhosts.clear();
+        draggedGhostsEndAtNextLayout = false;
+        draggedRegions.reset();   // their order is by the other track's ids
         dropTargetIndex = -1;
     }
     
@@ -267,8 +270,13 @@ void AudioTrackComponent::itemDragMove (const SourceDetails &dragSourceDetails)
 
         std::vector<PlayListDropGhost> ghosts;
         auto start = pos;
-        if (! draggedRegions.has_value())
+        // put in order once, and again only for another selection
+        auto selection = audioTrack->getSelectedAudioRegions();
+        if (! draggedRegions.has_value() || selection != draggedSelection)
+        {
             draggedRegions = audioTrack->getSelectedAudioRegionsById();
+            draggedSelection = std::move(selection);
+        }
 
         for (const auto& region : *draggedRegions)
         {
@@ -437,10 +445,17 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
         success = true;
     }
     else if (auto playListTableListBoxItem = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get())) {
-        // the clip to come stays until the lane has laid the real one out
-        setDraggedGhosts(std::vector<PlayListDropGhost>(draggedGhosts), true);
-        audioTrack->dropPlayListItem(playListTableListBoxItem->getPlayListItem(), pos, audium::clocks, true);
-        success = true;
+        // the row's clip may be gone since the drag began (an undo, an
+        // edit from outside): nothing to drop then
+        if (auto item = playListTableListBoxItem->getPlayListItem()) {
+            // the clip to come stays until the lane has laid the real one out
+            setDraggedGhosts(std::vector<PlayListDropGhost>(draggedGhosts), true);
+            audioTrack->dropPlayListItem(item, pos, audium::clocks, true);
+            success = true;
+        }
+        else {
+            setDraggedGhosts({});
+        }
     }
     else if (auto tree = dynamic_cast<juce::FileTreeComponent*>(dragSourceDetails.sourceComponent.get())) {
         StringArray filenames;

@@ -3,6 +3,7 @@
 //
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
+#include <algorithm>
 #include <cmath>
 
 #include <JuceHeader.h>
@@ -358,8 +359,15 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
     // and the thumbnails of files no longer shown: they are no part of
     // the project, and a file that was only dragged past is let go of
     if (! filesDrawn && ! fileThumbnails.empty()) {
-        for (auto& entry : fileThumbnails)
-            entry.second->removeChangeListener(this);
+        // A dragged file that is in the project already has the thumbnail
+        // a clip's extension draws from here as well (the engine hands out
+        // one per file): that one is still listened to.
+        for (auto& entry : fileThumbnails) {
+            const auto alsoOfAClip = std::any_of(thumbnails.begin(), thumbnails.end(),
+                                                 [&entry] (const auto& other) { return other.second == entry.second; });
+            if (! alsoOfAClip)
+                entry.second->removeChangeListener(this);
+        }
         fileThumbnails.clear();
     }
 }

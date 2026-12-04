@@ -149,6 +149,7 @@ private:
     // The selected regions in the order a drop here places them, read when
     // a drag of regions comes over the lane and not with every move of it.
     std::optional<std::vector<std::shared_ptr<audium::AudioRegion>>> draggedRegions;
+    std::vector<std::shared_ptr<audium::AudioRegion>> draggedSelection;   // the selection that order is of
     float dropGhostOpacity = 0.0f;
     bool dropGhostsEndAtNextLayout = false;
 
