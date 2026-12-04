@@ -160,7 +160,8 @@ struct PlayListMove
 /**
  * Works out a move of the slot at currentIndex; see PlayListPlace. The slot
  * leaves no gap where it was: what is behind it moves left by the time it
- * alone covered.
+ * alone covered. Moved onto a gap next to itself it stays in its row, and
+ * that gap closes.
  */
 inline PlayListMove planMove (const std::vector<PlayListSlot>& slots,
                               int currentIndex,
@@ -187,6 +188,26 @@ inline PlayListMove planMove (const std::vector<PlayListSlot>& slots,
     if (place == PlayListPlace::beforeItem && itemIndex == currentIndex + 1 && itemIndex < numItems
         && touches (slots[static_cast<size_t> (itemIndex)].start, moved.end()))
         return result;
+
+    // Onto the gap in front of itself or the one behind itself, the slot
+    // takes that gap's place next to where it is: the gap closes, and the
+    // one on its other side keeps its width. Taken out first, the slot
+    // would leave the two as one gap, and that would go as a whole.
+    if (place == PlayListPlace::intoGapBeforeItem
+        && (itemIndex == currentIndex || itemIndex == currentIndex + 1)
+        && itemIndex < numItems)
+    {
+        const auto gap = slots[static_cast<size_t> (itemIndex)].start - furthestEndBefore (slots, itemIndex);
+        if (gap <= 0.0)
+            return result;
+
+        result.moves = true;
+        result.insertIndex = currentIndex;
+        result.starts.reserve (slots.size());
+        for (auto i = 0; i < numItems; ++i)
+            result.starts.push_back (slots[static_cast<size_t> (i)].start - (i >= itemIndex ? gap : 0.0));
+        return result;
+    }
 
     // The slot leaves the list, and no gap: everything behind it moves left
     // by the time it alone covered - its length, less where the next one

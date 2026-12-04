@@ -674,6 +674,44 @@ SCENARIO("closing a gap moves the clips behind it left", "[engine][playlist][gap
             }
         }
 
+        // A clip moved onto a gap next to itself stays in its row. Taken
+        // out of the list first, it left the gaps on its two sides as one,
+        // went to the start of that and took both.
+        WHEN("C is moved onto the gap behind itself") {
+            REQUIRE(playList->movePlayListItem(2, PlayListPlace::intoGapBeforeItem, 3));
+
+            THEN("C stays, D follows it and the gap in front of C keeps its width") {
+                REQUIRE(playList->getPlayListItem(2) == c);
+                REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(0.5 * length));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(4.5 * length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(5.5 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
+        WHEN("C is moved onto the gap in front of itself") {
+            REQUIRE(playList->movePlayListItem(2, PlayListPlace::intoGapBeforeItem, 2));
+
+            THEN("C follows B and the gap behind C keeps its width") {
+                REQUIRE(playList->getPlayListItem(2) == c);
+                REQUIRE(a->getAbsolutePosition(clocks) == Catch::Approx(0.5 * length));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(2.5 * length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(5.0 * length));
+                REQUIRE(playList->sortedByPosition());
+            }
+        }
+
+        WHEN("B, which follows A directly, is moved onto a gap in front of itself") {
+            THEN("there is none, and nothing moves") {
+                REQUIRE_FALSE(playList->movePlayListItem(1, PlayListPlace::intoGapBeforeItem, 1));
+                REQUIRE(b->getAbsolutePosition(clocks) == Catch::Approx(1.5 * length));
+                REQUIRE(c->getAbsolutePosition(clocks) == Catch::Approx(4.5 * length));
+                REQUIRE(d->getAbsolutePosition(clocks) == Catch::Approx(7.0 * length));
+            }
+        }
+
         WHEN("there is no gap in front of the item, or no such item") {
             THEN("nothing moves") {
                 REQUIRE_FALSE(playList->closeGapBefore(1));
