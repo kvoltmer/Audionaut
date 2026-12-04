@@ -78,9 +78,11 @@ private:
     // waveform; see AudioTrackComponent::setDropGhosts().
     void paintDropGhosts (juce::Graphics& g, juce::Range<double> visibleRange);
 
+    // One draw cache per channel band: a cache is of one thumbnail, and
+    // the bands of a region may each draw from another file.
     struct DropGhostCache
     {
-        audium::AudioThumbnail::DrawCache waveform;
+        std::map<int, audium::AudioThumbnail::DrawCache> bands;
         juce::uint32 paintPass = 0;
     };
     std::map<const audium::AudioRegion*, DropGhostCache> dropGhostCaches;
