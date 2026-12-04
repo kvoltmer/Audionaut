@@ -966,7 +966,8 @@ SCENARIO("a preview of a play list drop says what the drop does", "[engine][play
                             CAPTURE(drop.size(), static_cast<int>(firstPlace), target);
 
                             const auto preview = playList->previewInsert(lengths, firstPlace, target);
-                            REQUIRE(preview.size() == clips.size());
+                            REQUIRE(preview.starts.size() == clips.size());
+                            REQUIRE(preview.newStarts.size() == drop.size());
                             REQUIRE(playList->getPlayListItems().size() == clips.size());
 
                             // as AudioTrack::dropSelectedAudioRegions() places them
@@ -975,7 +976,11 @@ SCENARIO("a preview of a play list drop says what the drop does", "[engine][play
                             REQUIRE(playList->sortedByPosition());
 
                             for (size_t i = 0; i < clips.size(); ++i)
-                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == Catch::Approx(preview[i]).margin(1.0e-9));
+                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == Catch::Approx(preview.starts[i]).margin(1.0e-9));
+
+                            // and the new ones, which the preview shows as well
+                            for (size_t k = 0; k < added.size(); ++k)
+                                REQUIRE(added[k]->getAbsolutePosition(clocks) == Catch::Approx(preview.newStarts[k]).margin(1.0e-9));
 
                             for (const auto& item : added)
                                 REQUIRE(playList->deletePlayListItem(item.get(), false));

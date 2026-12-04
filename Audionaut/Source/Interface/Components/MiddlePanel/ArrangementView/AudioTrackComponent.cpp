@@ -73,6 +73,7 @@ void AudioTrackComponent::refreshComponent (std::shared_ptr<audium::AudioTrack> 
         model->setAudioTrack(track);
         forceRebuildComponents = true;
         itemOffsets.clear();   // they were for the other track's clips
+        dropGhosts.clear();
     }
     
     updateContents(forceRebuildComponents);
@@ -128,6 +129,12 @@ void AudioTrackComponent::updateContents(bool forceRebuildComponents)
     }
     applyItemOffsets();
 
+    // and so do the clips shown for it: the real ones are there
+    if (dropGhostsEndAtNextLayout) {
+        dropGhostsEndAtNextLayout = false;
+        dropGhosts.clear();
+    }
+
     // keep the fade overlay above every clip (including ones just added)
     // and refreshed on zoom/scroll/clip-move relayouts
     fadeOverlay->setBounds(getLocalBounds());
@@ -141,6 +148,17 @@ void AudioTrackComponent::setItemOffsets(std::vector<float> offsets, bool endAtN
     itemOffsetsEndAtNextLayout = endAtNextLayout;
     applyItemOffsets();
     fadeOverlay->repaint();   // it draws beside the clips, where they are shown
+}
+
+void AudioTrackComponent::setDropGhosts(std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout)
+{
+    if (ghosts == dropGhosts && opacity == dropGhostOpacity && endAtNextLayout == dropGhostsEndAtNextLayout)
+        return;
+
+    dropGhosts = std::move(ghosts);
+    dropGhostOpacity = opacity;
+    dropGhostsEndAtNextLayout = endAtNextLayout;
+    fadeOverlay->repaint();
 }
 
 void AudioTrackComponent::applyItemOffsets()

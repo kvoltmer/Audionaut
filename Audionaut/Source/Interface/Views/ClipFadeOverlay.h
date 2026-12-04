@@ -14,9 +14,24 @@
 namespace audium {
 class AudiumEngine;
 class AudioTrack;
+class AudioRegion;
 class AudioResource;
 class PlayListItem;
 }
+
+/**
+ * A region shown in a lane as the clip a drop would make of it, before the
+ * drop is made (see PlayListDropPreview): where it would start and how long
+ * it would be, in clocks.
+ */
+struct PlayListDropGhost
+{
+    std::shared_ptr<audium::AudioRegion> region;
+    double startClocks = 0.0;
+    double lengthClocks = 0.0;
+
+    bool operator== (const PlayListDropGhost&) const = default;
+};
 
 class ZoomHandler;
 
@@ -28,6 +43,9 @@ class ZoomHandler;
  * clip-local FadeInOutView cannot paint because children are clipped to
  * their parent. Also hosts the lane-parented bottom fade handles as
  * children; it is transparent to the mouse itself.
+ *
+ * It also draws the clips a drop would add (PlayListDropGhost, kept by the
+ * lane): there is no play list item to give a clip component yet.
  */
 class ClipFadeOverlay : public juce::Component, public juce::ChangeListener
 {
@@ -55,6 +73,17 @@ private:
                               const audium::PlayListItem& item,
                               juce::Range<double> clipRange,
                               GhostCaches& caches);
+
+    // The clips a drop onto the play list would add, each with the region's
+    // waveform; see AudioTrackComponent::setDropGhosts().
+    void paintDropGhosts (juce::Graphics& g, juce::Range<double> visibleRange);
+
+    struct DropGhostCache
+    {
+        audium::AudioThumbnail::DrawCache waveform;
+        juce::uint32 paintPass = 0;
+    };
+    std::map<const audium::AudioRegion*, DropGhostCache> dropGhostCaches;
 
     // Thumbnails for the ghost waveforms, one per source file (keyed by URL;
     // the heavy data is shared through the engine's AudioThumbnailCache).

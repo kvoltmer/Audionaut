@@ -821,23 +821,19 @@ std::vector<DspClipData> AudioTrack::getDspClipVector() const
 
 void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
 {
-    auto selectedObjects = getSelectionManager()->getSelectedObjects();
-
     std::vector<std::shared_ptr<AudioRegion>> regions;
-    for (auto object : selectedObjects) {
-        if (auto region = std::dynamic_pointer_cast<AudioRegion>(object)) {
-            
-            auto newRegion = region;
-            if (this != region->getAudioTrack().get()) {
-                // create new sub group
-                auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
-                newRegion = resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
-                                                                              resourceGroup,
-                                                                              region);
-            }
+    for (const auto& region : getSelectedAudioRegions()) {
 
-            regions.push_back(newRegion);
+        auto newRegion = region;
+        if (this != region->getAudioTrack().get()) {
+            // create new sub group
+            auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
+            newRegion = resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
+                                                                          resourceGroup,
+                                                                          region);
         }
+
+        regions.push_back(newRegion);
     }
 
     // the first at the place, each further one following the one before it
@@ -845,13 +841,13 @@ void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
         playListContainer->createPlayListItemsUI(regions, place, itemIndex);
 }
 
-std::vector<double> AudioTrack::getSelectedAudioRegionLengths() const
+std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegions() const
 {
-    std::vector<double> lengths;
+    std::vector<std::shared_ptr<AudioRegion>> regions;
     for (const auto& object : getSelectionManager()->getSelectedObjects())
         if (auto region = std::dynamic_pointer_cast<AudioRegion>(object))
-            lengths.push_back(region->getRegionData(audium::clocks).getLength());
-    return lengths;
+            regions.push_back(region);
+    return regions;
 }
 
 bool AudioTrack::dropSelectedAudioRegions(double pos, audium::TimeContextType context)

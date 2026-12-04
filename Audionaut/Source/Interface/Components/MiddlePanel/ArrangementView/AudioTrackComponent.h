@@ -92,6 +92,13 @@ public:
         return index >= 0 && index < static_cast<int>(itemOffsets.size()) ? itemOffsets[static_cast<size_t>(index)] : 0.0f;
     }
 
+    /** Shows these regions as the clips a drop would add, at this opacity
+        (0: none shown); the overlay above the clips draws them. For the
+        same preview as setItemOffsets(), and ending as those do. */
+    void setDropGhosts(std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout = false);
+    const std::vector<PlayListDropGhost>& getDropGhosts() const { return dropGhosts; }
+    float getDropGhostOpacity() const { return dropGhosts.empty() ? 0.0f : dropGhostOpacity; }
+
 private:
     class ItemComponent;
 
@@ -103,6 +110,10 @@ private:
     void applyItemOffsets();
     std::vector<float> itemOffsets;         // see setItemOffsets()
     bool itemOffsetsEndAtNextLayout = false;
+
+    std::vector<PlayListDropGhost> dropGhosts;   // see setDropGhosts()
+    float dropGhostOpacity = 0.0f;
+    bool dropGhostsEndAtNextLayout = false;
 
     std::unique_ptr<ClipFadeOverlay> fadeOverlay;
     

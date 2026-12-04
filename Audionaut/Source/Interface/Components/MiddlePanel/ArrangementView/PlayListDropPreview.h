@@ -16,16 +16,20 @@
 #include "Engine/PlayList/PlayListItem.h"
 #include "Engine/PlayList/PlayListLayout.h"
 #include "Interface/Handlers/ZoomHandler.h"
+#include "Interface/Views/ClipFadeOverlay.h"
 
 /**
  * @brief Shows in the arrangement what a drop onto a play list would do,
- *        before it is made: the clips glide to where they would end up.
+ *        before it is made: the clips glide to where they would end up,
+ *        and regions that would become clips show as such, with their
+ *        waveform, where they would go.
  *
  * Nothing of the project changes for it. The places come from the play
  * list's own rules (PlayListContainer::previewMove / previewInsert), and
  * the clips are moved on screen only: each clip box of the track's lane
  * gets a sideways offset (AudioTrackComponent::setItemOffsets), which the
- * lane's layout knows nothing of.
+ * lane's layout knows nothing of, and the clips to come are drawn over the
+ * lane (AudioTrackComponent::setDropGhosts).
  *
  * It knows nothing of drag and drop either. Whoever takes the drop says
  * what it would be (showMove, showInsert), that it is off (clear) or that
@@ -46,10 +50,11 @@ public:
     void showMove (std::shared_ptr<audium::AudioTrack> track,
                    int sourceIndex, audium::PlayListPlace place, int itemIndex);
 
-    /// New items of these lengths (clocks) are dragged into the play list;
+    /// These regions are dragged into the play list;
     /// see AudioTrack::dropSelectedAudioRegions().
     void showInsert (std::shared_ptr<audium::AudioTrack> track,
-                     const std::vector<double>& lengths, audium::PlayListPlace place, int itemIndex);
+                     const std::vector<std::shared_ptr<audium::AudioRegion>>& regions,
+                     audium::PlayListPlace place, int itemIndex);
 
     /// The drag left: the clips glide back.
     void clear();
@@ -72,8 +77,11 @@ private:
     /// none at all: every clip at its place.
     using Offsets = std::vector<double>;
 
-    void show (std::shared_ptr<audium::AudioTrack> track, const std::vector<double>& starts);
-    void glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets);
+    /// The clips a drop would add; none for a move.
+    using Ghosts = std::vector<PlayListDropGhost>;
+
+    void show (std::shared_ptr<audium::AudioTrack> track, const std::vector<double>& starts, const Ghosts& ghosts);
+    void glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets, const Ghosts& ghosts);
     void pushToLane (bool endAtNextLayout = false);
     void reset();
     void timerCallback() override;
@@ -87,6 +95,12 @@ private:
     Offsets shownTargets;
     std::vector<const audium::PlayListItem*> shownItems;
     double glideStartMs = 0.0;
+
+    // The clips to come fade in while the others glide out of their way,
+    // and out again while those glide back. One opacity for all of them.
+    Ghosts ghosts;            // as drawn now, also while they fade out
+    Ghosts askedGhosts;       // what the last show asked for
+    double ghostFrom = 0.0, ghostTarget = 0.0, ghostShown = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayListDropPreview)
 };

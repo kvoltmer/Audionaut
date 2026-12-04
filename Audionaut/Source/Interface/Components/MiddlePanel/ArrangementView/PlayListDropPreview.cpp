@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "Engine/PlayList/PlayListContainer.h"
+#include "Engine/Region/AudioRegion.h"
 #include "Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.h"
 
 namespace
@@ -34,19 +35,32 @@ void PlayListDropPreview::showMove (std::shared_ptr<audium::AudioTrack> track,
     if (track == nullptr)
         return;
 
-    show (track, track->getPlayListContainer()->previewMove (sourceIndex, place, itemIndex));
+    show (track, track->getPlayListContainer()->previewMove (sourceIndex, place, itemIndex), {});
 }
 
 void PlayListDropPreview::showInsert (std::shared_ptr<audium::AudioTrack> track,
-                                      const std::vector<double>& lengths, audium::PlayListPlace place, int itemIndex)
+                                      const std::vector<std::shared_ptr<audium::AudioRegion>>& regions,
+                                      audium::PlayListPlace place, int itemIndex)
 {
     if (track == nullptr)
         return;
 
-    show (track, track->getPlayListContainer()->previewInsert (lengths, place, itemIndex));
+    std::vector<double> lengths;
+    for (const auto& region : regions)
+        lengths.push_back (region->getRegionData (audium::clocks).getLength());
+
+    // where the clips there are go, and where each new one does
+    const auto plan = track->getPlayListContainer()->previewInsert (lengths, place, itemIndex);
+
+    Ghosts newClips;
+    for (size_t k = 0; k < regions.size() && k < plan.newStarts.size(); ++k)
+        newClips.push_back ({ regions[k], plan.newStarts[k], lengths[k] });
+
+    show (track, plan.starts, newClips);
 }
 
-void PlayListDropPreview::show (std::shared_ptr<audium::AudioTrack> track, const std::vector<double>& starts)
+void PlayListDropPreview::show (std::shared_ptr<audium::AudioTrack> track, const std::vector<double>& starts,
+                                const Ghosts& newClips)
 {
     const auto& items = track->getPlayListContainer()->getPlayListItems();
     if (starts.size() != items.size())
@@ -67,18 +81,19 @@ void PlayListDropPreview::show (std::shared_ptr<audium::AudioTrack> track, const
         }
     }
 
-    glideTo (track, any ? targets : Offsets());
+    glideTo (track, any ? targets : Offsets(), newClips);
 }
 
 void PlayListDropPreview::clear()
 {
     if (auto track = shownTrack.lock())
-        glideTo (track, {});
+        glideTo (track, {}, {});
     else
         reset();
 }
 
-void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets)
+void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets,
+                                   const Ghosts& newClips)
 {
     if (shownTrack.lock() != track)
     {
@@ -93,10 +108,32 @@ void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, co
         itemsNow.push_back (item.get());
 
     // a drag asks for the same again with every move of the mouse
-    if (targets == shownTargets && itemsNow == shownItems)
+    if (targets == shownTargets && itemsNow == shownItems && newClips == askedGhosts)
         return;
     shownTargets = targets;
     shownItems = itemsNow;
+
+    // The clips to come: others than before start unseen, at their new
+    // place; none asked for, those shown fade out where they are.
+    if (newClips != askedGhosts)
+    {
+        askedGhosts = newClips;
+        if (newClips.empty())
+        {
+            ghostFrom = ghostShown;
+            ghostTarget = 0.0;
+        }
+        else
+        {
+            ghosts = newClips;
+            ghostFrom = ghostShown = 0.0;
+            ghostTarget = 1.0;
+        }
+    }
+    else
+    {
+        ghostFrom = ghostShown;
+    }
 
     // where the clips the preview has moved already are shown now, by
     // their index in the play list as it is
@@ -117,7 +154,7 @@ void PlayListDropPreview::glideTo (std::shared_ptr<audium::AudioTrack> track, co
             clips.push_back ({ items[i], static_cast<int> (i), shownNow[i], target, shownNow[i] });
     }
 
-    if (clips.empty())
+    if (clips.empty() && ghosts.empty())
     {
         reset();
         return;
@@ -134,12 +171,20 @@ void PlayListDropPreview::finish()
     for (auto& clip : clips)
         clip.shown = clip.target;
 
+    ghostShown = ghostTarget;
+    if (ghostTarget == 0.0)
+        ghosts.clear();
+
     // the lane keeps the offsets until it lays its clips out for the play
     // list as it is after the drop; dropping them now would show the clips
-    // at their old places for a moment
+    // at their old places for a moment. The clips to come stay as long:
+    // the real ones take their place then.
     pushToLane (true);
 
     clips.clear();
+    ghosts.clear();
+    askedGhosts.clear();
+    ghostFrom = ghostTarget = ghostShown = 0.0;
     shownTargets.clear();
     shownItems.clear();
     shownTrack.reset();
@@ -149,6 +194,9 @@ void PlayListDropPreview::reset()
 {
     stopTimer();
     clips.clear();
+    ghosts.clear();
+    askedGhosts.clear();
+    ghostFrom = ghostTarget = ghostShown = 0.0;
     shownTargets.clear();
     shownItems.clear();
     pushToLane();
@@ -164,15 +212,19 @@ void PlayListDropPreview::timerCallback()
     for (auto& clip : clips)
         clip.shown = clip.from + (clip.target - clip.from) * eased;
 
+    ghostShown = ghostFrom + (ghostTarget - ghostFrom) * eased;
+
     if (progress >= 1.0)
     {
         stopTimer();
         std::erase_if (clips, [] (const Clip& clip) { return clip.target == 0.0; });
+        if (ghostTarget == 0.0)
+            ghosts.clear();
     }
 
     pushToLane();
 
-    if (clips.empty())
+    if (clips.empty() && ghosts.empty())
         shownTrack.reset();
 }
 
@@ -205,4 +257,5 @@ void PlayListDropPreview::pushToLane (bool endAtNextLayout)
     }
 
     lane->setItemOffsets (std::move (offsets), endAtNextLayout);
+    lane->setDropGhosts (ghosts, static_cast<float> (ghostShown), endAtNextLayout);
 }

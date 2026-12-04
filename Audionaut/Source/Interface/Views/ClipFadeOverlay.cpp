@@ -139,6 +139,115 @@ void ClipFadeOverlay::paint (juce::Graphics& g)
         else
             ++it;
     }
+
+    paintDropGhosts(g, visibleRange);
+}
+
+void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> visibleRange)
+{
+    auto* lane = dynamic_cast<AudioTrackComponent*>(getParentComponent());
+    const auto opacity = lane != nullptr ? lane->getDropGhostOpacity() : 0.0f;
+
+    if (lane != nullptr && opacity > 0.0f) {
+
+        const auto colour = audioTrack->getViewState().getColour();
+        const auto headerHeight = DraggerControl::draggerHeight;
+
+        for (const auto& ghost : lane->getDropGhosts()) {
+
+            if (ghost.region == nullptr || ghost.lengthClocks <= 0.0)
+                continue;
+
+            const auto xRange = zoomHandler->clocksToX(juce::Range<double>(ghost.startClocks,
+                                                                           ghost.startClocks + ghost.lengthClocks));
+            if (! visibleRange.isEmpty() && ! xRange.intersects(visibleRange))
+                continue;
+
+            // whole pixels, as the clip that takes its place is laid out
+            const auto body = juce::Rectangle<double>(xRange.getStart(), 0.0, xRange.getLength(), getHeight())
+                                  .getSmallestIntegerContainer();
+
+            juce::Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion(body);
+            g.beginTransparencyLayer(opacity);
+
+            // the body of a clip, dimmed: it is not there yet
+            g.setColour(colour.withAlpha(0.2f));
+            g.fillRoundedRectangle(body.toFloat(), 3.0f);
+            g.setColour(colour.withAlpha(0.5f));
+            g.drawRoundedRectangle(body.toFloat().reduced(0.5f), 3.0f, 1.0f);
+
+            g.setColour(juce::Colours::white.withAlpha(0.7f));
+            g.setFont(12.0f);
+            g.drawText(ghost.region->getName(),
+                       body.withHeight(headerHeight).reduced(4, 0),
+                       juce::Justification::centredLeft, true);
+
+            // The waveform, only the part in view: the region's time at a
+            // pixel goes with the pixel's share of the body.
+            auto drawn = body;
+            if (! visibleRange.isEmpty()) {
+                const auto left  = jmax(body.getX(), static_cast<int>(std::floor(visibleRange.getStart())));
+                const auto right = jmin(body.getRight(), static_cast<int>(std::ceil(visibleRange.getEnd())));
+                drawn = drawn.withLeft(left).withRight(jmax(left, right));
+            }
+
+            const auto regionSeconds = ghost.region->getRegionData(audium::seconds);
+            const auto secondsAtX = [&] (int x)
+            {
+                return regionSeconds.getStart()
+                     + regionSeconds.getLength() * (x - body.getX()) / static_cast<double>(body.getWidth());
+            };
+
+            auto resourceGroup = ghost.region->getResourceGroup();
+            auto& cache = dropGhostCaches[ghost.region.get()];
+            cache.paintPass = paintPass;
+
+            g.setColour(colour.withAlpha(0.7f));
+
+            // one band per channel row, as the clip will have them
+            auto bandTop = headerHeight;
+            for (auto ch = 0; ch < audioTrack->getNumAudioTrackChannels(); ++ch) {
+
+                auto channel = audioTrack->getChannel(ch);
+                if (channel == nullptr)
+                    break;
+
+                const auto bandHeight = static_cast<int>(channel->getChannelHeight());
+
+                if (resourceGroup != nullptr && ch < resourceGroup->getNumChannels() && ! drawn.isEmpty()) {
+                    if (auto resource = resourceGroup->getAudioResourceAtChannel(ch)) {
+                        const auto sourceChannel = resource->getChannelMapping().getSourceChannel();
+                        if (sourceChannel >= 0 && sourceChannel < resource->getNumAudioFileChannels()) {
+                            if (auto thumbnail = getOrCreateThumbnail(resource)) {
+                                if (thumbnail->getTotalLength() > 0.0)
+                                    thumbnail->drawChannel(g,
+                                                           drawn.withY(bandTop).withHeight(bandHeight),
+                                                           secondsAtX(drawn.getX()),
+                                                           secondsAtX(drawn.getRight()),
+                                                           sourceChannel,
+                                                           AudiumLookAndFeel::waveformScale,
+                                                           nullptr,
+                                                           cache.waveform);
+                            }
+                        }
+                    }
+                }
+
+                bandTop += bandHeight;
+            }
+
+            g.endTransparencyLayer();
+        }
+    }
+
+    // drop the caches of regions this pass did not draw
+    for (auto it = dropGhostCaches.begin(); it != dropGhostCaches.end();) {
+        if (it->second.paintPass != paintPass)
+            it = dropGhostCaches.erase(it);
+        else
+            ++it;
+    }
 }
 
 void ClipFadeOverlay::paintItemExtensions (juce::Graphics& g,
