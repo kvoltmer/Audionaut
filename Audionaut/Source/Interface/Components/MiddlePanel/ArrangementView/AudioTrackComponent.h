@@ -72,6 +72,8 @@ public:
     void fileDragMove (const StringArray& files, int x, int y) override;
     void fileDragExit (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& filenames, int mouseX, int mouseY) override;
+    // the drop at a position, which the override above would hide
+    using AudioTrackBaseComponent::filesDropped;
     
     ArrangementModel* getModel() const { return model.get(); }
 
@@ -101,8 +103,14 @@ public:
 
     /** Shows these regions as the clips a drop would add, at this opacity
         (0: none shown); the overlay above the clips draws them. For the
-        same preview as setItemOffsets(), and ending as those do. */
+        same preview as setItemOffsets(), and ending as those do. They are
+        the preview's alone: what is dragged over the lane itself has its
+        own (getDraggedGhosts), so neither takes the other's away. */
     void setDropGhosts(std::vector<PlayListDropGhost> ghosts, float opacity, bool endAtNextLayout = false);
+
+    /** The clips to come of a drag over this lane, set by its own drag
+        handlers and shown in full. */
+    const std::vector<PlayListDropGhost>& getDraggedGhosts() const { return draggedGhosts; }
     /** Marks the clip with this play list index as the one a drop goes
         into, with a line saying what it gets (-1: none marked). Files
         dropped on a clip make no clip: they become further channels of it. */
@@ -126,6 +134,10 @@ private:
     bool itemOffsetsEndAtNextLayout = false;
 
     std::vector<PlayListDropGhost> dropGhosts;   // see setDropGhosts()
+
+    void setDraggedGhosts(std::vector<PlayListDropGhost> ghosts, bool endAtNextLayout = false);
+    std::vector<PlayListDropGhost> draggedGhosts;   // see getDraggedGhosts()
+    bool draggedGhostsEndAtNextLayout = false;
 
     int dropTargetIndex = -1;                    // see setDropTarget()
     juce::String dropTargetLabel;
