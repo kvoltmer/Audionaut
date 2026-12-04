@@ -33,6 +33,7 @@ public:
     void mouseDrag(const juce::MouseEvent& e) override;
     
     void mouseDown (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
     
     void mouseDoubleClick (const juce::MouseEvent&) override;
     
@@ -93,6 +94,10 @@ private:
     
     bool insertAfter = false;
     void paintGap (juce::Graphics& g);
+
+    /// Selects by a click on this row as the modifier keys say, through
+    /// the table; isMouseUp as for ListBox::selectRowsBasedOnModifierKeys.
+    void selectByClick (const juce::ModifierKeys& mods, bool isMouseUp);
 
     /// What a drop of this drag at this point of the row is: the lines
     /// drawn, the arrangement's preview and the drop itself all go by it.

@@ -261,16 +261,33 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
     }
 }
 
+void PlayListTableListBoxItem::selectByClick (const juce::ModifierKeys& mods, bool isMouseUp)
+{
+    // The table works the selection out from the modifier keys - plain,
+    // Cmd to add or remove a row, Shift for a range - and tells the model,
+    // which hands the clips' part of it to the project and keeps the gaps'
+    // (selectedRowsChanged). Asked directly: the row component the cells
+    // sit in decides by what it last drew, and leaves a selected row to a
+    // mouse up that the cells do not pass on.
+    auto& table = *playListModel->listBox;
+    table.selectRowsBasedOnModifierKeys (rowNumber, mods, isMouseUp);
+
+    // a click that leaves the rows as they are still has the model take
+    // note of what was deselected in the project around it
+    playListModel->selectedRowsChanged (rowNumber);
+}
+
 void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
 {
-    // a gap has no clip to select in the project, export or drag. The
-    // row itself is selected by the table, so the gap can be deleted.
+    auto track = playListModel->getAudioTrack();
+
+    // a gap has no clip to select in the project, export or drag. Its row
+    // is selected in the table, so the gap can be deleted.
     if (isGapRow())
     {
         if (e.mods.isPopupMenu())
             return;
 
-        auto track = playListModel->getAudioTrack();
         if (! e.mods.isAnyModifierKeyDown())
         {
             // a plain click selects this gap alone: no clips, and no gaps
@@ -280,48 +297,59 @@ void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
                 lists->clearGapSelectionsExcept (playListModel->listBox->owner);
         }
 
-        getParentComponent()->mouseDown(e);
+        // at once, also where it is one of several selected rows: there is
+        // no drag of a gap to keep them for
+        selectByClick (e.mods, true);
         track->getAudioTrackContainer().sendActionMessage(audium::updateSelection);
         return;
     }
 
     if (e.mods.isPopupMenu())
         exportMenu.show (*this, getPlayListModel()->getAudiumEngine(), [this] { return getPlayListItem(); });
-    
-    auto track = playListModel->getAudioTrack();
+
     auto container = track->getPlayListContainer();
 
     if (auto item = container->getPlayListItem(getItemIndex())) {
-        
+
         if (!e.mods.isAnyModifierKeyDown() && !item->isSelected()) {
             track->getAudioTrackContainer().getSelectionManager()->deselectAll();
         }
         else {
+            // a selection is of one track's clips
             auto objects = track->getAudioTrackContainer().getSelectionManager()->getSelectedObjects();
             for (auto object : objects) {
-                if (auto item = dynamic_cast<audium::PlayListItem*>(object.get())) {
-                    if (item->getRegion()->getAudioTrack() != track)
+                if (auto other = dynamic_cast<audium::PlayListItem*>(object.get())) {
+                    if (other->getRegion()->getAudioTrack() != track)
                         object->setSelected(false);
                 }
             }
         }
-        
-        if (e.mods.isCommandDown() && item->isSelected()) {
-            item->setSelected(false);
-        }
-        else {
-            item->setSelected(true);
-        }
-        
     }
-    
-    // pass on the event to the model
-    getParentComponent()->mouseDown(e);
-        
-        
+
+    // A plain click on one of several selected clips leaves them selected
+    // for now: they may be about to be dragged. See mouseUp().
+    selectByClick (e.mods, false);
 
     // update
     track->getAudioTrackContainer().sendActionMessage(audium::updateSelection);
+}
+
+void PlayListTableListBoxItem::mouseUp (const juce::MouseEvent& e)
+{
+    // a plain click on one of several selected clips, and no drag: that
+    // clip alone is selected
+    if (isGapRow()
+        || e.mods.isAnyModifierKeyDown()
+        || e.mods.isPopupMenu()
+        || e.mouseWasDraggedSinceMouseDown())
+        return;
+
+    auto& table = *playListModel->listBox;
+    if (table.getNumSelectedRows() > 1 && table.isRowSelected (rowNumber))
+    {
+        selectByClick (e.mods, true);
+        playListModel->getAudioTrack()->getAudioTrackContainer().sendActionMessage(audium::updateSelection);
+    }
 }
 
 void PlayListTableListBoxItem::mouseDoubleClick (const juce::MouseEvent&)
