@@ -76,6 +76,7 @@ void AudioTrackComponent::refreshComponent (std::shared_ptr<audium::AudioTrack> 
         previewGhosts = {};
         draggedGhosts = {};
         draggedRegions.reset();   // their order is by the other track's ids
+        draggedSelection.clear();
         dropTargetIndex = -1;
     }
     
@@ -322,6 +323,7 @@ void AudioTrackComponent::itemDragExit (const SourceDetails &dragSourceDetails)
     zoomHandler->getSnapToGridHandler()->clearRange();
     setDraggedGhosts({});
     draggedRegions.reset();
+    draggedSelection.clear();   // not held past the drag: a region keeps its track alive
     externalDragAndDrop = false;
     repaint();
 }
@@ -457,6 +459,7 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
 
     zoomHandler->getSnapToGridHandler()->clearRange();
     draggedRegions.reset();
+    draggedSelection.clear();   // not held past the drag: a region keeps its track alive
     externalDragAndDrop = false;
     repaint();
 }

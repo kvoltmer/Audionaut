@@ -202,7 +202,11 @@ private:
     // the arrangement's preview of a drop behind the last row (PlayListDropPreview)
     bool isBelowRows (const SourceDetails& dragSourceDetails) const;
     int rowsBottom() const;          // the y where the rows end
-    bool dropPreviewShown = false;   // asked for already by this drag
+    // the preview asked for by this drag, and of what, to ask again only for another
+    bool dropPreviewShown = false;
+    std::vector<std::shared_ptr<audium::AudioRegion>> previewedRegions;
+    std::vector<const audium::PlayListItem*> previewedClips;
+    void forgetDropPreview();
     void showDropPreview();
     void clearDropPreview();
     

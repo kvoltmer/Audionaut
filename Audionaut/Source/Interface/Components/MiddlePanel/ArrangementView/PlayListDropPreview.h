@@ -73,8 +73,8 @@ namespace audium { class AudioResourceContainer; class AudioThumbnail; }
  * files does not hold the mouse up, and the clip to come gets its rows as
  * they are read. The first file, which gives the clip its length and
  * name, is read at once. The thumbnails are held, so they go on loading
- * while the drag hovers; a while after the last lane asked they are let go
- * of (what was read of the files stays), and with the drop all of it.
+ * while the drag hovers. With the drop all of it is forgotten, and so it
+ * is when nobody asked for a minute: the drag ended elsewhere.
  */
 class DraggedAudioFiles : private juce::Timer
 {
@@ -179,6 +179,7 @@ private:
     void glideTo (std::shared_ptr<audium::AudioTrack> track, const Offsets& targets, const Ghosts& ghosts);
     void pushToLane (bool endAtNextLayout = false);
     void reset();
+    void clearState();   // what is shown and what was asked for; not of which track
     void timerCallback() override;
 
     std::shared_ptr<ZoomHandler> zoomHandler;

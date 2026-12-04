@@ -47,7 +47,7 @@ void PlayListComponent::itemDropped (const SourceDetails &dragSourceDetails)
         // arrangement has laid the real ones out there
         if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
             host->getPlayListDropPreview().finish();
-        dropPreviewShown = false;
+        forgetDropPreview();
 
         // behind the last clip, as a drop onto the lower half of its row
         audioTrack->dropSelectedAudioRegions(audium::PlayListPlace::afterItem,
@@ -85,21 +85,39 @@ void PlayListComponent::updateInsertLines(const juce::DragAndDropTarget::SourceD
 
 void PlayListComponent::showDropPreview()
 {
-    // the drop is the same with every move of the mouse below the rows
-    if (dropPreviewShown)
+    // The drop is the same with every move of the mouse below the rows, as
+    // long as the play list has the clips it had and the same regions are
+    // selected: planned again only for another.
+    auto regions = audioTrack->getSelectedAudioRegions();
+    std::vector<const audium::PlayListItem*> clips;
+    for (const auto& item : audioTrack->getPlayListContainer()->getPlayListItems())
+        clips.push_back(item.get());
+
+    if (dropPreviewShown && regions == previewedRegions && clips == previewedClips)
         return;
+
     dropPreviewShown = true;
+    previewedClips = std::move(clips);
 
     if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
         host->getPlayListDropPreview().showInsert(audioTrack,
-                                                  audioTrack->getSelectedAudioRegions(),
+                                                  regions,
                                                   audium::PlayListPlace::afterItem,
                                                   audioTrack->getPlayListContainer()->getNumItems() - 1);
+
+    previewedRegions = std::move(regions);
+}
+
+void PlayListComponent::forgetDropPreview()
+{
+    dropPreviewShown = false;
+    previewedRegions.clear();   // not held past the drag
+    previewedClips.clear();
 }
 
 void PlayListComponent::clearDropPreview()
 {
-    dropPreviewShown = false;
+    forgetDropPreview();
     if (auto* host = findParentComponentOfClass<PlayListDropPreviewHost>())
         host->getPlayListDropPreview().clear();
 }

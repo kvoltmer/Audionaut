@@ -57,7 +57,7 @@ double PlayListDropGhost::clocksOfSeconds (const ZoomHandler& zoomHandler, doubl
 const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& files_,
                                                     audium::AudioResourceContainer& resources)
 {
-    constexpr int keepMs = 3000;      // over the gap between two lanes, and a pause of the mouse
+    constexpr int keepMs = 60000;     // over the gaps between lanes and a rest of the mouse; see timerCallback()
     constexpr int filesPerCall = 2;   // opening a file takes its time; the drag asks again as it moves
 
     if (files_ != files)
@@ -107,11 +107,12 @@ DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
 
 void DraggedAudioFiles::timerCallback()
 {
-    // The mouse rests, or the drag is gone: the thumbnails are let go of.
-    // What was read of the files stays, so a drag that moves on finds the
-    // clip as it was; whoever draws it holds the thumbnails it draws from.
-    stopTimer();
-    thumbnails.clear();
+    // Nobody asked for a long while: the drag is gone, by a drop elsewhere
+    // or none at all. All of it goes - the thumbnails, and what was read:
+    // the files may be others under the same names by the next drag.
+    // (Letting go of the thumbnails alone, sooner, had every lane open the
+    // files again as it drew them.)
+    forget();
 }
 
 void DraggedAudioFiles::forget()
@@ -307,26 +308,26 @@ void PlayListDropPreview::finish()
     // the real ones take their place then.
     pushToLane (true);
 
-    clips.clear();
-    ghosts.clear();
-    askedGhosts.clear();
-    ghostFrom = ghostTarget = ghostShown = 0.0;
-    shownTargets.clear();
-    shownItems.clear();
+    clearState();
     shownTrack.reset();
 }
 
 void PlayListDropPreview::reset()
 {
     stopTimer();
+    clearState();
+    pushToLane();
+    shownTrack.reset();
+}
+
+void PlayListDropPreview::clearState()
+{
     clips.clear();
     ghosts.clear();
     askedGhosts.clear();
     ghostFrom = ghostTarget = ghostShown = 0.0;
     shownTargets.clear();
     shownItems.clear();
-    pushToLane();
-    shownTrack.reset();
 }
 
 void PlayListDropPreview::timerCallback()
