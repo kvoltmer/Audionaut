@@ -638,7 +638,8 @@ void AudioTrack::deleteUnusedResourceGroups()
 bool AudioTrack::addAudioFiles(const juce::StringArray& filenames,
                                double position,
                                std::function<void (std::string)> callback,
-                               bool undo)
+                               bool undo,
+                               bool ontoClipAtPosition)
 {
     auto addFiles = [&]
     {
@@ -647,9 +648,11 @@ bool AudioTrack::addAudioFiles(const juce::StringArray& filenames,
 
         bool subGroupCreated = false;
 
-        if (auto playListItem = getPlayListContainer()->itemAtAbsolutePosition(position,
-                                                                               audium::clocks)) {
-            resourceGroup = playListItem->getRegion()->getResourceGroup();
+        if (ontoClipAtPosition) {
+            if (auto playListItem = getPlayListContainer()->itemAtAbsolutePosition(position,
+                                                                                   audium::clocks)) {
+                resourceGroup = playListItem->getRegion()->getResourceGroup();
+            }
         }
 
         if (resourceGroup == nullptr) {

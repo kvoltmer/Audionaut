@@ -298,7 +298,8 @@ void ClipFadeOverlay::paintDropGhosts (juce::Graphics& g, juce::Range<double> vi
                                       .getSmallestIntegerContainer();
 
                 auto resourceGroup = ofFiles ? nullptr : ghost.region->getResourceGroup();
-                auto& cache = dropGhostCaches[ghost.region.get()];   // nullptr: the files
+                auto& cache = dropGhostCaches[{ ghost.region.get(),
+                                                ofFiles ? ghost.fileChannels.front().file.getFullPathName() : juce::String() }];
                 cache.paintPass = paintPass;
 
                 // One band per channel of this track, each with the file the

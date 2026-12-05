@@ -57,15 +57,19 @@ double PlayListDropGhost::clocksOfSeconds (const ZoomHandler& zoomHandler, doubl
 const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& files_,
                                                     audium::AudioResourceContainer& resources)
 {
-    constexpr int keepMs = 60000;     // over the gaps between lanes and a rest of the mouse; see timerCallback()
+    constexpr int pollMs = 50;        // see timerCallback()
     constexpr int filesPerCall = 2;   // opening a file takes its time; the drag asks again as it moves
 
     if (files_ != files)
     {
+        auto again = std::move (showAgain);   // the one hovering asks for other files
         forget();
+        showAgain = std::move (again);
         files = files_;
     }
-    startTimer (keepMs);
+    lastAskedMs = juce::Time::getMillisecondCounter();
+    if (! isTimerRunning())
+        startTimer (pollMs);
 
     for (auto read = 0; read < filesPerCall && numRead < files.size(); ++read, ++numRead)
     {
@@ -80,8 +84,16 @@ const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& fil
             clip.name = file.getFileNameWithoutExtension();
         }
 
+        PlayListDropGhost fileClip;
+        fileClip.fileSeconds = thumbnail->getTotalLength();
+        fileClip.name = file.getFileNameWithoutExtension();
+
         for (auto channel = 0; channel < thumbnail->getNumChannels(); ++channel)
+        {
             clip.fileChannels.push_back ({ file, channel });
+            fileClip.fileChannels.push_back ({ file, channel });
+        }
+        fileClips.push_back (std::move (fileClip));
 
         thumbnails.push_back (thumbnail);
     }
@@ -98,6 +110,29 @@ PlayListDropGhost DraggedAudioFiles::asClipAt (const juce::StringArray& files_, 
     return placed;
 }
 
+std::vector<PlayListDropGhost> DraggedAudioFiles::asClipsInSequenceAt (const ZoomHandler& zoomHandler, double startClocks) const
+{
+    auto placed = fileClips;
+    for (auto& fileClip : placed)
+    {
+        fileClip.startClocks = startClocks;
+        fileClip.lengthClocks = PlayListDropGhost::clocksOfSeconds (zoomHandler, startClocks, fileClip.fileSeconds);
+        startClocks += fileClip.lengthClocks;
+    }
+    return placed;
+}
+
+bool DraggedAudioFiles::asOneClip()
+{
+    return juce::ModifierKeys::getCurrentModifiersRealtime().isCommandDown();
+}
+
+audium::AudioTrackContainer::ImportPlacement DraggedAudioFiles::placement (bool onClip)
+{
+    using Placement = audium::AudioTrackContainer::ImportPlacement;
+    return onClip || asOneClip() ? Placement::stackedChannels : Placement::backToBack;
+}
+
 DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
 {
     if (auto* host = inside.findParentComponentOfClass<PlayListDropPreviewHost>())
@@ -105,8 +140,33 @@ DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
     return nullptr;
 }
 
+void DraggedAudioFiles::whileHovering (std::function<void()> showAgain_)
+{
+    showAgain = std::move (showAgain_);
+    shownAsOneClip = asOneClip();
+}
+
+void DraggedAudioFiles::stopHovering()
+{
+    showAgain = nullptr;
+}
+
 void DraggedAudioFiles::timerCallback()
 {
+    constexpr juce::uint32 keepMs = 60000;   // over the gaps between lanes and a rest of the mouse
+
+    if (juce::Time::getMillisecondCounter() - lastAskedMs < keepMs)
+    {
+        // the key went down or up under a resting mouse
+        if (showAgain != nullptr && asOneClip() != shownAsOneClip)
+        {
+            shownAsOneClip = asOneClip();
+            const auto again = showAgain;   // it sets itself anew
+            again();
+        }
+        return;
+    }
+
     // Nobody asked for a long while: the drag is gone, by a drop elsewhere
     // or none at all. All of it goes - the thumbnails, and what was read:
     // the files may be others under the same names by the next drag.
@@ -118,10 +178,12 @@ void DraggedAudioFiles::timerCallback()
 void DraggedAudioFiles::forget()
 {
     stopTimer();
+    showAgain = nullptr;
     files.clear();
     numRead = 0;
     numAudio = 0;
     clip = {};
+    fileClips.clear();
     thumbnails.clear();
 }
 

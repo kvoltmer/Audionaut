@@ -319,7 +319,11 @@ std::vector<PlayListDropGhost> AudioTrackListBox::clipsOfFiles (const juce::Stri
     if (clip.fileChannels.empty())
         return {};
 
-    return { clip };
+    // a clip for each file, one behind the other, or with the command key
+    // all of them as one clip
+    if (DraggedAudioFiles::asOneClip())
+        return { clip };
+    return dragged->asClipsInSequenceAt (*zoomHandler, startClocks);
 }
 
 std::vector<std::shared_ptr<audium::AudioRegion>> AudioTrackListBox::selectedRegions() const
@@ -363,10 +367,12 @@ void AudioTrackListBox::filesDropped (const juce::StringArray& filenames, double
         if (trackToCome != nullptr)
             trackToCome->endWhenRowsChange();
 
-        const auto added = audiumEngine->getAudioTrackContainer()->addAudioFiles(filenames,
-                                                                               position,
-                                                                               callback,
-                                                                               undo);
+        const auto added = audiumEngine->getAudioTrackContainer()->importAudioFiles(filenames,
+                                                                                  position,
+                                                                                  DraggedAudioFiles::placement(false),
+                                                                                  callback,
+                                                                                  nullptr,
+                                                                                  undo) > 0;
         if (! added)
             hideTrackToCome();   // nothing came of it
     }
@@ -415,12 +421,21 @@ void AudioTrackListBox::fileDragMove (const StringArray& files, int x, int y)
     const auto end = PlayListDropGhost::endOf(clips, start + 0.01);
     showTrackToCome(std::move(clips));
 
+    if (auto* dragged = DraggedAudioFiles::of (*this))
+        dragged->whileHovering([safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), files, x, y]
+        {
+            if (safeThis != nullptr)
+                safeThis->fileDragMove(files, x, y);
+        });
+
     Range<double> rangeInClocks(start, end);
     zoomHandler->getSnapToGridHandler()->publishRange(rangeInClocks);
 }
 
 void AudioTrackListBox::fileDragExit (const juce::StringArray& files)
 {
+    if (auto* dragged = DraggedAudioFiles::of (*this))
+        dragged->stopHovering();
     hideTrackToCome();
     externalDragAndDrop = false;
     zoomHandler->getSnapToGridHandler()->clearRange();
@@ -493,6 +508,13 @@ void AudioTrackListBox::itemDragMove (const SourceDetails &dragSourceDetails)
         for (auto i = 0; i < tree->getNumSelectedFiles(); i++)
             filenames.add (tree->getSelectedFile(i).getFullPathName());
         clips = clipsOfFiles(filenames, start);
+
+        if (auto* dragged = DraggedAudioFiles::of (*this))
+            dragged->whileHovering([safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), dragSourceDetails]
+            {
+                if (safeThis != nullptr)
+                    safeThis->itemDragMove(dragSourceDetails);
+            });
     }
 
     const auto end = PlayListDropGhost::endOf(clips, start + 0.01);
@@ -504,6 +526,8 @@ void AudioTrackListBox::itemDragMove (const SourceDetails &dragSourceDetails)
 
 void AudioTrackListBox::itemDragExit (const SourceDetails &dragSourceDetails)
 {
+    if (auto* dragged = DraggedAudioFiles::of (*this))
+        dragged->stopHovering();
     hideTrackToCome();
     externalDragAndDrop = false;
     zoomHandler->getSnapToGridHandler()->clearRange();

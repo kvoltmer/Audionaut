@@ -13,6 +13,7 @@
 #include <JuceHeader.h>
 
 #include "Engine/Group/AudioTrack.h"
+#include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/PlayList/PlayListItem.h"
 #include "Engine/PlayList/PlayListLayout.h"
 #include "Interface/Handlers/ZoomHandler.h"
@@ -64,9 +65,11 @@ struct PlayListDropGhost
 namespace audium { class AudioResourceContainer; class AudioThumbnail; }
 
 /**
- * @brief Audio files dragged in from outside, as the clip a drop on empty
- *        timeline makes of them: a row for each channel of each file, as
- *        long as the first file and named after it (AudioTrack::addAudioFiles).
+ * @brief Audio files dragged in from outside, as the clips a drop on empty
+ *        timeline makes of them: a clip for each file, one behind the
+ *        other - or, with the command key held, one clip with a row for
+ *        each channel of each file, as long as the first file and named
+ *        after it (AudioTrackContainer::importAudioFiles).
  *
  * Reading them opens every file, so it is done once per drag and not by
  * every lane the drag crosses, and a few files at a time: a drag of many
@@ -93,6 +96,25 @@ public:
     PlayListDropGhost asClipAt (const juce::StringArray& files, audium::AudioResourceContainer& resources,
                                 const ZoomHandler& zoomHandler, double startClocks);
 
+    /// The files read so far as a clip each, one behind the other from
+    /// `startClocks`. Reads nothing: asClip() or asClipAt() does.
+    std::vector<PlayListDropGhost> asClipsInSequenceAt (const ZoomHandler& zoomHandler, double startClocks) const;
+
+    /// True while the key is held that makes one clip of several files, as
+    /// channels of it, instead of a clip for each. Asked of the keyboard
+    /// itself: a drag from another application brings no modifiers along.
+    static bool asOneClip();
+
+    /// How a drop lays the files out by that key, or `onClip` (a clip
+    /// under the drop takes them all as channels).
+    static audium::AudioTrackContainer::ImportPlacement placement (bool onClip);
+
+    /// Whoever shows the files under the drag says with every move how to
+    /// show them again: that is called when the key of asOneClip() goes
+    /// down or up while the mouse rests, which no drag reports.
+    void whileHovering (std::function<void()> showAgain);
+    void stopHovering();
+
     /// How many of the files last asked for are audio.
     int getNumAudioFiles() const { return numAudio; }
 
@@ -104,8 +126,13 @@ private:
     juce::StringArray files;
     int numRead = 0;          // of the files, in their order
     int numAudio = 0;         // of those, the ones that are audio
-    PlayListDropGhost clip;
+    PlayListDropGhost clip;                     // all of them as one clip
+    std::vector<PlayListDropGhost> fileClips;   // each of them as a clip, without its place
     std::vector<std::shared_ptr<audium::AudioThumbnail>> thumbnails;
+
+    juce::uint32 lastAskedMs = 0;       // by asClip()
+    std::function<void()> showAgain;    // see whileHovering()
+    bool shownAsOneClip = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DraggedAudioFiles)
 };

@@ -202,10 +202,14 @@ public:
     void deleteEmptyResourceGroups();
     void deleteUnusedResourceGroups();
     
+    /// The files as one clip at the position, a channel for each channel of
+    /// each file. On a clip that is there already they become further
+    /// channels of it instead, unless `ontoClipAtPosition` is false.
     bool addAudioFiles(const juce::StringArray& filenames,
                        double positionClocks,
                        std::function<void (std::string)> callback,
-                       bool undo);
+                       bool undo,
+                       bool ontoClipAtPosition = true);
     
     std::vector<std::shared_ptr<AudioResource>> addAudioFile (std::shared_ptr<ResourceGroup> resourceGroup,
                                                               const juce::File filename,

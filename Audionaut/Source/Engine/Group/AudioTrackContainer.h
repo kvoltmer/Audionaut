@@ -315,7 +315,7 @@ public:
     {
         separateTracks,     ///< one new track per file, all starting at the position
         stackedChannels,    ///< one new track, the files become channels of one clip
-        backToBack          ///< one new track, the files follow each other
+        backToBack          ///< one new track, the files follow each other, each a clip of its own
     };
 
     /**
@@ -326,13 +326,15 @@ public:
      * @param callback Receives the files that could not be imported, if any.
      * @param targetTrack An existing track to import into instead of new tracks;
      *        separateTracks then falls back to stackedChannels.
+     * @param undo False when the caller makes the undo step itself.
      * @return The number of files imported.
      */
     int importAudioFiles(const juce::StringArray& filenames,
                          double positionClocks,
                          ImportPlacement placement,
                          std::function<void (std::string)> callback,
-                         std::shared_ptr<AudioTrack> targetTrack = nullptr);
+                         std::shared_ptr<AudioTrack> targetTrack = nullptr,
+                         bool undo = true);
     
     std::shared_ptr<AudioBusInterface> audioBusInterface; ///< Shared pointer to the audio bus interface.
     std::shared_ptr<ClipOverlayTarget> clipOverlayTarget = std::make_shared<ClipOverlayTarget>();

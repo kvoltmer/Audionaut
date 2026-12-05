@@ -100,7 +100,9 @@ private:
         std::map<int, audium::AudioThumbnail::DrawCache> bands;
         juce::uint32 paintPass = 0;
     };
-    std::map<const audium::AudioRegion*, DropGhostCache> dropGhostCaches;
+    // by the region, or without one by the first of the clip's files:
+    // several files dragged in are a clip each
+    std::map<std::pair<const audium::AudioRegion*, juce::String>, DropGhostCache> dropGhostCaches;
 
     // A channel row of the lane, below a clip's header, and what a region
     // has to draw in it: the file mapped to that channel. No thumbnail
