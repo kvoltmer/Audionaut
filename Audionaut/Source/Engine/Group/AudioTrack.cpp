@@ -826,7 +826,8 @@ void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
 {
     std::vector<std::shared_ptr<AudioRegion>> regions;
     for (const auto& region : getSelectedAudioRegions())
-        regions.push_back(regionOfThisTrack(region));
+        if (auto own = regionOfThisTrack(region))
+            regions.push_back(own);
 
     // the first at the place, each further one following the one before it
     if (! regions.empty())
@@ -880,6 +881,8 @@ bool AudioTrack::dropSelectedAudioRegions(double pos, audium::TimeContextType co
 
     for (const auto& selected : selectedRegions) {
         auto region = regionOfThisTrack(selected);
+        if (region == nullptr)
+            continue;   // no region of this track could be made of it
 
         getPlayListContainer()->createPlayListItemAtPositionUI(region, pos, context);
         pos += region->getRegionData(context).getLength();
@@ -898,17 +901,15 @@ void AudioTrack::dropPlayListItem(std::shared_ptr<PlayListItem> item,
     
     if (newPlayListItem) {
         // of this track: a clip of another track's play list brings its files along
-        if (auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(regionOfThisTrack(region), pos, context)) {
-            newItem->getDynamics().copyFrom(item->getDynamics());
-            newItem->copySpeedFrom(*item);
+        if (auto ownRegion = regionOfThisTrack(region)) {
+            if (auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(ownRegion, pos, context)) {
+                newItem->getDynamics().copyFrom(item->getDynamics());
+                newItem->copySpeedFrom(*item);
+            }
         }
     }
     else if (this != region->getAudioTrack().get()) { // drag on different track -> create region and play list item
-        // create new sub group
-        auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
-        if (auto newRegion = resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
-                                                                               resourceGroup,
-                                                                               region)) {
+        if (auto newRegion = regionOfThisTrack(region)) {
             auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(newRegion, pos, context);
             newItem->getDynamics().copyFrom(item->getDynamics());
             newItem->copySpeedFrom(*item);

@@ -367,12 +367,13 @@ void AudioTrackListBox::filesDropped (const juce::StringArray& filenames, double
         if (trackToCome != nullptr)
             trackToCome->endWhenRowsChange();
 
-        const auto added = audiumEngine->getAudioTrackContainer()->importAudioFiles(filenames,
-                                                                                  position,
-                                                                                  DraggedAudioFiles::placement(false),
-                                                                                  callback,
-                                                                                  nullptr,
-                                                                                  undo) > 0;
+        // a clip each, one behind the other; with the command key one clip,
+        // added in one go
+        auto tracks = audiumEngine->getAudioTrackContainer();
+        using Placement = audium::AudioTrackContainer::ImportPlacement;
+        const auto added = DraggedAudioFiles::placement(false) == Placement::backToBack
+                             ? tracks->importAudioFiles(filenames, position, Placement::backToBack, callback, nullptr, undo) > 0
+                             : tracks->addAudioFiles(filenames, position, callback, undo);
         if (! added)
             hideTrackToCome();   // nothing came of it
     }
@@ -536,8 +537,13 @@ void AudioTrackListBox::itemDragExit (const SourceDetails &dragSourceDetails)
 
 void AudioTrackListBox::itemDropped (const SourceDetails &dragSourceDetails)
 {
-    if (dragSourceDetails.localPosition.y < AudiumLookAndFeel::transportPositionControlHeight)
+    // the ruler takes no drop: the drag ends as one that left
+    if (isOverRuler(dragSourceDetails.localPosition.y)) {
+        if (auto* dragged = DraggedAudioFiles::of (*this))
+            dragged->forget();
+        itemDragExit(dragSourceDetails);
         return;
+    }
     
     // undo
     auto action = std::make_unique<audium::UndoableContainerAction>(*audiumEngine->getAudioTrackContainer());

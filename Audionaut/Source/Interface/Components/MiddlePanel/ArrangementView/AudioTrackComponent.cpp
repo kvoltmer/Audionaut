@@ -240,7 +240,9 @@ bool AudioTrackComponent::isInterestedInDragSource (const SourceDetails &dragSou
 void AudioTrackComponent::itemDragEnter (const SourceDetails &dragSourceDetails)
 {
     if (auto playListItemComponent = dynamic_cast<PlayListItemComponent*>(dragSourceDetails.sourceComponent.get())) {
-        if (playListItemComponent->getPlayListItem()->getRegion()->getAudioTrack() == audioTrack) {
+        // (the clip may be gone since the drag began)
+        auto item = playListItemComponent->getPlayListItem();
+        if (item != nullptr && item->getRegion()->getAudioTrack() == audioTrack) {
             externalDragAndDrop = false; // source details match this track -> no highlight!
         }
         else {
@@ -449,8 +451,11 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
             setDraggedGhosts({});
     }
     else if (auto playListItemComponent = dynamic_cast<PlayListItemComponent*>(dragSourceDetails.sourceComponent.get())) {
-        audioTrack->dropPlayListItem(playListItemComponent->getPlayListItem(), pos, audium::clocks);
-        success = true;
+        // the clip may be gone since the drag began: nothing to drop then
+        if (auto item = playListItemComponent->getPlayListItem()) {
+            audioTrack->dropPlayListItem(item, pos, audium::clocks);
+            success = true;
+        }
     }
     else if (auto playListTableListBoxItem = dynamic_cast<PlayListTableListBoxItem*>(dragSourceDetails.sourceComponent.get())) {
         // the row's clip may be gone since the drag began (an undo, an

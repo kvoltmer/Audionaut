@@ -164,6 +164,13 @@ void DraggedAudioFiles::timerCallback()
             const auto again = showAgain;   // it sets itself anew
             again();
         }
+        // files still to be read: the mouse may rest, and a drag inside
+        // the app says nothing then
+        else if (showAgain != nullptr && numRead < files.size())
+        {
+            const auto again = showAgain;
+            again();
+        }
         return;
     }
 
