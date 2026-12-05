@@ -875,6 +875,40 @@ server.registerTool(
     ]))
 );
 
+server.registerTool(
+  "track_volume",
+  {
+    title: "Set channel volume",
+    description:
+      "Sets the volume of channel strips - the fader of the mixer and the channel view. The gain is linear " +
+      "(1 = unity) by default, decibels with db=true. With relative=true the strips change by the gain from " +
+      "where they are (linear: times gain; db: plus gain dB) instead of being set to it, e.g. gain=-18, " +
+      "db=true, relative=true turns them down by 18 dB. Every strip of every track by default, those of one " +
+      "track with track, one of them with channel. Playback and export_audio both follow it; " +
+      "get_project_info shows the current linear gain per strip.",
+    inputSchema: {
+      project: projectParam,
+      gain: z.number().describe("Gain value (linear unless db=true; linear must be >= 0)"),
+      db: z.boolean().optional().describe("Interpret gain as decibels"),
+      relative: z.boolean().optional().describe("Change by the gain instead of setting it"),
+      track: z.number().int().min(0).optional().describe("Track id (default: all tracks)"),
+      channel: z.number().int().min(0).optional().describe("One channel strip of the track (0-based; needs track)"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, gain, db, relative, track, channel }) =>
+    runCli([
+      "track-volume",
+      project,
+      "--gain",
+      String(gain),
+      ...(db ? ["--db"] : []),
+      ...(relative ? ["--relative"] : []),
+      ...(track !== undefined ? ["--track", String(track)] : []),
+      ...(channel !== undefined ? ["--channel", String(channel)] : []),
+    ]))
+);
+
 // Insert effects. A chain is a track's (it processes all the track's channels
 // together), an aux bus's or the master's (master: true); the CLI verbs take
 // the same three forms.
