@@ -241,6 +241,18 @@ the one-gesture crossfade UX on top:
   step), and naming should follow the existing duplicate convention in
   the Regions list.
 
+- [ ] **Audio files dragged from outside onto an existing clip should
+  replace the clip, not add channels to it.** Asked for 2026-12-05 (found
+  in PR #307), as the more intuitive result. Today a file dropped on a clip
+  is layered: its channels are added to the clip's region
+  (`AudioTrackComponent::filesDropped`), and the drag shows the clip
+  outlined with a "+ N channels: name" label. Instead the drop should put
+  the dropped file in the clip's place, keeping the clip's start and length
+  where possible (a file shorter than the clip cannot fill it). The preview
+  of the drag has to follow: the clip to come in place of the old one,
+  with the new file's waveform. Open: what several files dropped at once
+  do, and whether the layering stays reachable (a modifier key).
+
 ## Playback / time stretch — follow-ups (found 2026-09-21 in PR #105)
 
 - [ ] **End-of-clip re-priming of stretched clips (DSP spike at every

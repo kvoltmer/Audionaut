@@ -555,7 +555,8 @@ void AudioTrackListBox::itemDropped (const SourceDetails &dragSourceDetails)
         if (auto item = playListTableListBoxItem->getPlayListItem()) {
             auto audioTrack = audiumEngine->getAudioTrackContainer()->createNewAudioTrack(juce::String());
             setNewGroupColour(audioTrack);
-            audioTrack->dropPlayListItem(item, pos, audium::clocks);
+            // a new clip, as on a lane: the row's own clip stays where it is
+            audioTrack->dropPlayListItem(item, pos, audium::clocks, true);
             success = true;
         }
     }
