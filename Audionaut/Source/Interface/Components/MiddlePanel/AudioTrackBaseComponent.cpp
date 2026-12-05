@@ -18,6 +18,7 @@
 #include "Engine/Undo/UndoableContainerAction.h"
 #include "Interface/Handlers/SnapToGridHandler.h"
 #include "Interface/Dialogs/ImportOptionsComponent.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 AudioTrackBaseComponent::AudioTrackBaseComponent (std::shared_ptr<audium::AudioTrack> track,
@@ -58,8 +59,13 @@ void AudioTrackBaseComponent::filesDropped (const StringArray& filenames, double
                                                         "Failed to open: " + juce::String(error));
         };
         
-        audioTrack->addAudioFiles(filenames, position, callback, undo);
- 
+        // Several files follow each other, a clip each; with the command
+        // key they are one clip, as channels of it. A clip under the drop
+        // takes them all as channels.
+        const auto onClip = audioTrack->getPlayListContainer()->itemAtAbsolutePosition(position, audium::clocks) != nullptr;
+        audioTrack->getAudioTrackContainer().importAudioFiles(filenames, position, DraggedAudioFiles::placement(onClip),
+                                                              callback, audioTrack, undo);
+
     }
     
     externalDragAndDrop = false;

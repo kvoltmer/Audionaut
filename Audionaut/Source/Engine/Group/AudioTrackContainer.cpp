@@ -439,16 +439,35 @@ bool AudioTrackContainer::anyChannelSolo() const
     return false;
 }
 
-juce::Colour AudioTrackContainer::getNewAudioTrackColour() const
+std::pair<juce::Colour, int> AudioTrackContainer::nextAudioTrackColour() const
 {
-    auto newColour = audium::WaveFormColours::getNewWaveFormColour();
-    
+    // the next of the rotation, and the one after it for every track that
+    // has the colour come to
+    auto steps = 0;
+    auto newColour = audium::WaveFormColours::peekWaveFormColour(steps++);
+
     for (auto track : audioTracks) {
         if(newColour == track->getViewState().getColour())
-            newColour = audium::WaveFormColours::getNewWaveFormColour();
+            newColour = audium::WaveFormColours::peekWaveFormColour(steps++);
     }
-    
+
+    return { newColour, steps };
+}
+
+juce::Colour AudioTrackContainer::getNewAudioTrackColour() const
+{
+    const auto [newColour, steps] = nextAudioTrackColour();
+
+    // taken: the rotation moves on by what was looked at
+    for (auto step = 0; step < steps; ++step)
+        audium::WaveFormColours::getNewWaveFormColour();
+
     return newColour;
+}
+
+juce::Colour AudioTrackContainer::peekNewAudioTrackColour() const
+{
+    return nextAudioTrackColour().first;
 }
 
 bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)
@@ -504,7 +523,8 @@ int AudioTrackContainer::importAudioFiles(const juce::StringArray& filenames,
                                           double position,
                                           ImportPlacement placement,
                                           std::function<void (std::string)> callback,
-                                          std::shared_ptr<AudioTrack> targetTrack)
+                                          std::shared_ptr<AudioTrack> targetTrack,
+                                          bool undo)
 {
     if (filenames.isEmpty())
         return 0;
@@ -534,18 +554,30 @@ int AudioTrackContainer::importAudioFiles(const juce::StringArray& filenames,
 
     auto imported = 0;
 
-    applyAsUndoableEdit(*this, [&]
+    auto import = [&]
     {
         if (placement == ImportPlacement::backToBack) {
             auto audioTrack = trackForFiles();
+            auto playList = audioTrack->getPlayListContainer();
             auto clipStart = position;
             for (auto& filename : filenames) {
-                if (audioTrack->addAudioFiles({filename}, clipStart, collectError, false)) {
+                // The first file joins a clip it is put on, as a single file
+                // does. The ones behind it are clips of their own wherever
+                // they come to lie, also over a clip that is there already.
+                const auto clipsBefore = playList->getPlayListItems();
+                if (audioTrack->addAudioFiles({filename}, clipStart, collectError, false, imported == 0)) {
                     ++imported;
-                    // the next file starts where this clip ends; ranges are end-exclusive,
-                    // so the next file gets a clip of its own instead of joining this one
-                    if (auto item = audioTrack->getPlayListContainer()->itemAtAbsolutePosition(clipStart, audium::clocks))
-                        clipStart = item->getAbsolutePositionRange(audium::clocks).getEnd();
+
+                    // the next file starts where this one's clip ends: the
+                    // new clip, or the one it joined
+                    PlayListItem* clip = nullptr;
+                    for (auto& item : playList->getPlayListItems())
+                        if (std::find(clipsBefore.begin(), clipsBefore.end(), item) == clipsBefore.end())
+                            clip = &*item;
+                    if (clip == nullptr)
+                        clip = playList->itemAtAbsolutePosition(clipStart, audium::clocks);
+                    if (clip != nullptr)
+                        clipStart = clip->getAbsolutePositionRange(audium::clocks).getEnd();
                 }
             }
             removeIfEmpty(audioTrack, imported);
@@ -569,8 +601,12 @@ int AudioTrackContainer::importAudioFiles(const juce::StringArray& filenames,
             }
         }
         return imported > 0;
-    },
-    "Import audio");
+    };
+
+    if (undo)
+        applyAsUndoableEdit(*this, import, "Import audio");
+    else
+        import();
 
     if (!failed.isEmpty())
         NullCheckedInvocation::invoke(callback, failed.joinIntoString("\n").toStdString());

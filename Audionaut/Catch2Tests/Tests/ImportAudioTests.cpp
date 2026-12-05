@@ -162,6 +162,18 @@ SCENARIO("importing audio files into an existing track", "[engine][import][track
         }
     }
 
+    WHEN("two files are imported back to back so that the second comes to lie on the existing clip") {
+        // the first one ends where the existing clip starts
+        target->getPlayListContainer()->getPlayListItems()[0]->setAbsolutePosition(existingEnd, audium::clocks);
+        REQUIRE(tracks->importAudioFiles(files, 0.0, Placement::backToBack, nullptr, target, false) == 2);
+
+        THEN("it is a clip of its own and the existing clip gets no channels") {
+            auto items = target->getPlayListContainer()->getPlayListItems();
+            REQUIRE(items.size() == 3);
+            REQUIRE(target->getNumAudioTrackChannels() == jmax(channelsBefore, numChannelsOf(*engine, second)));
+        }
+    }
+
     WHEN("separate tracks are asked for") {
         REQUIRE(tracks->importAudioFiles(files, position, Placement::separateTracks, nullptr, target) == 2);
 

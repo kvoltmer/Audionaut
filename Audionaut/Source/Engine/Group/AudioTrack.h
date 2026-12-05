@@ -161,9 +161,11 @@ public:
     /// Places the selected regions in the play list, one behind the other,
     /// the first at the given place (see PlayListPlace).
     void dropSelectedAudioRegions(PlayListPlace place, int itemIndex);
-    /// The lengths in clocks of the items dropSelectedAudioRegions() would
-    /// place, in its order.
-    std::vector<double> getSelectedAudioRegionLengths() const;
+    /// The regions dropSelectedAudioRegions() would place, in its order.
+    std::vector<std::shared_ptr<AudioRegion>> getSelectedAudioRegions() const;
+    /// The same in the order the drop at a position places them, one
+    /// behind the other: by their id.
+    std::vector<std::shared_ptr<AudioRegion>> getSelectedAudioRegionsById() const;
     /// Places the selected regions at `pos`, one after the other; false
     /// (and nothing placed) when no region is selected.
     bool dropSelectedAudioRegions(double pos, TimeContextType context);
@@ -175,6 +177,9 @@ public:
     // resource groups:
     std::shared_ptr<ResourceGroup> createNewResourceGroup();
     std::shared_ptr<ResourceGroup> createNewResourceGroup(const std::shared_ptr<ResourceGroup> otherResourceGroup);
+    /// The region itself when it is this track's; for another track's, a
+    /// region of this track made of it, with its files (a new resource group).
+    std::shared_ptr<AudioRegion> regionOfThisTrack(std::shared_ptr<AudioRegion> region);
     std::shared_ptr<ResourceGroup> findExistingResourceGroup(json jsonResourceGroup);
     std::shared_ptr<ResourceGroup> getDefaultResourceGroup() const;
     std::vector<std::shared_ptr<ResourceGroup>> getResourceGroups() const { return resourceGroupContainer->getObjects(); }
@@ -197,10 +202,14 @@ public:
     void deleteEmptyResourceGroups();
     void deleteUnusedResourceGroups();
     
+    /// The files as one clip at the position, a channel for each channel of
+    /// each file. On a clip that is there already they become further
+    /// channels of it instead, unless `ontoClipAtPosition` is false.
     bool addAudioFiles(const juce::StringArray& filenames,
                        double positionClocks,
                        std::function<void (std::string)> callback,
-                       bool undo);
+                       bool undo,
+                       bool ontoClipAtPosition = true);
     
     std::vector<std::shared_ptr<AudioResource>> addAudioFile (std::shared_ptr<ResourceGroup> resourceGroup,
                                                               const juce::File filename,
