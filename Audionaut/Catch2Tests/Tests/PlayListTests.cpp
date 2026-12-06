@@ -1008,8 +1008,8 @@ SCENARIO("the colour of the next track can be looked at without taking it", "[en
         auto tracks = engine->getAudioTrackContainer();
 
         WHEN("the colour of the next track is looked at twice") {
-            const auto first = tracks->peekNewAudioTrackColour();
-            const auto second = tracks->peekNewAudioTrackColour();
+            const auto first = tracks->peekNewAudioTrackColours(1).front();
+            const auto second = tracks->peekNewAudioTrackColours(1).front();
 
             THEN("it is the same, and the one the next track gets") {
                 REQUIRE(first == second);
@@ -1020,10 +1020,26 @@ SCENARIO("the colour of the next track can be looked at without taking it", "[en
         WHEN("tracks are made one after the other") {
             THEN("each gets the colour that was looked at before it was made") {
                 for (auto i = 0; i < 20; ++i) {
-                    const auto expected = tracks->peekNewAudioTrackColour();
+                    const auto expected = tracks->peekNewAudioTrackColours(1).front();
                     REQUIRE(tracks->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
                     const auto made = tracks->getAudioTrack(tracks->getNumItems() - 1);
                     REQUIRE(made->getViewState().getColour() == expected);
+                }
+            }
+        }
+
+        WHEN("the colours of the next tracks are looked at") {
+            THEN("the tracks get them in that order, also once the rotation comes round") {
+                for (auto round = 0; round < 8; ++round) {
+                    const auto expected = tracks->peekNewAudioTrackColours(3);
+                    REQUIRE(expected.size() == 3);
+                    REQUIRE(tracks->peekNewAudioTrackColours(3) == expected);
+
+                    for (const auto& colour : expected) {
+                        REQUIRE(tracks->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+                        const auto made = tracks->getAudioTrack(tracks->getNumItems() - 1);
+                        REQUIRE(made->getViewState().getColour() == colour);
+                    }
                 }
             }
         }

@@ -60,17 +60,17 @@ void AudioTrackBaseComponent::filesDropped (const StringArray& filenames, double
         };
         
         // Several files follow each other, a clip each; with the command
-        // key they are one clip, as channels of it. A clip under the drop
-        // takes them all as channels.
-        // As one clip they are added in one go: the channel rows of the
-        // clip follow each other from the first.
+        // key this track takes the first and each of the others gets a
+        // track of its own. Without that key a clip under the drop takes
+        // them all as channels: added in one go, so the channel rows of
+        // the clip follow each other from the first.
+        using Placement = audium::AudioTrackContainer::ImportPlacement;
         const auto onClip = audioTrack->getPlayListContainer()->itemAtAbsolutePosition(position, audium::clocks) != nullptr;
-        if (DraggedAudioFiles::placement(onClip) == audium::AudioTrackContainer::ImportPlacement::backToBack)
-            audioTrack->getAudioTrackContainer().importAudioFiles(filenames, position,
-                                                                  audium::AudioTrackContainer::ImportPlacement::backToBack,
-                                                                  callback, audioTrack, undo);
-        else
+        const auto placement = DraggedAudioFiles::placement(onClip);
+        if (placement == Placement::stackedChannels)
             audioTrack->addAudioFiles(filenames, position, callback, undo);
+        else
+            audioTrack->getAudioTrackContainer().importAudioFiles(filenames, position, placement, callback, audioTrack, undo);
 
     }
     

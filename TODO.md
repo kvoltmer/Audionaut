@@ -253,6 +253,12 @@ the one-gesture crossfade UX on top:
   with the new file's waveform. Open: what several files dropped at once
   do, and whether the layering stays reachable (a modifier key).
 
+- [ ] **Tracks made by one drop of several files should become a group.**
+  Decided 2026-12-06 (PR #307): several files dragged in with the Command
+  key get a track each (`ImportPlacement::separateTracks`; on a lane the
+  first file goes onto that track). The tracks are independent for now;
+  grouping them is to be handled later.
+
 ## Playback / time stretch — follow-ups (found 2026-09-21 in PR #105)
 
 - [ ] **End-of-clip re-priming of stretched clips (DSP spike at every

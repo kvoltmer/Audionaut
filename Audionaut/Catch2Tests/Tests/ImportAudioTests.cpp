@@ -177,9 +177,34 @@ SCENARIO("importing audio files into an existing track", "[engine][import][track
     WHEN("separate tracks are asked for") {
         REQUIRE(tracks->importAudioFiles(files, position, Placement::separateTracks, nullptr, target) == 2);
 
-        THEN("the files are stacked on the track instead") {
-            REQUIRE(tracks->getNumItems() == numTracks);
-            REQUIRE(targetNow()->getPlayListContainer()->getPlayListItems().size() == 2);
+        THEN("the track takes the first file and the second gets a track of its own") {
+            REQUIRE(tracks->getNumItems() == numTracks + 1);
+
+            auto items = targetNow()->getPlayListContainer()->getPlayListItems();
+            REQUIRE(items.size() == 2);
+            REQUIRE(items[1]->getAbsolutePosition(audium::clocks) == Catch::Approx(position));
+            REQUIRE(targetNow()->getNumAudioTrackChannels() == channelsBefore);
+
+            auto newItems = tracks->getAudioTrack(numTracks)->getPlayListContainer()->getPlayListItems();
+            REQUIRE(newItems.size() == 1);
+            REQUIRE(newItems[0]->getAbsolutePosition(audium::clocks) == Catch::Approx(position));
+
+            AND_THEN("one undo takes all of it back") {
+                REQUIRE(engine->getUndoManager()->undo());
+                REQUIRE(tracks->getNumItems() == numTracks);
+                REQUIRE(targetNow()->getPlayListContainer()->getPlayListItems().size() == 1);
+            }
+        }
+    }
+
+    WHEN("separate tracks are asked for on the existing clip") {
+        REQUIRE(tracks->importAudioFiles(files, 0.0, Placement::separateTracks, nullptr, target, false) == 2);
+
+        THEN("the clip gets the first file's channels and the second gets a track of its own") {
+            REQUIRE(tracks->getNumItems() == numTracks + 1);
+            REQUIRE(target->getPlayListContainer()->getPlayListItems().size() == 1);
+            REQUIRE(target->getNumAudioTrackChannels() == channelsBefore + numChannelsOf(*engine, first));
+            REQUIRE(tracks->getAudioTrack(numTracks)->getPlayListContainer()->getPlayListItems().size() == 1);
         }
     }
 

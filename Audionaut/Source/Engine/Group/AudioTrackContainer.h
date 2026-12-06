@@ -284,12 +284,15 @@ public:
      * @return The new color for the audio track.
      */
     juce::Colour getNewAudioTrackColour() const;
-    /// The colour the next getNewAudioTrackColour() gives, without taking
-    /// it: for showing a track before it is made.
-    juce::Colour peekNewAudioTrackColour() const;
+    /// The colours the next `count` calls of getNewAudioTrackColour() give
+    /// to as many new tracks, without taking them: for showing tracks
+    /// before they are made.
+    std::vector<juce::Colour> peekNewAudioTrackColours(int count) const;
 private:
-    /// The colour the next track gets and how many steps of the rotation it takes.
-    std::pair<juce::Colour, int> nextAudioTrackColour() const;
+    /// The colour the next track gets and how many steps of the rotation
+    /// it takes - with the rotation `ahead` steps further than it is, and
+    /// tracks of the colours `taken` beside the ones there are.
+    std::pair<juce::Colour, int> nextAudioTrackColour(int ahead = 0, const std::vector<juce::Colour>& taken = {}) const;
 public:
 
     /**
@@ -313,7 +316,7 @@ public:
     /** How importAudioFiles() lays out more than one file. */
     enum class ImportPlacement
     {
-        separateTracks,     ///< one new track per file, all starting at the position
+        separateTracks,     ///< one track per file, all starting at the position
         stackedChannels,    ///< one new track, the files become channels of one clip
         backToBack          ///< one new track, the files follow each other, each a clip of its own
     };
@@ -324,8 +327,9 @@ public:
      * @param positionClocks Where the (first) clip starts, in transport clocks.
      * @param placement How several files are laid out; ignored for a single file.
      * @param callback Receives the files that could not be imported, if any.
-     * @param targetTrack An existing track to import into instead of new tracks;
-     *        separateTracks then falls back to stackedChannels.
+     * @param targetTrack An existing track to import into instead of new tracks.
+     *        With separateTracks it takes the first file, as it takes a single
+     *        one, and each further file gets a new track.
      * @param undo False when the caller makes the undo step itself.
      * @return The number of files imported.
      */

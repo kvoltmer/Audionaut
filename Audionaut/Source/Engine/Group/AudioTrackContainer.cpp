@@ -439,16 +439,20 @@ bool AudioTrackContainer::anyChannelSolo() const
     return false;
 }
 
-std::pair<juce::Colour, int> AudioTrackContainer::nextAudioTrackColour() const
+std::pair<juce::Colour, int> AudioTrackContainer::nextAudioTrackColour(int ahead, const std::vector<juce::Colour>& taken) const
 {
     // the next of the rotation, and the one after it for every track that
     // has the colour come to
     auto steps = 0;
-    auto newColour = audium::WaveFormColours::peekWaveFormColour(steps++);
+    auto newColour = audium::WaveFormColours::peekWaveFormColour(ahead + steps++);
 
     for (auto track : audioTracks) {
         if(newColour == track->getViewState().getColour())
-            newColour = audium::WaveFormColours::peekWaveFormColour(steps++);
+            newColour = audium::WaveFormColours::peekWaveFormColour(ahead + steps++);
+    }
+    for (const auto& colour : taken) {
+        if(newColour == colour)
+            newColour = audium::WaveFormColours::peekWaveFormColour(ahead + steps++);
     }
 
     return { newColour, steps };
@@ -465,9 +469,17 @@ juce::Colour AudioTrackContainer::getNewAudioTrackColour() const
     return newColour;
 }
 
-juce::Colour AudioTrackContainer::peekNewAudioTrackColour() const
+std::vector<juce::Colour> AudioTrackContainer::peekNewAudioTrackColours(int count) const
 {
-    return nextAudioTrackColour().first;
+    // each as the track before it had been made in its colour
+    std::vector<juce::Colour> colours;
+    auto ahead = 0;
+    for (auto index = 0; index < count; ++index) {
+        const auto [colour, steps] = nextAudioTrackColour(ahead, colours);
+        colours.push_back(colour);
+        ahead += steps;
+    }
+    return colours;
 }
 
 bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)
@@ -533,24 +545,21 @@ int AudioTrackContainer::importAudioFiles(const juce::StringArray& filenames,
     auto collectError = [&failed] (std::string error) { failed.add(error); };
 
     // into an existing track, or into a new one that goes again if nothing landed on it
-    auto trackForFiles = [this, &targetTrack]
+    auto newTrack = [this]
     {
-        if (targetTrack != nullptr)
-            return targetTrack;
-
         auto audioTrack = createNewAudioTrack(juce::String());
         audioTrack->getViewState().setColour(getNewAudioTrackColour());
         return audioTrack;
+    };
+    auto trackForFiles = [&targetTrack, &newTrack]
+    {
+        return targetTrack != nullptr ? targetTrack : newTrack();
     };
     auto removeIfEmpty = [this, &targetTrack] (std::shared_ptr<AudioTrack>& audioTrack, int importedOnIt)
     {
         if (importedOnIt == 0 && audioTrack != targetTrack)
             deleteAudioTrack(audioTrack.get());
     };
-
-    // a target track always takes all files, so separate tracks don't apply there
-    if (targetTrack != nullptr && placement == ImportPlacement::separateTracks)
-        placement = ImportPlacement::stackedChannels;
 
     auto imported = 0;
 
@@ -593,8 +602,10 @@ int AudioTrackContainer::importAudioFiles(const juce::StringArray& filenames,
             removeIfEmpty(audioTrack, imported);
         }
         else {
+            // a target track takes the first file that lands, as it takes
+            // a single one; every other file gets a track of its own
             for (auto& filename : filenames) {
-                auto audioTrack = trackForFiles();
+                auto audioTrack = imported == 0 ? trackForFiles() : newTrack();
                 auto added = audioTrack->addAudioFiles({filename}, position, collectError, false) ? 1 : 0;
                 imported += added;
                 removeIfEmpty(audioTrack, added);

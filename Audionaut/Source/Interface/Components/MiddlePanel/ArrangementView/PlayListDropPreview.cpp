@@ -122,7 +122,18 @@ std::vector<PlayListDropGhost> DraggedAudioFiles::asClipsInSequenceAt (const Zoo
     return placed;
 }
 
-bool DraggedAudioFiles::asOneClip()
+std::vector<PlayListDropGhost> DraggedAudioFiles::asClipsOnTracksAt (const ZoomHandler& zoomHandler, double startClocks) const
+{
+    auto placed = fileClips;
+    for (auto& fileClip : placed)
+    {
+        fileClip.startClocks = startClocks;
+        fileClip.lengthClocks = PlayListDropGhost::clocksOfSeconds (zoomHandler, startClocks, fileClip.fileSeconds);
+    }
+    return placed;
+}
+
+bool DraggedAudioFiles::onTracksEach()
 {
     return juce::ModifierKeys::getCurrentModifiersRealtime().isCommandDown();
 }
@@ -130,7 +141,9 @@ bool DraggedAudioFiles::asOneClip()
 audium::AudioTrackContainer::ImportPlacement DraggedAudioFiles::placement (bool onClip)
 {
     using Placement = audium::AudioTrackContainer::ImportPlacement;
-    return onClip || asOneClip() ? Placement::stackedChannels : Placement::backToBack;
+    if (onTracksEach())
+        return Placement::separateTracks;
+    return onClip ? Placement::stackedChannels : Placement::backToBack;
 }
 
 DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
@@ -143,7 +156,7 @@ DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
 void DraggedAudioFiles::whileHovering (std::function<void()> showAgain_)
 {
     showAgain = std::move (showAgain_);
-    shownAsOneClip = asOneClip();
+    shownOnTracksEach = onTracksEach();
 }
 
 void DraggedAudioFiles::stopHovering()
@@ -158,9 +171,9 @@ void DraggedAudioFiles::timerCallback()
     if (juce::Time::getMillisecondCounter() - lastAskedMs < keepMs)
     {
         // the key went down or up under a resting mouse
-        if (showAgain != nullptr && asOneClip() != shownAsOneClip)
+        if (showAgain != nullptr && onTracksEach() != shownOnTracksEach)
         {
-            shownAsOneClip = asOneClip();
+            shownOnTracksEach = onTracksEach();
             const auto again = showAgain;   // it sets itself anew
             again();
         }
