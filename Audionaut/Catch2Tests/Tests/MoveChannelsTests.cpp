@@ -209,6 +209,48 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
         }
     }
 
+    WHEN("the other track holds a clip of the same file at the same place") {
+        // a third track like the source: the same file, the same region, at 0
+        REQUIRE(tracks->addAudioFiles({ sourceFile.getFullPathName() }, 0.0, nullptr, false));
+        auto twin = [&] { return tracks->getAudioTrack(numTracks); };
+        const auto twinChannels = twin()->getNumAudioTrackChannels();
+        twin()->getPlayListContainer()->getPlayListItem(0)->getDynamics().setGain(0, 0.5);
+
+        REQUIRE(tracks->moveChannelToTrack(source()->getChannel(0), twin(), twinChannels));
+
+        THEN("the channel's clip stays a clip of its own beside it") {
+            REQUIRE(twin()->getNumAudioTrackChannels() == twinChannels + 1);
+            auto clips = twin()->getPlayListContainer()->getPlayListItems();
+            REQUIRE(clips.size() == 2);
+            REQUIRE(clips[0]->getRegion()->getResourceGroup() != clips[1]->getRegion()->getResourceGroup());
+
+            // each clip plays its own channel only, with its own gain
+            for (auto clip : clips) {
+                REQUIRE(clip->getVoiceSources().size() == 1);
+                auto channel = clip->getRegion()->getResourceGroup()->getAudioResources()[0]->getChannelMapping().getDestinationChannel();
+                REQUIRE(clip->getDynamics().getGain(channel) == Catch::Approx(channel == twinChannels ? 0.25 : 0.5));
+            }
+        }
+    }
+
+    WHEN("the channel's file is gone from the disk") {
+        const auto targetClips = target()->getPlayListContainer()->getPlayListItems().size();
+        for (auto resource : source()->getAudioResources())
+            REQUIRE(resource->getLocalFile().deleteFile());
+
+        THEN("the move is refused and the channel stays where it is, with its file") {
+            REQUIRE_FALSE(tracks->moveChannelToTrack(source()->getChannel(0), target(), 0));
+
+            REQUIRE(target()->getNumAudioTrackChannels() == targetChannels);
+            REQUIRE(target()->getPlayListContainer()->getPlayListItems().size() == targetClips);
+            REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels);
+            REQUIRE(fileOnChannel(*source(), 0) == sourceFile.getFileName());
+            REQUIRE(source()->getGain(0) == Catch::Approx(0.5f));
+            REQUIRE(clipOfFile(*source(), sourceFile) != nullptr);
+            REQUIRE_FALSE(engine->getUndoManager()->canUndo());
+        }
+    }
+
     WHEN("the track is the channel's own") {
         THEN("nothing is moved") {
             REQUIRE_FALSE(tracks->moveChannelToTrack(source()->getChannel(0), source(), 0));

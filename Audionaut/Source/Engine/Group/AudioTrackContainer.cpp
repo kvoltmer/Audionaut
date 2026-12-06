@@ -523,21 +523,61 @@ bool AudioTrackContainer::moveChannelToTrack(std::shared_ptr<AudioChannel> audio
     if (getNumAudioTrackChannels() >= MAX_AUDIO_CHANNELS)
         return false;
 
-    return applyAsUndoableEdit(*this, [&]
-    {
-        auto& sourceTrack = audioChannel->getAudioTrack();
+    auto& sourceTrack = audioChannel->getAudioTrack();
 
+    auto filesOnChannel = [] (const AudioTrack& track, int channelNumber)
+    {
+        std::vector<std::shared_ptr<AudioResource>> files;
+        for (auto resource : track.getAudioResources())
+            if (resource->getChannelMapping().getDestinationChannel() == channelNumber)
+                files.push_back(resource);
+        return files;
+    };
+    const auto filesToMove = filesOnChannel(sourceTrack, audioChannel->getChannelNumber());
+    const auto numFilesToMove = filesToMove.size();
+
+    // The other track opens the channel's files anew. One it cannot open -
+    // gone from the disk, or still being recorded - would be lost to the
+    // project with the channel, so nothing is touched then: the tracks could
+    // not even be put back as they were, that reads the files as well.
+    for (const auto& resource : filesToMove)
+        if (resource->isRecording() || !resource->getLocalFile().existsAsFile())
+            return false;
+
+    auto action = std::make_unique<UndoableContainerAction>(*this);
+
+    // and the channel leaves its track only once all its files have arrived
+    auto arrived = false;
+    try {
         json j;
         sourceTrack.writeChannelToJson(j, audioChannel.get());
-        targetTrack->mergeChannelFromJson(j);
-        if (!copyChannel)
-            sourceTrack.deleteChannel(audioChannel.get());
+        targetTrack->mergeChannelFromJson(j, true);
 
         // it came in as the last channel
-        targetTrack->moveChannel(targetTrack->getNumAudioTrackChannels() - 1, insertIndex);
-        return true;
-    },
-    copyChannel ? "copy channel" : "move channel");
+        const auto arrivedAt = targetTrack->getNumAudioTrackChannels() - 1;
+        arrived = filesOnChannel(*targetTrack, arrivedAt).size() == numFilesToMove;
+
+        if (arrived) {
+            if (!copyChannel)
+                sourceTrack.deleteChannel(audioChannel.get());
+            targetTrack->moveChannel(arrivedAt, insertIndex);
+        }
+    }
+    catch (std::exception& e) {
+        std::cout << "AudioTrackContainer::moveChannelToTrack -> " << e.what() << std::endl;
+        arrived = false;
+    }
+
+    if (!arrived) {
+        // back to how it was: the merge may have got partway
+        action->undo();
+        return false;
+    }
+
+    action->storeNewState();
+    const auto applied = getUndoManager()->perform(action.release(), copyChannel ? "copy channel" : "move channel");
+    getUndoManager()->beginNewTransaction();
+    return applied;
 }
 
 bool AudioTrackContainer::addAudioFiles(const juce::StringArray& filenames,

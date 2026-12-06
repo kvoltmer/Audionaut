@@ -141,7 +141,7 @@ bool AudioTrack::writeChannelToJson (json& output, AudioChannel* audioChannel)
     return true;
 }
 
-void AudioTrack::mergeChannelFromJson(json& input)
+void AudioTrack::mergeChannelFromJson(json& input, bool intoOwnGroups)
 {
     // merge channels
     auto jsonChannels = input["channels"];
@@ -173,7 +173,10 @@ void AudioTrack::mergeChannelFromJson(json& input)
         if (!jsonResourceGroup.contains("resources"))
             continue;
 
-        auto resourceGroup = findExistingResourceGroup(jsonResourceGroup);
+        // A group of this track that only looks the same - a clip of the same
+        // file, say - is not the channel's own: joining it would make the
+        // channel a part of that clip and drop its own.
+        auto resourceGroup = intoOwnGroups ? nullptr : findExistingResourceGroup(jsonResourceGroup);
         if (resourceGroup == nullptr) {
             resourceGroup = createNewResourceGroup();
         }

@@ -127,7 +127,12 @@ public:
         to one channel (its channel data, resources and clip gain); nullptr
         writes every channel. */
     bool writeChannelToJson (json& output, AudioChannel* audioChannel);
-    void mergeChannelFromJson(json& input);
+    /** Adds the channel written by writeChannelToJson() as this track's last
+        one. Its files join a resource group of this track with the same
+        regions, so the channels of one clip arrive as one clip again - unless
+        `intoOwnGroups` is set: then they get groups, and with them clips, of
+        their own, whatever this track holds already. */
+    void mergeChannelFromJson(json& input, bool intoOwnGroups = false);
     
     // Selectable override:
     void setSelected(bool bSelected) override;
