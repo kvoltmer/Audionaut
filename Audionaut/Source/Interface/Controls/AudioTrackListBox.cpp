@@ -53,10 +53,10 @@ public:
 
     TracksToCome (std::shared_ptr<audium::AudiumEngine> audiumEngine_,
                   std::shared_ptr<ZoomHandler> zoomHandler_,
-                  std::function<int()> rowsHeight_)
+                  AudioTrackListBox& list_)
         : audiumEngine (std::move (audiumEngine_)),
           zoomHandler (std::move (zoomHandler_)),
-          rowsHeight (std::move (rowsHeight_))
+          list (list_)
     {
         setInterceptsMouseClicks (false, false);   // the drag goes on to the list below
     }
@@ -89,6 +89,7 @@ public:
         tracks.clear();
         caches.clear();
         releaseThumbnails();
+        list.setAdditionalSpaceAtBottom (0);   // see layOut()
     }
 
     /// The drop is made: they stay until the list has the rows of the real
@@ -105,23 +106,20 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const auto rowHeight = (getHeight() - static_cast<int> (tracks.size()) * headerHeight) / std::max (1, numRows());
-
         auto trackTop = 0;
         for (size_t index = 0; index < tracks.size(); ++index)
         {
             const auto height = headerHeight + rowsOf (tracks[index]) * rowHeight;
-            paintTrack (g, static_cast<int> (index), { 0, trackTop, getWidth(), height }, rowHeight);
+            paintTrack (g, static_cast<int> (index), { 0, trackTop, getWidth(), height });
             trackTop += height;
         }
     }
 
 private:
     static constexpr int headerHeight = DraggerControl::draggerHeight;
-    static constexpr int defaultRowHeight = 100;   // of a new channel (AudioChannelData)
-    static constexpr int leastRowHeight = 16;
+    static constexpr int rowHeight = 100;   // of a new channel (AudioChannelData)
 
-    void paintTrack (juce::Graphics& g, int trackIndex, juce::Rectangle<int> area, int rowHeight)
+    void paintTrack (juce::Graphics& g, int trackIndex, juce::Rectangle<int> area)
     {
         const auto& track = tracks[static_cast<size_t> (trackIndex)];
         const auto colour = track.colour;
@@ -222,31 +220,25 @@ private:
         return rows;
     }
 
-    /// The channel rows of all the tracks.
-    int numRows() const
-    {
-        auto rows = 0;
-        for (const auto& track : tracks)
-            rows += rowsOf (track);
-        return rows;
-    }
-
-    /// Directly below the rows, as high as the lanes will be - or as there
-    /// is room for, the rows of all of them squeezed alike: the content
-    /// ends not far below the last row.
+    /// Directly below the rows, as high as the lanes will be. The list's
+    /// content ends not far below the last row: while these are shown it
+    /// is given what they need beyond that, so all of them are there and
+    /// the list scrolls to them.
     void layOut()
     {
         auto* content = getParentComponent();
         if (content == nullptr)
             return;
 
-        top = rowsHeight();
-        const auto headers = static_cast<int> (tracks.size()) * headerHeight;
-        const auto rows = std::max (1, numRows());
-        const auto wanted = headers + rows * defaultRowHeight;
-        const auto least = headers + rows * leastRowHeight;
-        const auto room = content->getHeight() - top;
-        setBounds (0, top, content->getWidth(), std::max (least, std::min (wanted, room)));
+        top = list.getAllRowsHeight();
+
+        auto height = 0;
+        for (const auto& track : tracks)
+            height += headerHeight + rowsOf (track) * rowHeight;
+
+        const auto room = content->getHeight() - list.getAdditionalSpaceAtBottom() - top;
+        list.setAdditionalSpaceAtBottom (height - room);
+        setBounds (0, top, content->getWidth(), height);
     }
 
     std::shared_ptr<audium::AudioThumbnail> thumbnailFor (const juce::String& key,
@@ -278,13 +270,13 @@ private:
 
     void timerCallback() override
     {
-        if (rowsHeight() != top || --ticksLeft <= 0)
+        if (list.getAllRowsHeight() != top || --ticksLeft <= 0)
             hide();
     }
 
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<ZoomHandler> zoomHandler;
-    std::function<int()> rowsHeight;   // of the list, where the tracks to come begin
+    AudioTrackListBox& list;   // its rows end where the tracks to come begin
 
     std::vector<Track> tracks;
     int top = 0;
@@ -330,7 +322,7 @@ void AudioTrackListBox::showTracksToCome (std::vector<std::vector<PlayListDropGh
 
     if (tracksToCome == nullptr)
     {
-        tracksToCome = std::make_unique<TracksToCome> (audiumEngine, zoomHandler, [this] { return getAllRowsHeight(); });
+        tracksToCome = std::make_unique<TracksToCome> (audiumEngine, zoomHandler, *this);
         getViewport()->getViewedComponent()->addChildComponent (*tracksToCome);
     }
 
@@ -355,7 +347,8 @@ void AudioTrackListBox::keepTracksToComeUntilRowsChange()
         tracksToCome->endWhenRowsChange();
 }
 
-std::vector<std::vector<PlayListDropGhost>> AudioTrackListBox::tracksOfFiles (const juce::StringArray& files, double startClocks)
+std::vector<std::vector<PlayListDropGhost>> AudioTrackListBox::tracksOfFiles (const juce::StringArray& files, double startClocks,
+                                                                              bool onTracksEach)
 {
     auto* dragged = DraggedAudioFiles::of (*this);
     if (dragged == nullptr)
@@ -368,7 +361,7 @@ std::vector<std::vector<PlayListDropGhost>> AudioTrackListBox::tracksOfFiles (co
 
     // a clip for each file: one behind the other on one track, or with
     // the command key each on a track of its own
-    if (! DraggedAudioFiles::onTracksEach())
+    if (! onTracksEach)
         return { dragged->asClipsInSequenceAt (*zoomHandler, startClocks) };
 
     std::vector<std::vector<PlayListDropGhost>> tracks;
@@ -466,14 +459,16 @@ void AudioTrackListBox::fileDragMove (const StringArray& files, int x, int y)
     zoomHandler->snapToGrid(start);
 
     // the tracks the drop makes, with the files as their clips; none over the ruler
-    auto tracks = isOverRuler(y) ? std::vector<std::vector<PlayListDropGhost>>() : tracksOfFiles(files, start);
+    // the key is asked once, so what is shown is what is taken as shown
+    const auto onTracksEach = DraggedAudioFiles::onTracksEach();
+    auto tracks = isOverRuler(y) ? std::vector<std::vector<PlayListDropGhost>>() : tracksOfFiles(files, start, onTracksEach);
     auto end = start + 0.01;
     for (const auto& clips : tracks)
         end = PlayListDropGhost::endOf(clips, end);
     showTracksToCome(std::move(tracks));
 
     if (auto* dragged = DraggedAudioFiles::of (*this))
-        dragged->whileHovering([safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), files, x, y]
+        dragged->whileHovering(onTracksEach, [safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), files, x, y]
         {
             if (safeThis != nullptr)
                 safeThis->fileDragMove(files, x, y);
@@ -559,10 +554,12 @@ void AudioTrackListBox::itemDragMove (const SourceDetails &dragSourceDetails)
         StringArray filenames;
         for (auto i = 0; i < tree->getNumSelectedFiles(); i++)
             filenames.add (tree->getSelectedFile(i).getFullPathName());
-        fileTracks = tracksOfFiles(filenames, start);
+        // the key is asked once, so what is shown is what is taken as shown
+        const auto onTracksEach = DraggedAudioFiles::onTracksEach();
+        fileTracks = tracksOfFiles(filenames, start, onTracksEach);
 
         if (auto* dragged = DraggedAudioFiles::of (*this))
-            dragged->whileHovering([safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), dragSourceDetails]
+            dragged->whileHovering(onTracksEach, [safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), dragSourceDetails]
             {
                 if (safeThis != nullptr)
                     safeThis->itemDragMove(dragSourceDetails);

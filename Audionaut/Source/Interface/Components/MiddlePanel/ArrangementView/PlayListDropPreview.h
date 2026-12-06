@@ -117,9 +117,10 @@ public:
     static audium::AudioTrackContainer::ImportPlacement placement (bool onClip);
 
     /// Whoever shows the files under the drag says with every move how to
-    /// show them again: that is called when the key of onTracksEach() goes
+    /// show them again, and what of onTracksEach() it went by when it
+    /// showed them: that is called when the key of onTracksEach() goes
     /// down or up while the mouse rests, which no drag reports.
-    void whileHovering (std::function<void()> showAgain);
+    void whileHovering (bool shownOnTracksEach, std::function<void()> showAgain);
     void stopHovering();
 
     /// How many of the files last asked for are audio.

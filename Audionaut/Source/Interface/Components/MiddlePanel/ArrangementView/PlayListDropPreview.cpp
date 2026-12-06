@@ -153,10 +153,10 @@ DraggedAudioFiles* DraggedAudioFiles::of (juce::Component& inside)
     return nullptr;
 }
 
-void DraggedAudioFiles::whileHovering (std::function<void()> showAgain_)
+void DraggedAudioFiles::whileHovering (bool shownOnTracksEach_, std::function<void()> showAgain_)
 {
     showAgain = std::move (showAgain_);
-    shownOnTracksEach = onTracksEach();
+    shownOnTracksEach = shownOnTracksEach_;
 }
 
 void DraggedAudioFiles::stopHovering()
@@ -173,7 +173,6 @@ void DraggedAudioFiles::timerCallback()
         // the key went down or up under a resting mouse
         if (showAgain != nullptr && onTracksEach() != shownOnTracksEach)
         {
-            shownOnTracksEach = onTracksEach();
             const auto again = showAgain;   // it sets itself anew
             again();
         }

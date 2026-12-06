@@ -145,6 +145,11 @@ private:
 
     GhostList previewGhosts;   // see setDropGhosts()
     GhostList draggedGhosts;   // see getDraggedGhosts()
+
+    /// The tracks the further files of a drag over this lane get, shown
+    /// by the track list below its last track; none takes them away.
+    void setTracksToCome (std::vector<std::vector<PlayListDropGhost>> tracks);
+    bool showsTracksToCome = false;   // this lane has the list show some
     void setDraggedGhosts(std::vector<PlayListDropGhost> ghosts);
     void keepDraggedGhostsUntilLayout();   // a drop of what they show is made next
 

@@ -66,7 +66,8 @@ private:
 
     /// The files of a drag as the tracks the drop makes of them at this
     /// place, each with its clips; none when they are no audio.
-    std::vector<std::vector<PlayListDropGhost>> tracksOfFiles (const juce::StringArray& files, double startClocks);
+    /// `onTracksEach`: a track for each file (DraggedAudioFiles::onTracksEach).
+    std::vector<std::vector<PlayListDropGhost>> tracksOfFiles (const juce::StringArray& files, double startClocks, bool onTracksEach);
     /// The selected regions, in the order a drop puts them into a new track.
     std::vector<std::shared_ptr<audium::AudioRegion>> selectedRegions() const;
     /// The ruler at the top of the list takes no drop.
