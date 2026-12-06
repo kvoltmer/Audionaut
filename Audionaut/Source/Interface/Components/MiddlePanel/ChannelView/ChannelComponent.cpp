@@ -348,50 +348,33 @@ void ChannelComponent::itemDropped (const SourceDetails &dragSourceDetails)
             hideInsertLines();
             return;
         }
-        
-        
-        
-        // Undo: store old state
-        auto action = std::make_unique<audium::UndoableContainerAction>(getAudioTrack()->getAudioTrackContainer());
-        
-        if (getAudioTrack() == channelComponent->getAudioTrack()) {
-        
-            // remember old channel mapping
-            std::vector<int> channelNumbers;
-            for (auto channel : getAudioTrack()->audioChannelContainer->objects)
-                channelNumbers.push_back(channel->getChannelNumber());
-            
-            audium::MoveItemBefore(getAudioTrack()->audioChannelContainer->objects,
-                                   channelComponent->rowNumber,
-                                   insertIndex);
-            
-            audium::MoveItemBefore(channelNumbers,
-                                   channelComponent->rowNumber,
-                                   insertIndex);
-    
-            
-            // re-mapping destination channels
-            for (auto resource : getAudioTrack()->getAudioResources()) {
-                auto dst = resource->getChannelMapping().getDestinationChannel();
-                auto it = std::find(channelNumbers.begin(), channelNumbers.end(), dst);
-                if (it != channelNumbers.end()) {
-                    auto newDst = static_cast<int>(std::distance(channelNumbers.begin(), it));
-                    resource->getChannelMapping().setDestinationChannel(newDst);
-                }
-            }
-            
+
+        auto targetTrack = getAudioTrack();
+        auto sourceTrack = channelComponent->getAudioTrack();
+        auto sourceChannelNumber = channelComponent->rowNumber;
+        auto& trackContainer = targetTrack->getAudioTrackContainer();
+
+        if (targetTrack == sourceTrack) {
+            audium::applyAsUndoableEdit(trackContainer, [&]
+            {
+                targetTrack->moveChannel(sourceChannelNumber, insertIndex);
+                return true;
+            },
+            "Channels changed");
         }
         else {
-            // TODO: implement
-            notImplemented();
+            // onto another track: moved there, or copied with the alt key as
+            // a channel dropped below the tracks is
+            auto copyChannel = juce::ModifierKeys::currentModifiers.isAltDown();
+            if (!trackContainer.moveChannelToTrack(sourceTrack->getChannel(sourceChannelNumber),
+                                                   targetTrack,
+                                                   insertIndex,
+                                                   copyChannel)) {
+                juce::NativeMessageBox::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                                                            "Error",
+                                                            "The channel could not be moved to the track.");
+            }
         }
-        
-        // Undo: store new state
-        action->storeNewState();
-        auto undoManager = engine->getUndoManager();
-        engine->getUndoManager()->perform(action.release(), "Channels changed");
-        engine->getUndoManager()->beginNewTransaction();
-        
     }
     hideInsertLines();
 }

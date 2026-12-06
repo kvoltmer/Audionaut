@@ -6,6 +6,13 @@
 #include "Engine/Resource/AudioResourceContainer.h"
 #include "Engine/Factory/AudioTrackFactory.h"
 #include "Engine/Channel/AudioChannel.h"
+#include "Engine/Project/ProjectSerializer.h"
+#include "Engine/Group/AudioTrackContainer.h"
+#include "Engine/Group/AudioTrack.h"
+#include "Engine/PlayList/PlayListContainer.h"
+#include "Engine/PlayList/PlayListItem.h"
+#include "Engine/Resource/AudioResource.h"
+#include "Engine/Resource/ChannelMapping.h"
 #include "TestEngine.h"
 
 using namespace audium;
@@ -85,4 +92,126 @@ SCENARIO("move channels scenario", "[engine][channels]")
     }
 }
 
+// A channel dragged onto another track's channel: it moves there with its
+// mixer state, its file and its clip, in front of the channel it was dropped on.
+SCENARIO("a channel moves to another track", "[engine][channels][move]")
+{
+    TestEngine engine;
+    engine->getProjectSerializer()->createNewProject();
 
+    const auto testFiles = String(CURRENT_SOURCE_DIR) + String("/TestFiles/");
+    auto targetFile = File(testFiles + "120-funk-1-sec.wav");
+    auto sourceFile = File(testFiles + "sine-0dB.wav");
+
+    auto tracks = engine->getAudioTrackContainer();
+    REQUIRE(tracks->addAudioFiles({ targetFile.getFullPathName() }, 0.0, nullptr, false));
+    REQUIRE(tracks->addAudioFiles({ sourceFile.getFullPathName() }, 0.0, nullptr, false));
+
+    const auto numTracks = tracks->getNumItems();
+    const auto targetIndex = numTracks - 2;
+    const auto sourceIndex = numTracks - 1;
+    // the undoable move rebuilds the tracks, so they are looked up again afterwards
+    auto target = [&] { return tracks->getAudioTrack(targetIndex); };
+    auto source = [&] { return tracks->getAudioTrack(sourceIndex); };
+
+    const auto targetChannels = target()->getNumAudioTrackChannels();
+    const auto sourceChannels = source()->getNumAudioTrackChannels();
+    REQUIRE(targetChannels > 0);
+    REQUIRE(sourceChannels > 0);
+
+    // what the channel has to bring along
+    source()->setGain(0.5f, 0);
+    source()->getPlayListContainer()->getPlayListItem(0)->getDynamics().setGain(0, 0.25);
+    // and what has to stay with the target's first channel
+    target()->setGain(0.75f, 0);
+    target()->getPlayListContainer()->getPlayListItem(0)->getDynamics().setGain(0, 0.125);
+
+    auto fileOnChannel = [] (AudioTrack& track, int channel)
+    {
+        juce::StringArray names;
+        for (auto resource : track.getAudioResources())
+            if (resource->getChannelMapping().getDestinationChannel() == channel)
+                names.add(resource->getLocalFile().getFileName());
+        return names.joinIntoString(",");
+    };
+    auto clipOfFile = [] (AudioTrack& track, const File& file) -> std::shared_ptr<PlayListItem>
+    {
+        for (auto item : track.getPlayListContainer()->getPlayListItems())
+            for (auto resource : item->getRegion()->getResourceGroup()->getAudioResources())
+                if (resource->getLocalFile().getFileName() == file.getFileName())
+                    return item;
+        return nullptr;
+    };
+
+    WHEN("its first channel is dropped in front of the other track's first channel") {
+        REQUIRE(tracks->moveChannelToTrack(source()->getChannel(0), target(), 0));
+
+        THEN("the channel is the target's first one, with its gain, file and clip") {
+            REQUIRE(tracks->getNumItems() == numTracks);
+            REQUIRE(target()->getNumAudioTrackChannels() == targetChannels + 1);
+            REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels - 1);
+
+            REQUIRE(target()->getGain(0) == Catch::Approx(0.5f));
+            REQUIRE(target()->getGain(1) == Catch::Approx(0.75f));
+            REQUIRE(fileOnChannel(*target(), 0) == sourceFile.getFileName());
+            for (auto channel = 1; channel <= targetChannels; ++channel)
+                REQUIRE(fileOnChannel(*target(), channel) == targetFile.getFileName());
+
+            REQUIRE(target()->getPlayListContainer()->getPlayListItems().size() == 2);
+            auto movedClip = clipOfFile(*target(), sourceFile);
+            auto ownClip = clipOfFile(*target(), targetFile);
+            REQUIRE(movedClip != nullptr);
+            REQUIRE(ownClip != nullptr);
+            REQUIRE(movedClip != ownClip);
+            REQUIRE(movedClip->getDynamics().getGain(0) == Catch::Approx(0.25));
+            REQUIRE(ownClip->getDynamics().getGain(1) == Catch::Approx(0.125));
+            REQUIRE(movedClip->getVoiceSources().size() == 1);
+
+            REQUIRE(clipOfFile(*source(), sourceFile) == nullptr);
+
+            AND_THEN("one undo takes it back") {
+                REQUIRE(engine->getUndoManager()->undo());
+                REQUIRE(target()->getNumAudioTrackChannels() == targetChannels);
+                REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels);
+                REQUIRE(source()->getGain(0) == Catch::Approx(0.5f));
+                REQUIRE(target()->getPlayListContainer()->getPlayListItems().size() == 1);
+                REQUIRE(clipOfFile(*source(), sourceFile)->getDynamics().getGain(0) == Catch::Approx(0.25));
+            }
+        }
+    }
+
+    WHEN("it is dropped behind the other track's last channel, as a copy") {
+        REQUIRE(tracks->moveChannelToTrack(source()->getChannel(0), target(), targetChannels, true));
+
+        THEN("the channel is on both tracks") {
+            REQUIRE(target()->getNumAudioTrackChannels() == targetChannels + 1);
+            REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels);
+            REQUIRE(target()->getGain(targetChannels) == Catch::Approx(0.5f));
+            REQUIRE(target()->getGain(0) == Catch::Approx(0.75f));
+            REQUIRE(fileOnChannel(*target(), targetChannels) == sourceFile.getFileName());
+            REQUIRE(clipOfFile(*target(), sourceFile)->getDynamics().getGain(targetChannels) == Catch::Approx(0.25));
+            REQUIRE(clipOfFile(*source(), sourceFile) != nullptr);
+        }
+    }
+
+    WHEN("a channel is moved within its track") {
+        REQUIRE(targetChannels >= 2);
+        target()->setGain(0.3f, 1);
+        target()->getPlayListContainer()->getPlayListItem(0)->getDynamics().setGain(1, 0.6);
+        target()->moveChannel(0, targetChannels);
+
+        THEN("mixer state and clip gain go with it") {
+            REQUIRE(target()->getGain(0) == Catch::Approx(0.3f));
+            REQUIRE(target()->getGain(targetChannels - 1) == Catch::Approx(0.75f));
+            auto clip = target()->getPlayListContainer()->getPlayListItem(0);
+            REQUIRE(clip->getDynamics().getGain(0) == Catch::Approx(0.6));
+            REQUIRE(clip->getDynamics().getGain(targetChannels - 1) == Catch::Approx(0.125));
+        }
+    }
+
+    WHEN("the track is the channel's own") {
+        THEN("nothing is moved") {
+            REQUIRE_FALSE(tracks->moveChannelToTrack(source()->getChannel(0), source(), 0));
+        }
+    }
+}

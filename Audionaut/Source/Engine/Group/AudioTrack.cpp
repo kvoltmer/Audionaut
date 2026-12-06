@@ -21,6 +21,9 @@
 #include "Engine/Undo/UndoableEdit.h"
 #include "Engine/Effects/MixerPlanner.h"
 
+#include <map>
+#include <numeric>
+
 namespace audium {
 
 namespace {
@@ -157,14 +160,48 @@ void AudioTrack::mergeChannelFromJson(json& input)
     jassert(input.contains("resource_groups") || input.contains("sub_groups"));
     auto jsonResourceGroups = resourceGroupsFromJson(input);
 
+    // Regions and clips name their resource group by its index in the track
+    // they come from. This track may have groups of its own, so each index
+    // is turned into the one the group has here.
+    std::map<int, int> groupIds;
+    auto sourceGroupId = -1;
+
     for (auto& jsonResourceGroup : jsonResourceGroups) {
+        ++sourceGroupId;
+
+        // a group without a file on the channel has nothing to bring along
+        if (!jsonResourceGroup.contains("resources"))
+            continue;
+
         auto resourceGroup = findExistingResourceGroup(jsonResourceGroup);
         if (resourceGroup == nullptr) {
             resourceGroup = createNewResourceGroup();
         }
+
+        const auto groupId = resourceGroup->getId();
+        groupIds[sourceGroupId] = groupId;
+        if (jsonResourceGroup.contains("regions")) {
+            for (auto& jsonRegion : jsonResourceGroup["regions"]) {
+                jsonRegion.erase("sub_group_id"); // legacy
+                jsonRegion["resource_group_id"] = groupId;
+            }
+        }
+
         resourceGroup->mergeFromJson(jsonResourceGroup, destChannel);
     }
-    // merge playlist
+
+    // merge playlist: the clips of the groups that came along
+    auto jsonClips = json::array();
+    if (input.contains("play_list_vector")) {
+        for (auto& jsonClip : input["play_list_vector"]) {
+            auto groupId = groupIds.find(jsonClip.value("resource_group_id", 0));
+            if (groupId == groupIds.end())
+                continue;
+            jsonClip["resource_group_id"] = groupId->second;
+            jsonClips.push_back(jsonClip);
+        }
+    }
+    input["play_list_vector"] = jsonClips;
     getPlayListContainer()->mergeFromJson(input, destChannel);
 }
 
@@ -605,6 +642,43 @@ bool AudioTrack::deleteChannel(AudioChannel* channel) {
     }
     
     return result;
+}
+
+void AudioTrack::moveChannel(int channelNumber, int insertIndex)
+{
+    const auto numChannels = getNumAudioTrackChannels();
+    if (!juce::isPositiveAndBelow(channelNumber, numChannels) ||
+        !juce::isPositiveAndBelow(insertIndex, numChannels + 1))
+        return;
+
+    // in front of itself or of the one behind it: it is there already
+    if (insertIndex == channelNumber || insertIndex == channelNumber + 1)
+        return;
+
+    // for each channel in the new order, the number it had before
+    std::vector<int> previousChannels(static_cast<std::size_t>(numChannels));
+    std::iota(previousChannels.begin(), previousChannels.end(), 0);
+    MoveItemBefore(previousChannels, static_cast<std::size_t>(channelNumber), static_cast<std::size_t>(insertIndex));
+
+    MixerPlanner::ScopedBatch planBatch (owner.getMixerPlanner());
+    MoveItemBefore(audioChannelContainer->objects, static_cast<std::size_t>(channelNumber), static_cast<std::size_t>(insertIndex));
+
+    // the files follow their channel
+    for (auto resource : getAudioResources()) {
+        auto dst = resource->getChannelMapping().getDestinationChannel();
+        auto it = std::find(previousChannels.begin(), previousChannels.end(), dst);
+        if (it != previousChannels.end())
+            resource->getChannelMapping().setDestinationChannel(static_cast<int>(std::distance(previousChannels.begin(), it)));
+    }
+
+    // and so do the clip gains
+    for (const auto &item : getPlayListContainer()->getPlayListItems())
+        item->getDynamics().onReorderChannels(previousChannels);
+
+    // the bus channels of this track take over the state of the channels now on them
+    owner.publishNumAudioTrackChannels();
+    if (const auto id = getId(); id >= 0)
+        owner.commitChannelLayout(static_cast<std::size_t>(id), owner.getNumAudioTrackChannels());
 }
 
 void AudioTrack::deleteEmptyResourceGroups()

@@ -18,6 +18,7 @@
 namespace audium {
 
 class AudioTrack;
+class AudioChannel;
 class AudioResourceContainer;
 class AudioRegionContainer;
 class AudiumEngine;
@@ -300,6 +301,21 @@ public:
      * @param copyChannels Whether to copy the channels.
      */
     bool copySelectedChannelsToNewTrack(bool copyChannels = true);
+
+    /**
+     * @brief Moves a channel to another track, in front of that track's
+     *        channel at `insertIndex` (its channel count: behind the last).
+     *
+     * The channel takes its mixer state, its files and the clips made of them
+     * along. One undo step. False, and nothing changed, when the track is
+     * the channel's own or the project has no audio channel left for the move.
+     *
+     * @param copyChannel Leaves the channel on its own track as well.
+     */
+    bool moveChannelToTrack(std::shared_ptr<AudioChannel> audioChannel,
+                            std::shared_ptr<AudioTrack> targetTrack,
+                            int insertIndex,
+                            bool copyChannel = false);
 
     /**
      * @brief Adds audio files to the container.

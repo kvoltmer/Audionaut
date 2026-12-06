@@ -199,6 +199,9 @@ public:
     std::shared_ptr<AudioChannel> addChannel();
     std::shared_ptr<AudioChannel> getChannel(int channelNumber) const;
     bool deleteChannel(AudioChannel* channel);
+    /// Moves the channel in front of the one at `insertIndex` - the channel
+    /// count puts it behind the last. Its files and clip gains go with it.
+    void moveChannel(int channelNumber, int insertIndex);
     void deleteEmptyResourceGroups();
     void deleteUnusedResourceGroups();
     

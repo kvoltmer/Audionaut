@@ -511,6 +511,35 @@ bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)
     "copy channel(s)");
 }
 
+bool AudioTrackContainer::moveChannelToTrack(std::shared_ptr<AudioChannel> audioChannel,
+                                             std::shared_ptr<AudioTrack> targetTrack,
+                                             int insertIndex,
+                                             bool copyChannel)
+{
+    if (audioChannel == nullptr || targetTrack == nullptr || &audioChannel->getAudioTrack() == targetTrack.get())
+        return false;
+
+    // the channel is on both tracks for a moment, also when it is moved
+    if (getNumAudioTrackChannels() >= MAX_AUDIO_CHANNELS)
+        return false;
+
+    return applyAsUndoableEdit(*this, [&]
+    {
+        auto& sourceTrack = audioChannel->getAudioTrack();
+
+        json j;
+        sourceTrack.writeChannelToJson(j, audioChannel.get());
+        targetTrack->mergeChannelFromJson(j);
+        if (!copyChannel)
+            sourceTrack.deleteChannel(audioChannel.get());
+
+        // it came in as the last channel
+        targetTrack->moveChannel(targetTrack->getNumAudioTrackChannels() - 1, insertIndex);
+        return true;
+    },
+    copyChannel ? "copy channel" : "move channel");
+}
+
 bool AudioTrackContainer::addAudioFiles(const juce::StringArray& filenames,
                                         double position,
                                         std::function<void (std::string)> callback,
