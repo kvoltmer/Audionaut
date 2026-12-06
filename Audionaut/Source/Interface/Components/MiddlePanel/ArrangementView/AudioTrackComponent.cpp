@@ -336,7 +336,8 @@ void AudioTrackComponent::itemDragExit (const SourceDetails &dragSourceDetails)
         dragged->stopHovering();   // files of the file tree
     setDropTarget(-1);
     setDraggedGhosts({});
-    setTracksToCome({});   // of further files of the file tree
+    setFilesOnLanesBelow({});   // of further files of the file tree
+    setTracksToCome({});
     draggedRegions.reset();
     draggedSelection.clear();   // not held past the drag: a region keeps its track alive
     externalDragAndDrop = false;
@@ -362,57 +363,141 @@ void AudioTrackComponent::fileDragMove (const StringArray& files, int x, int y)
     // read once per drag, for all lanes
     const auto draggedFilesGhost = dragged->asClipAt(files, *audiumEngine->getAudioResourceContainer(), *zoomHandler, pos);
 
-    // With the command key this track takes the first file only, and
-    // each of the others gets a track of its own at the end of the list:
-    // the list shows those.
+    // the key is asked once, so what is shown is what is taken as shown
     const auto onTracksEach = DraggedAudioFiles::onTracksEach();
-    auto filesOnTracks = onTracksEach ? dragged->asClipsOnTracksAt(*zoomHandler, pos) : std::vector<PlayListDropGhost>();
-    const auto forThisTrack = onTracksEach && ! filesOnTracks.empty() ? filesOnTracks.front() : draggedFilesGhost;
-
-    // On a clip the files become further channels of it, and no clip is
-    // made: that clip is marked, with what it gets.
-    std::vector<PlayListDropGhost> ghosts;
-    auto playList = audioTrack->getPlayListContainer();
-    auto* clipUnderDrop = playList->itemAtAbsolutePosition(pos, audium::clocks);
-
-    if (forThisTrack.fileChannels.empty() || clipUnderDrop == nullptr)
-    {
-        setDropTarget(-1);
-    }
-    else
-    {
-        const auto numChannels = static_cast<int>(forThisTrack.fileChannels.size());
-        auto label = "+ " + juce::String(numChannels) + (numChannels == 1 ? " channel: " : " channels: ")
-                   + forThisTrack.name;
-        if (! onTracksEach && dragged->getNumAudioFiles() > 1)
-            label += ", ...";
-        setDropTarget(playList->getPlayListItemIndex(clipUnderDrop), label);
-    }
-
-    // On empty timeline: a clip for each file, one behind the other, or
-    // with the command key the first file's clip.
-    if (! forThisTrack.fileChannels.empty() && clipUnderDrop == nullptr)
-    {
-        if (onTracksEach)
-            ghosts.push_back(forThisTrack);
-        else
-            ghosts = dragged->asClipsInSequenceAt(*zoomHandler, pos);
-    }
-    length = PlayListDropGhost::endOf(ghosts, pos + length) - pos;
-
-    std::vector<std::vector<PlayListDropGhost>> tracksToCome;
-    for (size_t index = 1; index < filesOnTracks.size(); ++index)
-        tracksToCome.push_back({ filesOnTracks[index] });
-    length = PlayListDropGhost::endOf(filesOnTracks, pos + length) - pos;
-    setTracksToCome(std::move(tracksToCome));
     dragged->whileHovering(onTracksEach, [safeThis = juce::Component::SafePointer<AudioTrackComponent>(this), files, x, y]
     {
         if (safeThis != nullptr)
             safeThis->fileDragMove(files, x, y);
     });
-    setDraggedGhosts(std::move(ghosts));
+
+    if (onTracksEach)
+    {
+        // With the command key a track for each file: this one takes the
+        // first, the tracks below it one each of the others, and the
+        // files there is no track for get a new one each at the end of
+        // the list. Those the list shows.
+        const auto filesOnTracks = dragged->asClipsOnTracksAt(*zoomHandler, pos);
+        if (filesOnTracks.empty())
+        {
+            setDropTarget(-1);
+            setDraggedGhosts({});
+        }
+        else
+        {
+            showFileToCome(filesOnTracks.front());
+        }
+
+        const auto& tracks = audioTrack->getAudioTrackContainer().getAudioTracks();
+        const auto fromThisOn = std::distance(std::find(tracks.begin(), tracks.end(), audioTrack), tracks.end());
+        const auto tracksBelow = static_cast<size_t>(std::max<std::ptrdiff_t>(0, fromThisOn - 1));
+
+        std::vector<PlayListDropGhost> forLanesBelow;
+        std::vector<std::vector<PlayListDropGhost>> tracksToCome;
+        for (size_t index = 1; index < filesOnTracks.size(); ++index)
+        {
+            if (index <= tracksBelow)
+                forLanesBelow.push_back(filesOnTracks[index]);
+            else
+                tracksToCome.push_back({ filesOnTracks[index] });
+        }
+        setFilesOnLanesBelow(forLanesBelow);
+        setTracksToCome(std::move(tracksToCome));
+
+        length = PlayListDropGhost::endOf(filesOnTracks, pos + length) - pos;
+    }
+    else
+    {
+        setFilesOnLanesBelow({});
+        setTracksToCome({});
+
+        // On a clip the files become further channels of it, and no clip
+        // is made: that clip is marked, with what it gets. On empty
+        // timeline: a clip for each file, one behind the other.
+        if (draggedFilesGhost.fileChannels.empty())
+        {
+            setDropTarget(-1);
+            setDraggedGhosts({});
+        }
+        else if (audioTrack->getPlayListContainer()->itemAtAbsolutePosition(pos, audium::clocks) != nullptr)
+        {
+            showFileToCome(draggedFilesGhost, dragged->getNumAudioFiles() > 1);
+        }
+        else
+        {
+            auto ghosts = dragged->asClipsInSequenceAt(*zoomHandler, pos);
+            length = PlayListDropGhost::endOf(ghosts, pos + length) - pos;
+            setDropTarget(-1);
+            setDraggedGhosts(std::move(ghosts));
+        }
+    }
 
     zoomHandler->getSnapToGridHandler()->publishRange({ pos, pos + length });
+}
+
+void AudioTrackComponent::showFileToCome (const PlayListDropGhost& file, bool more)
+{
+    auto playList = audioTrack->getPlayListContainer();
+    auto* clipUnderDrop = playList->itemAtAbsolutePosition(file.startClocks, audium::clocks);
+
+    if (clipUnderDrop == nullptr)
+    {
+        setDropTarget(-1);
+        setDraggedGhosts({ file });
+        return;
+    }
+
+    const auto numChannels = static_cast<int>(file.fileChannels.size());
+    auto label = "+ " + juce::String(numChannels) + (numChannels == 1 ? " channel: " : " channels: ") + file.name;
+    if (more)
+        label += ", ...";
+    setDropTarget(playList->getPlayListItemIndex(clipUnderDrop), label);
+    setDraggedGhosts({});
+}
+
+void AudioTrackComponent::setFilesOnLanesBelow (const std::vector<PlayListDropGhost>& files)
+{
+    // the rows of the tracks below this one, as far as the list has them
+    // in view: a row out of view has no lane to show anything
+    std::vector<juce::Component::SafePointer<AudioTrackComponent>> lanes;
+    if (auto* list = files.empty() ? nullptr : findParentComponentOfClass<AudioTrackListBox>())
+    {
+        const auto& tracks = audioTrack->getAudioTrackContainer().getAudioTracks();
+        const auto row = static_cast<int>(std::distance(tracks.begin(), std::find(tracks.begin(), tracks.end(), audioTrack)));
+
+        for (size_t index = 0; index < files.size(); ++index)
+        {
+            if (auto* lane = dynamic_cast<AudioTrackComponent*>(list->getComponentForRowNumber(row + 1 + static_cast<int>(index))))
+            {
+                lane->showFileToCome(files[index]);
+                lanes.push_back(lane);
+            }
+        }
+    }
+
+    // those that showed one before and get none now
+    for (auto& lane : lanesBelowWithFiles)
+    {
+        if (lane != nullptr && std::find(lanes.begin(), lanes.end(), lane) == lanes.end())
+        {
+            lane->setDropTarget(-1);
+            lane->setDraggedGhosts({});
+        }
+    }
+    lanesBelowWithFiles = std::move(lanes);
+}
+
+void AudioTrackComponent::keepFilesOnLanesBelowUntilLayout()
+{
+    for (auto& lane : lanesBelowWithFiles)
+    {
+        if (lane != nullptr)
+        {
+            lane->keepDraggedGhostsUntilLayout();
+            lane->setDropTarget(-1);
+        }
+    }
+    lanesBelowWithFiles.clear();
 }
 
 void AudioTrackComponent::setTracksToCome (std::vector<std::vector<PlayListDropGhost>> tracks)
@@ -434,6 +519,7 @@ void AudioTrackComponent::fileDragExit (const juce::StringArray& files)
         dragged->stopHovering();
     setDraggedGhosts({});
     setDropTarget(-1);
+    setFilesOnLanesBelow({});
     setTracksToCome({});
     AudioTrackBaseComponent::fileDragExit(files);
 }
@@ -443,6 +529,7 @@ void AudioTrackComponent::filesDropped (const juce::StringArray& filenames, int 
     // the clip to come stays until the lane has laid the real one out;
     // where the drop makes none, the next layout takes it away as well
     keepDraggedGhostsUntilLayout();
+    keepFilesOnLanesBelowUntilLayout();
     setDropTarget(-1);
     if (auto* dragged = DraggedAudioFiles::of(*this))
         dragged->forget();
@@ -516,6 +603,7 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
         // as files from outside: the clips to come stay until the lane has
         // laid the real ones out
         keepDraggedGhostsUntilLayout();
+        keepFilesOnLanesBelowUntilLayout();
         setDropTarget(-1);
         if (auto* dragged = DraggedAudioFiles::of(*this))
             dragged->forget();

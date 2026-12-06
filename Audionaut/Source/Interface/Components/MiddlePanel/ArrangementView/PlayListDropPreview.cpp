@@ -173,6 +173,9 @@ void DraggedAudioFiles::timerCallback()
         // the key went down or up under a resting mouse
         if (showAgain != nullptr && onTracksEach() != shownOnTracksEach)
         {
+            // taken as shown, should it not say so itself: it is not
+            // asked with every tick
+            shownOnTracksEach = onTracksEach();
             const auto again = showAgain;   // it sets itself anew
             again();
         }

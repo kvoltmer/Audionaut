@@ -256,7 +256,8 @@ the one-gesture crossfade UX on top:
 - [ ] **Tracks made by one drop of several files should become a group.**
   Decided 2026-12-06 (PR #307): several files dragged in with the Command
   key get a track each (`ImportPlacement::separateTracks`; on a lane the
-  first file goes onto that track). The tracks are independent for now;
+  files go onto that track and the ones below it, new tracks for the
+  rest). The tracks are independent for now;
   grouping them is to be handled later.
 
 ## Playback / time stretch — follow-ups (found 2026-09-21 in PR #105)

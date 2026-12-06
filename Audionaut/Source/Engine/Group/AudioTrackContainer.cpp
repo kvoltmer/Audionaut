@@ -602,13 +602,27 @@ int AudioTrackContainer::importAudioFiles(const juce::StringArray& filenames,
             removeIfEmpty(audioTrack, imported);
         }
         else {
-            // a target track takes the first file that lands, as it takes
-            // a single one; every other file gets a track of its own
+            // A target track takes the first file that lands, as it takes
+            // a single one, and each track below it the next one. Where
+            // the tracks end, every file gets a new track of its own.
+            std::vector<std::shared_ptr<AudioTrack>> tracksFromTarget;
+            if (targetTrack != nullptr) {
+                tracksFromTarget.assign(std::find(audioTracks.begin(), audioTracks.end(), targetTrack), audioTracks.end());
+                if (tracksFromTarget.empty())
+                    tracksFromTarget.push_back(targetTrack);
+            }
+
+            size_t next = 0;
             for (auto& filename : filenames) {
-                auto audioTrack = imported == 0 ? trackForFiles() : newTrack();
+                const auto isNew = next >= tracksFromTarget.size();
+                auto audioTrack = isNew ? newTrack() : tracksFromTarget[next];
                 auto added = audioTrack->addAudioFiles({filename}, position, collectError, false) ? 1 : 0;
                 imported += added;
-                removeIfEmpty(audioTrack, added);
+
+                if (isNew && added == 0)
+                    deleteAudioTrack(audioTrack.get());
+                else if (! isNew && added > 0)
+                    ++next;   // a file that fails leaves the track to the next one
             }
         }
         return imported > 0;

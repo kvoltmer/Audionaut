@@ -329,7 +329,8 @@ public:
      * @param callback Receives the files that could not be imported, if any.
      * @param targetTrack An existing track to import into instead of new tracks.
      *        With separateTracks it takes the first file, as it takes a single
-     *        one, and each further file gets a new track.
+     *        one, and the tracks below it one each of the further files; files
+     *        there is no track for get a new one each.
      * @param undo False when the caller makes the undo step itself.
      * @return The number of files imported.
      */

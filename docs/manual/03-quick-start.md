@@ -33,8 +33,11 @@ system's file manager, or from Audionaut's own **File Browser** (*View → Open
 File Browser*), which starts in your Music folder and supports
 multi-selection. Files dragged in together land on one track, a clip each,
 one behind the other. Hold **Cmd** while dragging to give each file a track
-of its own instead, all starting at the same position. The arrangement shows
-the clips and tracks a drop will make while you drag.
+of its own instead, all starting at the same position: dropped on a track,
+the files go onto that track and the ones below it, and new tracks are made
+for the files that are left; dropped below the last track, every file gets a
+new track. The arrangement shows the clips and tracks a drop will make while
+you drag.
 
 If automatic analysis is enabled (*Settings → Analysis*), Audionaut starts
 analysing new material in the background right away — this powers the Auto

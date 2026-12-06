@@ -70,6 +70,7 @@ public:
     void show (std::vector<Track> newTracks)
     {
         stopTimer();
+        waitingFor = WaitingFor::nothing;
 
         if (newTracks != tracks)
         {
@@ -85,11 +86,20 @@ public:
     void hide()
     {
         stopTimer();
+        waitingFor = WaitingFor::nothing;
         setVisible (false);
         tracks.clear();
         caches.clear();
         releaseThumbnails();
-        list.setAdditionalSpaceAtBottom (0);   // see layOut()
+
+        // The room the list was given (layOut) goes shortly: a drag that
+        // only moves on to the next lane has them shown again at once,
+        // and the list is not laid out twice for it.
+        if (list.getAdditionalSpaceAtBottom() > 0)
+        {
+            waitingFor = WaitingFor::roomToGo;
+            startTimer (150);
+        }
     }
 
     /// The drop is made: they stay until the list has the rows of the real
@@ -101,6 +111,7 @@ public:
             return;
 
         ticksLeft = 30;
+        waitingFor = WaitingFor::rows;
         startTimerHz (30);
     }
 
@@ -236,9 +247,24 @@ private:
         for (const auto& track : tracks)
             height += headerHeight + rowsOf (track) * rowHeight;
 
-        const auto room = content->getHeight() - list.getAdditionalSpaceAtBottom() - top;
-        list.setAdditionalSpaceAtBottom (height - room);
+        list.setAdditionalSpaceAtBottom (std::max (height - spaceBelowRows(), spaceInView()));
         setBounds (0, top, content->getWidth(), height);
+    }
+
+    /// The room the list has below its last row by itself.
+    int spaceBelowRows() const
+    {
+        auto* model = list.getModel();
+        return model != nullptr ? model->getExtraSpaceAtBottom() : 0;
+    }
+
+    /// How much of the room the list was given is in view, as far as the
+    /// list is scrolled: taking that away would move the view.
+    int spaceInView() const
+    {
+        auto* viewport = list.getViewport();
+        const auto viewBottom = viewport->getViewPositionY() + viewport->getMaximumVisibleHeight();
+        return std::max (0, viewBottom - (list.getAllRowsHeight() + spaceBelowRows()));
     }
 
     std::shared_ptr<audium::AudioThumbnail> thumbnailFor (const juce::String& key,
@@ -270,8 +296,21 @@ private:
 
     void timerCallback() override
     {
-        if (list.getAllRowsHeight() != top || --ticksLeft <= 0)
-            hide();
+        if (waitingFor == WaitingFor::rows)
+        {
+            if (list.getAllRowsHeight() != top || --ticksLeft <= 0)
+                hide();
+            return;
+        }
+
+        // The room the list was given goes, but not from under the view:
+        // what of it is scrolled to stays until the list is scrolled back.
+        const auto left = std::min (list.getAdditionalSpaceAtBottom(), spaceInView());
+        list.setAdditionalSpaceAtBottom (left);
+        if (left > 0)
+            startTimer (100);
+        else
+            stopTimer();
     }
 
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
@@ -281,6 +320,8 @@ private:
     std::vector<Track> tracks;
     int top = 0;
     int ticksLeft = 0;
+    enum class WaitingFor { nothing, rows, roomToGo };   // what the timer runs for
+    WaitingFor waitingFor = WaitingFor::nothing;
 
     std::map<juce::String, std::shared_ptr<audium::AudioThumbnail>> thumbnails;
     std::map<std::tuple<int, int, int>, audium::AudioThumbnail::DrawCache> caches;   // by track, clip and row
@@ -518,6 +559,9 @@ void AudioTrackListBox::itemDragEnter (const SourceDetails &dragSourceDetails)
 void AudioTrackListBox::itemDragMove (const SourceDetails &dragSourceDetails)
 {
     if (isOverRuler(dragSourceDetails.localPosition.y)) {
+        // nothing to show again here when the key changes
+        if (auto* dragged = DraggedAudioFiles::of (*this))
+            dragged->stopHovering();
         hideTracksToCome();
         return;
     }

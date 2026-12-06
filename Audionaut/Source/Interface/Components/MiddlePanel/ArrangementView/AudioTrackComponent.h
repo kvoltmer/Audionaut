@@ -150,6 +150,16 @@ private:
     /// by the track list below its last track; none takes them away.
     void setTracksToCome (std::vector<std::vector<PlayListDropGhost>> tracks);
     bool showsTracksToCome = false;   // this lane has the list show some
+
+    /// One file of a drag as this lane takes it: the clip to come on
+    /// empty timeline, or the clip under it marked with what it gets
+    /// (`more`: further files go into it as well).
+    void showFileToCome (const PlayListDropGhost& file, bool more = false);
+    /// The lanes below this one that show a file each of the drag over
+    /// this one (a track for each file): theirs are this lane's to end.
+    std::vector<juce::Component::SafePointer<AudioTrackComponent>> lanesBelowWithFiles;
+    void setFilesOnLanesBelow (const std::vector<PlayListDropGhost>& files);
+    void keepFilesOnLanesBelowUntilLayout();   // a drop of what they show is made next
     void setDraggedGhosts(std::vector<PlayListDropGhost> ghosts);
     void keepDraggedGhostsUntilLayout();   // a drop of what they show is made next
 
