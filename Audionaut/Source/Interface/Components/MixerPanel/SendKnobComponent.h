@@ -95,7 +95,7 @@ public:
     {
         g.setColour (findColour (audium::defaultTextColourId).withAlpha (0.85f));
         g.setFont (juce::FontOptions (8.0f));
-        g.drawText (auxName, getLocalBounds().removeFromTop (MixerLayout::knobNameHeight), juce::Justification::centred, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, auxName, getLocalBounds().removeFromTop (MixerLayout::knobNameHeight), juce::Justification::centred);
     }
 
     void resized() override

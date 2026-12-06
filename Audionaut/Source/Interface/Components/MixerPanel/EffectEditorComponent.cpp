@@ -125,6 +125,7 @@ EffectEditorComponent::EffectEditorComponent (MixerContext context_, InsertChain
         cell->value = std::make_unique<juce::Label>();
         cell->value->setJustificationType (juce::Justification::centred);
         cell->value->setFont (juce::FontOptions (10.0f));
+        cell->value->getProperties().set (AudiumLookAndFeel::valueLabelProperty, true);
         cell->value->setColour (juce::Label::textColourId, findColour (audium::defaultTextColourId).withAlpha (0.7f));
         cell->value->setEditable (false, true, false);
         cell->value->onTextChange = [cellPtr]
@@ -401,7 +402,7 @@ void EffectEditorComponent::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (10.0f));
     for (const auto& cell : cells)
         if (cell->shown)
-            g.drawText (cell->name, cell->nameArea, juce::Justification::centredBottom, true);
+            AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, cell->name, cell->nameArea, juce::Justification::centredBottom);
 
     if (meterShown)
         paintMeter (g);
