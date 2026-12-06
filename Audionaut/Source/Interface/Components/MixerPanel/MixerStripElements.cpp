@@ -288,6 +288,7 @@ void StripButtons::resized()
 StripLevelReadout::StripLevelReadout (juce::Slider& fader_) : fader (fader_)
 {
     setFont (AudiumLookAndFeel::withTabularFigures (juce::FontOptions (10.0f)));
+    getProperties().set (AudiumLookAndFeel::valueLabelProperty, true);
     setJustificationType (juce::Justification::centred);
     setEditable (true, false, false);
     setColour (juce::Label::textWhenEditingColourId, juce::Colours::white);

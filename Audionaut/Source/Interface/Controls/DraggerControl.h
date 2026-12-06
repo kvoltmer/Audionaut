@@ -61,10 +61,19 @@ public:
     {
         g.setFont (getLabelFont());
 
-        const auto label = AudiumLookAndFeel::withMiddleEllipsis (fullLabel, g.getCurrentFont(),
-                                                                  (float) getWidth() - 2.0f * labelLeftInset);
+        // shortening measures the text several times over, so it is done once per text and width and kept:
+        // a paint of the arrangement draws every clip in sight, most of them unchanged
+        if (shownLabel.fullLabel != fullLabel || shownLabel.controlWidth != getWidth())
+        {
+            shownLabel.fullLabel = fullLabel;
+            shownLabel.controlWidth = getWidth();
+            shownLabel.label = AudiumLookAndFeel::withMiddleEllipsis (fullLabel, g.getCurrentFont(),
+                                                                      (float) getWidth() - 2.0f * labelLeftInset);
+            shownLabel.labelWidth = GlyphArrangement::getStringWidth (g.getCurrentFont(), shownLabel.label);
+        }
 
-        auto labelWidth = GlyphArrangement::getStringWidth (g.getCurrentFont(), label);
+        const auto& label = shownLabel.label;
+        const auto labelWidth = shownLabel.labelWidth;
 
         juce::Rectangle<int> bonds((int) labelLeftInset,
                                    labelTopInset,
@@ -266,6 +275,15 @@ protected:
 
     // Result of the last afterPositionCommit() - names the undo step.
     bool crossfaded = false;
+
+    // The label as paintLabel() last drew it, for the text and the width of the control it was shortened to.
+    struct ShownLabel
+    {
+        juce::String fullLabel, label;
+        int controlWidth = -1;
+        float labelWidth = 0.0f;
+    };
+    ShownLabel shownLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DraggerControl)
 };

@@ -241,35 +241,88 @@ SCENARIO ("Text too wide gets its ellipsis in the middle", "[interface][lookandf
         }
     }
 
-    GIVEN ("no room at all")
+    GIVEN ("room for the ellipsis and no more")
     {
         THEN ("the ellipsis alone is left")
         {
-            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, 1.0f) == ellipsis);
+            const auto ellipsisWidth = GlyphArrangement::getStringWidth (font, ellipsis);
+
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, ellipsisWidth) == ellipsis);
+        }
+    }
+
+    GIVEN ("no room even for the ellipsis")
+    {
+        THEN ("nothing is left, so nothing is drawn beyond the place")
+        {
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, 1.0f).isEmpty());
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, 0.0f).isEmpty());
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, -5.0f).isEmpty());
         }
     }
 
     GIVEN ("a label of one line that is too narrow for its text")
     {
+        const Colour textColour (Colours::white);
+
         Label label ({}, text);
         label.setFont (font);
-        label.setColour (Label::textColourId, Colours::white);
+        label.setColour (Label::textColourId, textColour);
+        label.setColour (Label::backgroundColourId, Colours::transparentBlack);   // the text is all that is drawn
+        label.setColour (Label::outlineColourId, Colours::transparentBlack);
+        label.setJustificationType (Justification::centredLeft);
         label.setSize (roundToInt (fullWidth * 0.5f), 20);
 
-        THEN ("its text is drawn from one end of the label to the other")
-        {
-            const auto image = label.createComponentSnapshot (label.getLocalBounds(), true, 1.0f);
-            const auto inked = [&image] (Rectangle<int> area)
-            {
-                for (int y = area.getY(); y < area.getBottom(); ++y)
-                    for (int x = area.getX(); x < area.getRight(); ++x)
-                        if (image.getPixelAt (x, y).getAlpha() > 0)
-                            return true;
-                return false;
-            };
+        const auto textArea = label.getBorderSize().subtractedFrom (label.getLocalBounds());
 
-            REQUIRE (inked (label.getLocalBounds().removeFromLeft (20)));
-            REQUIRE (inked (label.getLocalBounds().removeFromRight (20)));
+        const auto snapshot = [&label] { return label.createComponentSnapshot (label.getLocalBounds(), true, 1.0f); };
+
+        // what the label has to look like: the given text drawn in its text area
+        const auto drawn = [&] (const String& line, bool endEllipsis)
+        {
+            Image image (Image::ARGB, label.getWidth(), label.getHeight(), true);
+            Graphics g (image);
+            g.setColour (textColour);
+            g.setFont (font);
+            g.drawText (line, textArea, Justification::centredLeft, endEllipsis);
+            return image;
+        };
+
+        const auto same = [] (const Image& a, const Image& b)
+        {
+            if (a.getBounds() != b.getBounds())
+                return false;
+
+            for (int y = 0; y < a.getHeight(); ++y)
+                for (int x = 0; x < a.getWidth(); ++x)
+                    if (a.getPixelAt (x, y) != b.getPixelAt (x, y))
+                        return false;
+            return true;
+        };
+
+        const auto blank = Image (Image::ARGB, label.getWidth(), label.getHeight(), true);
+        const auto middleCut = drawn (AudiumLookAndFeel::withMiddleEllipsis (text, font, (float) textArea.getWidth()), false);
+        const auto endCut = drawn (text, true);
+
+        REQUIRE_FALSE (same (middleCut, blank));
+        REQUIRE_FALSE (same (middleCut, endCut));
+
+        THEN ("it shows the text with the ellipsis in the middle, not cut at the end")
+        {
+            REQUIRE (same (snapshot(), middleCut));
+        }
+
+        WHEN ("it is a value label")
+        {
+            label.getProperties().set (AudiumLookAndFeel::valueLabelProperty, true);
+
+            THEN ("its text is not cut in the middle")
+            {
+                const auto image = snapshot();
+
+                REQUIRE_FALSE (same (image, blank));
+                REQUIRE_FALSE (same (image, middleCut));
+            }
         }
     }
 

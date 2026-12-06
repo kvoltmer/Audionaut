@@ -237,7 +237,7 @@ void AudiumLookAndFeel::drawLabel (Graphics& g, Label& label)
     // one line whatever its height, as it is while being edited (the track name in a tall channel strip header)
     const auto wraps = (lines > 1 && ! label.isEditable()) || label.getText().containsAnyOf ("\r\n");
 
-    if (label.isBeingEdited() || wraps)
+    if (label.isBeingEdited() || wraps || label.getProperties().contains (valueLabelProperty))
     {
         LookAndFeel_V4::drawLabel (g, label);
         return;
@@ -261,6 +261,9 @@ String AudiumLookAndFeel::withMiddleEllipsis (const String& text, const Font& fo
         return text;
 
     const String ellipsis (CharPointer_UTF8 ("\xe2\x80\xa6"));
+
+    if (GlyphArrangement::getStringWidth (font, ellipsis) > maxWidth)
+        return {};
 
     // the text with `kept` of its characters left, the spaces next to the ellipsis dropped
     const auto shortened = [&] (int kept)
@@ -381,6 +384,7 @@ Label* AudiumLookAndFeel::createSliderTextBox (Slider& slider)
     // Slider text boxes are numeric by definition, and the transport ones update
     // during playback, so they all want tabular figures.
     l->setFont (withTabularFigures (juce::FontOptions ((float) fontSize)));
+    l->getProperties().set (valueLabelProperty, true);
     return l;
 }
 
