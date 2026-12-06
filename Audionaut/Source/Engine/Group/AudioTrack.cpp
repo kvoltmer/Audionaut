@@ -638,7 +638,8 @@ void AudioTrack::deleteUnusedResourceGroups()
 bool AudioTrack::addAudioFiles(const juce::StringArray& filenames,
                                double position,
                                std::function<void (std::string)> callback,
-                               bool undo)
+                               bool undo,
+                               bool ontoClipAtPosition)
 {
     auto addFiles = [&]
     {
@@ -647,9 +648,11 @@ bool AudioTrack::addAudioFiles(const juce::StringArray& filenames,
 
         bool subGroupCreated = false;
 
-        if (auto playListItem = getPlayListContainer()->itemAtAbsolutePosition(position,
-                                                                               audium::clocks)) {
-            resourceGroup = playListItem->getRegion()->getResourceGroup();
+        if (ontoClipAtPosition) {
+            if (auto playListItem = getPlayListContainer()->itemAtAbsolutePosition(position,
+                                                                                   audium::clocks)) {
+                resourceGroup = playListItem->getRegion()->getResourceGroup();
+            }
         }
 
         if (resourceGroup == nullptr) {
@@ -821,69 +824,66 @@ std::vector<DspClipData> AudioTrack::getDspClipVector() const
 
 void AudioTrack::dropSelectedAudioRegions(PlayListPlace place, int itemIndex)
 {
-    auto selectedObjects = getSelectionManager()->getSelectedObjects();
-
     std::vector<std::shared_ptr<AudioRegion>> regions;
-    for (auto object : selectedObjects) {
-        if (auto region = std::dynamic_pointer_cast<AudioRegion>(object)) {
-            
-            auto newRegion = region;
-            if (this != region->getAudioTrack().get()) {
-                // create new sub group
-                auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
-                newRegion = resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
-                                                                              resourceGroup,
-                                                                              region);
-            }
-
-            regions.push_back(newRegion);
-        }
-    }
+    for (const auto& region : getSelectedAudioRegions())
+        if (auto own = regionOfThisTrack(region))
+            regions.push_back(own);
 
     // the first at the place, each further one following the one before it
     if (! regions.empty())
         playListContainer->createPlayListItemsUI(regions, place, itemIndex);
 }
 
-std::vector<double> AudioTrack::getSelectedAudioRegionLengths() const
+std::shared_ptr<AudioRegion> AudioTrack::regionOfThisTrack(std::shared_ptr<AudioRegion> region)
 {
-    std::vector<double> lengths;
+    if (this == region->getAudioTrack().get())
+        return region;
+
+    // create new sub group
+    auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
+    return resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
+                                                                  resourceGroup,
+                                                                  region);
+}
+
+std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegions() const
+{
+    std::vector<std::shared_ptr<AudioRegion>> regions;
     for (const auto& object : getSelectionManager()->getSelectedObjects())
         if (auto region = std::dynamic_pointer_cast<AudioRegion>(object))
-            lengths.push_back(region->getRegionData(audium::clocks).getLength());
-    return lengths;
+            regions.push_back(region);
+    return regions;
+}
+
+std::vector<std::shared_ptr<AudioRegion>> AudioTrack::getSelectedAudioRegionsById() const
+{
+    // each region's id once: finding it goes through all the track's regions
+    std::vector<std::pair<int, std::shared_ptr<AudioRegion>>> byId;
+    for (const auto& region : getSelectedAudioRegions())
+        byId.emplace_back(getAudioRegionId(region), region);
+
+    std::stable_sort(byId.begin(), byId.end(),
+                     [](const auto& a, const auto& b) { return a.first < b.first; });
+
+    std::vector<std::shared_ptr<AudioRegion>> regions;
+    for (const auto& entry : byId)
+        regions.push_back(entry.second);
+    return regions;
 }
 
 bool AudioTrack::dropSelectedAudioRegions(double pos, audium::TimeContextType context)
 {
     // drop all selected regions
-    auto selectedObjects = getSelectionManager()->getSelectedObjects();
-    
-    std::vector<std::shared_ptr<AudioRegion>> selectedRegions;
-    for (auto object : selectedObjects) {
-        if (auto region = std::dynamic_pointer_cast<AudioRegion>(object)) {
-            selectedRegions.push_back(region);
-        }
-    }
+    const auto selectedRegions = getSelectedAudioRegionsById();
 
     if (selectedRegions.empty())
         return false;
-    // sort selected regions by id
-    std::sort(selectedRegions.begin(), selectedRegions.end(),
-              [this](const std::shared_ptr<AudioRegion> i1, const std::shared_ptr<AudioRegion> i2)
-              {
-        return (getAudioRegionId(i1) < getAudioRegionId(i2));
-    });
-    
-    for (auto region : selectedRegions) {
-        if (this != region->getAudioTrack().get()) {
-            // create new sub group
-            auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
-            region = resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
-                                                                       resourceGroup,
-                                                                       region);
-        }
-        
+
+    for (const auto& selected : selectedRegions) {
+        auto region = regionOfThisTrack(selected);
+        if (region == nullptr)
+            continue;   // no region of this track could be made of it
+
         getPlayListContainer()->createPlayListItemAtPositionUI(region, pos, context);
         pos += region->getRegionData(context).getLength();
     }
@@ -900,17 +900,16 @@ void AudioTrack::dropPlayListItem(std::shared_ptr<PlayListItem> item,
     auto region = item->getRegion();
     
     if (newPlayListItem) {
-        if (auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(region, pos, context)) {
-            newItem->getDynamics().copyFrom(item->getDynamics());
-            newItem->copySpeedFrom(*item);
+        // of this track: a clip of another track's play list brings its files along
+        if (auto ownRegion = regionOfThisTrack(region)) {
+            if (auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(ownRegion, pos, context)) {
+                newItem->getDynamics().copyFrom(item->getDynamics());
+                newItem->copySpeedFrom(*item);
+            }
         }
     }
     else if (this != region->getAudioTrack().get()) { // drag on different track -> create region and play list item
-        // create new sub group
-        auto resourceGroup = createNewResourceGroup(region->getResourceGroup());
-        if (auto newRegion = resourceGroup->getAudioRegionContainer()->createRegion(std::dynamic_pointer_cast<AudioTrack>(getSharedPtr()),
-                                                                               resourceGroup,
-                                                                               region)) {
+        if (auto newRegion = regionOfThisTrack(region)) {
             auto newItem = getPlayListContainer()->createPlayListItemAtPositionUI(newRegion, pos, context);
             newItem->getDynamics().copyFrom(item->getDynamics());
             newItem->copySpeedFrom(*item);

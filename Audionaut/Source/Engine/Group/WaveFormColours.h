@@ -27,6 +27,9 @@ public:
 
     static void resetWaveFormColour();
     static juce::Colour getNewWaveFormColour();
+    /// The colour getNewWaveFormColour() gives after `ahead` further calls,
+    /// without making one: the rotation stays where it is.
+    static juce::Colour peekWaveFormColour(int ahead);
 
     /// The two palettes the rotation runs through, for picking a colour by hand: the first few strong
     /// colours, then the pastels.
