@@ -286,6 +286,16 @@ const std::vector<CliCommandSpec>& getCliCommands()
           "at -1 and 1. Playback and export both follow it.",
           runTrackPan },
 
+        { "track-volume",
+          "track-volume <project.audium> [--track N] [--channel C] --gain G [--db] [--relative] [--json]",
+          "Sets the volume of channel strips (one track's, or all).",
+          "Sets the volume of the channel strips - the fader of the mixer and the channel view. Gain G "
+          "is linear (1 = unity) by default, decibels with --db. With --relative the strips change by "
+          "G from where they are (linear: times G; with --db: plus G dB) instead of being set to it. "
+          "Every strip of every track by default, those of track N with --track, one of them with "
+          "--channel C (0-based). Playback and export both follow it.",
+          runTrackVolume },
+
         { "add-insert",
           "add-insert <project.audium> (--track N | --aux A | --master) --type T [--at I] [--json]",
           "Adds an insert effect to a track, an aux bus or the master.",

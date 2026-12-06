@@ -98,6 +98,8 @@ clip-speed      set a clip's speed (ratio, semitones or target length)
 remove-track    remove a whole track (channels, clips and regions)
 remove-channel  remove one channel from a track
 track-pan       pan a track's channel strips (-1 left .. 1 right)
+track-volume    set the volume of channel strips (--gain G, --db, --relative;
+                all tracks, one with --track, one strip with --channel)
 add-insert      put an effect on a track, an aux bus or the master
 remove-insert   take an insert off a chain
 set-insert      set an insert's parameter, or bypass it
