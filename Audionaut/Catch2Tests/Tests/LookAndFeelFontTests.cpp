@@ -187,3 +187,91 @@ SCENARIO ("live numeric readouts use tabular figures", "[interface][lookandfeel]
 
     LookAndFeel::setDefaultLookAndFeel (nullptr);
 }
+
+// Text too wide for its place keeps its start and its end, the ellipsis in the
+// middle: of "Guitar DI take 12" and "Guitar DI take 13" the ends tell them apart.
+SCENARIO ("Text too wide gets its ellipsis in the middle", "[interface][lookandfeel][ellipsis]")
+{
+    const ScopedJuceInitialiser_GUI juceInit;
+
+    AudiumLookAndFeel lookAndFeel;
+    LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
+    const Font font (FontOptions (13.0f));
+    const String ellipsis (CharPointer_UTF8 ("\xe2\x80\xa6"));
+    const String text ("Guitar DI through the old amplifier take 12");
+    const auto fullWidth = GlyphArrangement::getStringWidth (font, text);
+
+    GIVEN ("room for the whole text")
+    {
+        THEN ("it stays as it is")
+        {
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, fullWidth) == text);
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis ({}, font, 0.0f).isEmpty());
+        }
+    }
+
+    GIVEN ("less room than the text needs")
+    {
+        THEN ("the start and the end stay, as much of them as fits")
+        {
+            for (const auto share : { 0.9f, 0.6f, 0.4f, 0.2f })
+            {
+                const auto maxWidth = fullWidth * share;
+                const auto shortened = AudiumLookAndFeel::withMiddleEllipsis (text, font, maxWidth);
+
+                REQUIRE (GlyphArrangement::getStringWidth (font, shortened) <= maxWidth);
+
+                const auto head = shortened.upToFirstOccurrenceOf (ellipsis, false, false);
+                const auto tail = shortened.fromFirstOccurrenceOf (ellipsis, false, false);
+
+                REQUIRE (shortened.contains (ellipsis));
+                REQUIRE (head.isNotEmpty());
+                REQUIRE (tail.isNotEmpty());
+                REQUIRE (text.startsWith (head));
+                REQUIRE (text.endsWith (tail));
+                REQUIRE (std::abs (head.length() - tail.length()) <= 2);   // even halves, but for a dropped space
+                REQUIRE (head == head.trimEnd());
+                REQUIRE (tail == tail.trimStart());
+
+                // no room left for much more: a few characters added at each end are too many
+                const auto longer = text.substring (0, head.length() + 3) + ellipsis + text.getLastCharacters (tail.length() + 3);
+                REQUIRE (GlyphArrangement::getStringWidth (font, longer) > maxWidth);
+            }
+        }
+    }
+
+    GIVEN ("no room at all")
+    {
+        THEN ("the ellipsis alone is left")
+        {
+            REQUIRE (AudiumLookAndFeel::withMiddleEllipsis (text, font, 1.0f) == ellipsis);
+        }
+    }
+
+    GIVEN ("a label of one line that is too narrow for its text")
+    {
+        Label label ({}, text);
+        label.setFont (font);
+        label.setColour (Label::textColourId, Colours::white);
+        label.setSize (roundToInt (fullWidth * 0.5f), 20);
+
+        THEN ("its text is drawn from one end of the label to the other")
+        {
+            const auto image = label.createComponentSnapshot (label.getLocalBounds(), true, 1.0f);
+            const auto inked = [&image] (Rectangle<int> area)
+            {
+                for (int y = area.getY(); y < area.getBottom(); ++y)
+                    for (int x = area.getX(); x < area.getRight(); ++x)
+                        if (image.getPixelAt (x, y).getAlpha() > 0)
+                            return true;
+                return false;
+            };
+
+            REQUIRE (inked (label.getLocalBounds().removeFromLeft (20)));
+            REQUIRE (inked (label.getLocalBounds().removeFromRight (20)));
+        }
+    }
+
+    LookAndFeel::setDefaultLookAndFeel (nullptr);
+}

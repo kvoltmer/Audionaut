@@ -6,6 +6,7 @@
 #include "MixerBusGroupComponent.h"
 
 #include "Interface/ColourIds.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -71,7 +72,7 @@ void MixerBusGroupComponent::paint (juce::Graphics& g)
         g.fillRect (area);
         g.setColour (findColour (audium::defaultTextColourId));
         g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        g.drawText (title, area.reduced (4, 0), juce::Justification::centredLeft, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, title, area.reduced (4, 0), juce::Justification::centredLeft);
     };
     if (numAux > 0) {
         drawBand (band.removeFromLeft (numAux * (busStripWidth + stripGap) - stripGap), 0, TRANS ("Aux"));

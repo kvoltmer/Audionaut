@@ -12,6 +12,7 @@
 #include "Interface/Controls/RegionSelector.h"
 #include "Engine/Resource/AudioResource.h"
 #include "Interface/ColourIds.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Undo/UndoablePlayListItemAction.h"
@@ -55,9 +56,13 @@ public:
 
     static juce::Font getLabelFont() { return juce::Font (juce::FontOptions (labelFontHeight)); }
 
-    void paintLabel (juce::Graphics& g, const juce::String label, const juce::String suffix = {})
+    /// The label, with the ellipsis in the middle when the control is too narrow for it.
+    void paintLabel (juce::Graphics& g, const juce::String fullLabel, const juce::String suffix = {})
     {
         g.setFont (getLabelFont());
+
+        const auto label = AudiumLookAndFeel::withMiddleEllipsis (fullLabel, g.getCurrentFont(),
+                                                                  (float) getWidth() - 2.0f * labelLeftInset);
 
         auto labelWidth = GlyphArrangement::getStringWidth (g.getCurrentFont(), label);
 

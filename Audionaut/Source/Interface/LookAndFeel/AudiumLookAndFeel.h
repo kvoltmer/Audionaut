@@ -49,6 +49,29 @@ public:
 
 
     
+    // Label
+    /// A label of one line whose text is too wide keeps the start and the end of it, with the ellipsis in the
+    /// middle, instead of being squashed or cut at the end. A label with room for several lines wraps as before,
+    /// unless it is editable: that one is a single line at any height.
+    void drawLabel (juce::Graphics& g, juce::Label& label) override;
+
+    /// `text` as it fits `maxWidth` in `font`: unchanged if it fits, otherwise as much of its start and its end
+    /// as there is room for (the start gets the odd character) with an ellipsis between them.
+    static juce::String withMiddleEllipsis (const juce::String& text, const juce::Font& font, float maxWidth);
+
+    /// One line of text in the context's font, shortened by withMiddleEllipsis when the area is too narrow.
+    static void drawTextWithMiddleEllipsis (juce::Graphics& g, const juce::String& text,
+                                            juce::Rectangle<int> area, juce::Justification justification);
+
+    // File browser
+    /// A row as the base class draws it, the file name shortened by withMiddleEllipsis to its place in the row:
+    /// a name too long keeps its extension in sight.
+    void drawFileBrowserRow (juce::Graphics& g, int width, int height,
+                             const juce::File& file, const juce::String& filename, juce::Image* icon,
+                             const juce::String& fileSizeDescription, const juce::String& fileTimeDescription,
+                             bool isDirectory, bool isItemSelected, int itemIndex,
+                             juce::DirectoryContentsDisplayComponent& component) override;
+
     // Combobox
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     void drawComboBox (juce::Graphics& g, int width, int height, bool,
