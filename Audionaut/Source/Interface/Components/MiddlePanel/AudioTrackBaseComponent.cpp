@@ -66,7 +66,7 @@ void AudioTrackBaseComponent::filesDropped (const StringArray& filenames, double
         // the clip follow each other from the first.
         using Placement = audium::AudioTrackContainer::ImportPlacement;
         const auto onClip = audioTrack->getPlayListContainer()->itemAtAbsolutePosition(position, audium::clocks) != nullptr;
-        const auto placement = DraggedAudioFiles::placement(onClip);
+        const auto placement = DraggedAudioFiles::placementAsShown(*this, onClip);
         if (placement == Placement::stackedChannels)
             audioTrack->addAudioFiles(filenames, position, callback, undo);
         else

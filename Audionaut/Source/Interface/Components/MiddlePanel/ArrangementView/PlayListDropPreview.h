@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -113,8 +114,11 @@ public:
 
     /// How a drop lays the files out: by that key a track each; without
     /// it one behind the other, or `onClip` (a clip under the drop takes
-    /// them all as channels).
-    static audium::AudioTrackContainer::ImportPlacement placement (bool onClip);
+    /// them all as channels). The key as the files were last shown by
+    /// (whileHovering), not as it is now: the drop makes what the drag
+    /// showed, also when the key went up or down with the mouse button.
+    /// Asked of the keyboard only where nothing shows them.
+    static audium::AudioTrackContainer::ImportPlacement placementAsShown (juce::Component& inside, bool onClip);
 
     /// Whoever shows the files under the drag says with every move how to
     /// show them again, and what of onTracksEach() it went by when it
@@ -140,7 +144,7 @@ private:
 
     juce::uint32 lastAskedMs = 0;       // by asClip()
     std::function<void()> showAgain;    // see whileHovering()
-    bool shownOnTracksEach = false;
+    std::optional<bool> shownOnTracksEach;   // none: nobody shows them
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DraggedAudioFiles)
 };

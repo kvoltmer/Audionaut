@@ -63,8 +63,10 @@ const PlayListDropGhost& DraggedAudioFiles::asClip (const juce::StringArray& fil
     if (files_ != files)
     {
         auto again = std::move (showAgain);   // the one hovering asks for other files
+        const auto shown = shownOnTracksEach;
         forget();
         showAgain = std::move (again);
+        shownOnTracksEach = shown;
         files = files_;
     }
     lastAskedMs = juce::Time::getMillisecondCounter();
@@ -138,10 +140,15 @@ bool DraggedAudioFiles::onTracksEach()
     return juce::ModifierKeys::getCurrentModifiersRealtime().isCommandDown();
 }
 
-audium::AudioTrackContainer::ImportPlacement DraggedAudioFiles::placement (bool onClip)
+audium::AudioTrackContainer::ImportPlacement DraggedAudioFiles::placementAsShown (juce::Component& inside, bool onClip)
 {
     using Placement = audium::AudioTrackContainer::ImportPlacement;
-    if (onTracksEach())
+
+    std::optional<bool> shown;
+    if (auto* dragged = of (inside))
+        shown = dragged->shownOnTracksEach;
+
+    if (shown.has_value() ? *shown : onTracksEach())
         return Placement::separateTracks;
     return onClip ? Placement::stackedChannels : Placement::backToBack;
 }
@@ -162,6 +169,7 @@ void DraggedAudioFiles::whileHovering (bool shownOnTracksEach_, std::function<vo
 void DraggedAudioFiles::stopHovering()
 {
     showAgain = nullptr;
+    shownOnTracksEach.reset();
 }
 
 void DraggedAudioFiles::timerCallback()
@@ -171,7 +179,7 @@ void DraggedAudioFiles::timerCallback()
     if (juce::Time::getMillisecondCounter() - lastAskedMs < keepMs)
     {
         // the key went down or up under a resting mouse
-        if (showAgain != nullptr && onTracksEach() != shownOnTracksEach)
+        if (showAgain != nullptr && shownOnTracksEach.has_value() && onTracksEach() != *shownOnTracksEach)
         {
             // taken as shown, should it not say so itself: it is not
             // asked with every tick
@@ -201,6 +209,7 @@ void DraggedAudioFiles::forget()
 {
     stopTimer();
     showAgain = nullptr;
+    shownOnTracksEach.reset();
     files.clear();
     numRead = 0;
     numAudio = 0;

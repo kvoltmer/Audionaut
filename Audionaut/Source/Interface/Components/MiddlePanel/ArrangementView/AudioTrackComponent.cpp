@@ -531,8 +531,8 @@ void AudioTrackComponent::filesDropped (const juce::StringArray& filenames, int 
     keepDraggedGhostsUntilLayout();
     keepFilesOnLanesBelowUntilLayout();
     setDropTarget(-1);
-    if (auto* dragged = DraggedAudioFiles::of(*this))
-        dragged->forget();
+    // forgotten after the drop: it goes by what the files were shown as
+    auto* dragged = DraggedAudioFiles::of(*this);
 
     // the tracks to come of the further files (with the command key)
     // stay until the list has their rows
@@ -545,6 +545,8 @@ void AudioTrackComponent::filesDropped (const juce::StringArray& filenames, int 
 
     const auto clipsBefore = audioTrack->getPlayListContainer()->getPlayListItems().size();
     AudioTrackBaseComponent::filesDropped(filenames, mouseX, mouseY);
+    if (dragged != nullptr)
+        dragged->forget();
 
     // no clip came of it (the files could not be opened): nothing to wait for
     if (audioTrack->getPlayListContainer()->getPlayListItems().size() == clipsBefore)
@@ -605,8 +607,8 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
         keepDraggedGhostsUntilLayout();
         keepFilesOnLanesBelowUntilLayout();
         setDropTarget(-1);
-        if (auto* dragged = DraggedAudioFiles::of(*this))
-            dragged->forget();
+        // forgotten after the drop: it goes by what the files were shown as
+        auto* dragged = DraggedAudioFiles::of(*this);
 
         juce::Component::SafePointer<AudioTrackListBox> list (findParentComponentOfClass<AudioTrackListBox>());
         if (list != nullptr)
@@ -616,6 +618,8 @@ void AudioTrackComponent::itemDropped (const SourceDetails &dragSourceDetails)
 
         const auto clipsBefore = audioTrack->getPlayListContainer()->getPlayListItems().size();
         filesDropped(filenames, pos, false);
+        if (dragged != nullptr)
+            dragged->forget();
         if (audioTrack->getPlayListContainer()->getPlayListItems().size() == clipsBefore)
             setDraggedGhosts({});
         if (list != nullptr && audioTrack->getAudioTrackContainer().getNumItems() == tracksBefore)

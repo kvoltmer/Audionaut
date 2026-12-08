@@ -40,6 +40,7 @@
  */
 class AudioTrackListBox::TracksToCome : public juce::Component,
                                         private juce::ChangeListener,
+                                        private juce::ScrollBar::Listener,
                                         private juce::Timer
 {
 public:
@@ -59,10 +60,12 @@ public:
           list (list_)
     {
         setInterceptsMouseClicks (false, false);   // the drag goes on to the list below
+        list.getViewport()->getVerticalScrollBar().addListener (this);
     }
 
     ~TracksToCome() override
     {
+        list.getViewport()->getVerticalScrollBar().removeListener (this);
         stopTimer();
         releaseThumbnails();
     }
@@ -163,7 +166,7 @@ private:
             const auto addBand = [&] (int row, std::shared_ptr<audium::AudioThumbnail> thumbnail, int sourceChannel)
             {
                 if (thumbnail != nullptr)
-                    bands.push_back ({ area.getY() + headerHeight + row * rowHeight, rowHeight, std::move (thumbnail), sourceChannel,
+                    bands.push_back ({ headerHeight + row * rowHeight, rowHeight, std::move (thumbnail), sourceChannel,
                                        &caches[{ trackIndex, static_cast<int> (index), row }] });
             };
 
@@ -259,10 +262,15 @@ private:
     }
 
     /// How much of the room the list was given is in view, as far as the
-    /// list is scrolled: taking that away would move the view.
+    /// list is scrolled: taking that away would move the view. None of it
+    /// while the list is not scrolled at all: the view stays at the top
+    /// then, however short the list gets.
     int spaceInView() const
     {
         auto* viewport = list.getViewport();
+        if (viewport->getViewPositionY() <= 0)
+            return 0;
+
         const auto viewBottom = viewport->getViewPositionY() + viewport->getMaximumVisibleHeight();
         return std::max (0, viewBottom - (list.getAllRowsHeight() + spaceBelowRows()));
     }
@@ -305,12 +313,29 @@ private:
 
         // The room the list was given goes, but not from under the view:
         // what of it is scrolled to stays until the list is scrolled back.
-        const auto left = std::min (list.getAdditionalSpaceAtBottom(), spaceInView());
+        const auto before = list.getAdditionalSpaceAtBottom();
+        const auto left = std::min (before, spaceInView());
         list.setAdditionalSpaceAtBottom (left);
-        if (left > 0)
-            startTimer (100);
-        else
+
+        if (left == 0)
+        {
+            waitingFor = WaitingFor::nothing;
             stopTimer();
+        }
+        else if (left < before)
+        {
+            startTimer (100);
+        }
+        else
+        {
+            stopTimer();   // the rest goes when the list is scrolled: scrollBarMoved()
+        }
+    }
+
+    void scrollBarMoved (juce::ScrollBar*, double) override
+    {
+        if (waitingFor == WaitingFor::roomToGo && ! isTimerRunning())
+            startTimer (100);
     }
 
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
@@ -454,7 +479,7 @@ void AudioTrackListBox::filesDropped (const juce::StringArray& filenames, double
         // a clip each, one behind the other on one new track; with the
         // command key each on a new track of its own
         const auto added = audiumEngine->getAudioTrackContainer()->importAudioFiles(filenames, position,
-                                                                                    DraggedAudioFiles::placement(false),
+                                                                                    DraggedAudioFiles::placementAsShown(*this, false),
                                                                                     callback, nullptr, undo);
         if (added == 0)
             hideTracksToCome();   // nothing came of it
@@ -502,18 +527,26 @@ void AudioTrackListBox::fileDragMove (const StringArray& files, int x, int y)
     // the tracks the drop makes, with the files as their clips; none over the ruler
     // the key is asked once, so what is shown is what is taken as shown
     const auto onTracksEach = DraggedAudioFiles::onTracksEach();
-    auto tracks = isOverRuler(y) ? std::vector<std::vector<PlayListDropGhost>>() : tracksOfFiles(files, start, onTracksEach);
+    const auto overRuler = isOverRuler(y);
+    auto tracks = overRuler ? std::vector<std::vector<PlayListDropGhost>>() : tracksOfFiles(files, start, onTracksEach);
     auto end = start + 0.01;
     for (const auto& clips : tracks)
         end = PlayListDropGhost::endOf(clips, end);
     showTracksToCome(std::move(tracks));
 
-    if (auto* dragged = DraggedAudioFiles::of (*this))
-        dragged->whileHovering(onTracksEach, [safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), files, x, y]
-        {
-            if (safeThis != nullptr)
-                safeThis->fileDragMove(files, x, y);
-        });
+    if (auto* dragged = DraggedAudioFiles::of (*this)) {
+        if (overRuler) {
+            // nothing is read or shown here, so nothing to show again
+            dragged->stopHovering();
+        }
+        else {
+            dragged->whileHovering(onTracksEach, [safeThis = juce::Component::SafePointer<AudioTrackListBox>(this), files, x, y]
+            {
+                if (safeThis != nullptr)
+                    safeThis->fileDragMove(files, x, y);
+            });
+        }
+    }
 
     Range<double> rangeInClocks(start, end);
     zoomHandler->getSnapToGridHandler()->publishRange(rangeInClocks);
