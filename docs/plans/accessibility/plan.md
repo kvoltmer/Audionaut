@@ -1,0 +1,255 @@
+# Screen reader and keyboard accessibility: phase 1 in five slices
+
+## Context
+
+Audionaut cannot be used with a screen reader.
+[#196](https://github.com/kvoltmer/Audionaut/issues/196) tracks making it work, NVDA on
+Windows 11 first. Nothing has been built yet. This document is the plan for the first of the
+three phases named there; it is up for discussion before any code is written.
+
+What the survey of the code found:
+
+- No control has an accessible title. Sliders, combo boxes and text editors read as
+  nothing; buttons read "S", "M", "I", "Disc". Every list and table row reads "Row N".
+- Keyboard focus starts on the main window and Tab cannot leave it. There is no
+  visible focus indicator.
+- Transport state and position are polled by timers; nothing is announced.
+- A value change that does not come from a mouse drag (keyboard, screen reader)
+  skips the undo step on faders and pans, is ignored by send knobs, and makes the
+  header position sliders jump.
+- Plain Left/Right are bound to Page Left/Right and would steal arrows from
+  focused controls.
+- JUCE's Windows announcement speaks through the Windows speech voice, not NVDA.
+- JUCE has no Linux accessibility backend. #196 says it has; that text is wrong.
+
+Decisions taken so far (2026-12-08), open to discussion:
+
+- **Phase 1 only** for now, as five small PRs. Phases 2 and 3 are
+  outlined at the end and not built now.
+- Announcements: **no JUCE patch.** Use JUCE's `postAnnouncement` as it is (on
+  Windows it speaks in the Windows voice, not NVDA's). Every announcement goes
+  through one Audionaut function, so the mechanism can be swapped in one place.
+  Whether that second voice is good enough is judged in the NVDA test.
+- Arrows **go to the focused control**; paging stays on Left/Right only when
+  nothing focused uses them, and also gets Alt+Left / Alt+Right.
+- Each slice is **checked with NVDA on Windows** by the maintainer, from the portable zip
+  ([#312](https://github.com/kvoltmer/Audionaut/pull/312)), before a test build is posted
+  to #196.
+
+Rules for all slices: new user-facing strings go through `TRANS()`; nothing changes for mouse
+users unless a slice says so.
+
+Paths below are under `Audionaut/Source/` unless they start with another folder.
+
+## Slice 1: names for every control and row
+
+Goal: NVDA and VoiceOver can read the whole non-arrangement UI. No behaviour change
+for mouse users.
+
+1. **Titles on standard widgets** with `setTitle(TRANS(...))`. Do not rename
+   components: the header and Assemble slider names carry font sizes that
+   `AudiumLookAndFeel::createSliderTextBox` parses.
+   - `Interface/Components/HeaderPanel/HeaderComponent.cpp`: tempo, bars, beats,
+     sixteenths sliders; Link button keeps its text.
+   - `ChannelView/ChannelComponent.cpp`, `MixerPanel/MixerStripElements.cpp`,
+     `MixerPanel/MixerBusStripComponent.cpp`: "Solo", "Mute", "Input monitor",
+     "Record enable", "Pan", "Volume", each with the track and channel in the
+     title ("Solo, Drums channel 1"). Refresh the title where the track name or
+     row number is assigned, and call `notifyAccessibilityEvent(titleChanged)`.
+   - `ChannelView/ChannelGroupHeaderComponent.h`: `DiscButton`s take their
+     existing tooltip as title ("Fold", "Size / Analysis").
+   - `MixerPanel/SendKnobComponent.h`: inner knob titled "Send to <aux>".
+   - `MixerPanel/EffectEditorComponent.cpp`: dial and key titled with
+     `cell->name`, which is only painted today.
+   - Dialogs: Assemble sliders and crossfade button, Import placement box, the
+     two thread-count boxes, Export combo boxes (an attached Label does not
+     title its owner in JUCE), New Region / New Audio Track text editors, Load
+     Simulator sliders.
+2. **Row names** by overriding `getNameForRow`:
+   - `Models/ChannelGroupListBoxModel`, `ChannelSubGroupListBoxModel`,
+     `AudioTrackListBoxModel`, `PlayListItemListBoxModel`: track name, "channel N".
+   - Table rows are named by the table, not the model: override `getNameForRow`
+     in `RegionTableListBox` and `PlayListTableListBox` (region name, start,
+     length; clip name or "gap", position) and in a small `TableListBox`
+     subclass for `Dialogs/PluginManagerComponent` (name, format, status).
+3. **Painted controls get a handler.** One new file
+   `Interface/Accessibility/AccessibleControls.h/.cpp` with small reusable
+   `juce::AccessibilityHandler` subclasses:
+   - a press-button handler (title callback + press action) for
+     `StripIo::RouteButton`, `StripName`, `MixerTrackGroupComponent::Band`,
+     `PlayListComponent::Header`, the insert slot rows (`InsertSlotListComponent`:
+     press = open editor; title says the effect name and "bypassed"), and the
+     colour swatches (`PaletteMenuItem`);
+   - a read-only value handler (role `progressBar` for `LoadMeter`; `LevelMeter`
+     and `StereoMeter` are set `setAccessible(false)`, a 60 Hz level is noise);
+   - `StripLevelReadout` gets the title "Volume" so "-6.0" has a meaning;
+   - `PlayListTableListBoxItem` reports the clip name it paints.
+   Decorative components (`RectangleMarker`, `PositionMarker`, `GridView`,
+   `ChannelsHeaderComponent`, `StemBandComponent`) are set not accessible.
+4. Remove the placeholder text "RegionComponent" painted behind the region table
+   (`RightPanel/RegionComponent.h:61-64`).
+
+Tests (`Audionaut/Catch2Tests/Tests/AccessibilityTests.cpp`, tag `[interface][accessibility]`):
+build components as `ExportAudioComponentTests.cpp` does (with `TestEngine`), call
+the public `createAccessibilityHandler()` directly (it works without a native
+window) and assert title, role, value string and actions; assert `getNameForRow`
+on each model. A sweep test walks `HeaderComponent` and a mixer strip and fails on
+any accessible Slider, ComboBox, TextEditor or Button with an empty title.
+
+## Slice 2: values that change without a mouse drag
+
+Goal: arrow keys and screen-reader "set value" do the same as a drag, with one undo
+step. This is a correctness fix that slice 3 depends on.
+
+- Add an `Interface/Controls/UndoableSliderEdit` helper: it wraps a slider's
+  `onValueChange` so that a change arriving outside `onDragStart`/`onDragEnd`
+  opens and closes the same undo bracket itself (coalescing repeats within a
+  short pause into one step). Apply it to `StripFader`, `StripPan`,
+  `MixerBusStripComponent` pan and fader, clip gain `SliderControl`, and the
+  effect dials.
+- `SendKnobComponent.h:197-205`: `dragged()` must accept a non-drag change.
+- `HeaderComponent.cpp:163-202`: the bars/beats/sixteenths sliders compute the
+  move from `lastValue`, which is only set on drag start; set it on every
+  change so a keyboard step moves the position by exactly one unit.
+- `Widgets/audium_ListBox.cpp`: `selectRow`, `scrollToEnsureRowIsOnscreen` and
+  Page Up/Down assume one fixed row height; use the per-row heights the fork
+  already sums in `getAllRowsHeight`.
+
+Tests: drive each slider with `setValue(..., sendNotificationSync)` and assert the
+engine value and exactly one undo step; list box test with mixed row heights.
+
+## Slice 3: Tab order, visible focus, arrow keys
+
+Goal: every control is reachable with Tab / Shift+Tab and the user can see where
+focus is.
+
+- **Entry point.** `Interface/Components/MainComponent` becomes a
+  `keyboardFocusContainer`, and `AudiumMainWindow` hands focus to it on
+  activation, so Tab leaves the window. Shortcuts keep working because the key
+  mapping listener sits on the window, above every focused child.
+- **Order.** Panels are keyboard focus containers in the order header, channel
+  column, arrangement track list, mixer, right panel, set with
+  `setExplicitFocusOrder` on the five panels only; inside a panel the JUCE
+  default (top to bottom, left to right) is right. F6 / Shift+F6 jump between
+  panels (new commands `focusNextPanel`, `focusPreviousPanel`).
+- **Sliders** get `setWantsKeyboardFocus(true)` (JUCE sliders do not take focus
+  by default); arrows and Page Up/Down then change the value through slice 2.
+- **Focus outline.** `AudiumLookAndFeel::createFocusOutlineForComponent` draws a
+  2 px outline in the accent colour; `setHasFocusOutline(true)` on focusable
+  controls. Shown only after keyboard use, so mouse users see no change (track
+  the last input type in `MainComponent`).
+- **Arrow keys.** In `AudiumMainWindow::makeCommands()` add Alt+Left / Alt+Right
+  to `pageLeft` / `pageRight`. Plain Left/Right stay as a second key; they only
+  reach the command when the focused control returns false from `keyPressed`,
+  which sliders, lists and text fields do not.
+- **Focus survives rebuilds.** `MiddlePanelComponent::createComponents()` and
+  `PlayListContainerComponent::createComponents()` destroy and recreate their
+  children. Before a rebuild record what was focused as (panel, track index,
+  channel index, control id); after it, focus the matching new control.
+- `StandardApplicationCommandIDs::deselectAll` is in the Edit menu but no target
+  registers it; register it in `AudiumMainWindow` (Escape) or remove the item.
+
+Tests: headless focus-order tests in the pattern of JUCE's own traverser tests
+(`createKeyboardFocusTraverser()->getAllComponents`), asserting panel order and
+that every slider and button of a strip is in it; a rebuild test for focus restore.
+
+## Slice 4: spoken transport and position
+
+Goal: the screen reader says what the transport does, and the position on request.
+
+- **One announcement function.** `Interface/Accessibility/Announcer.h`:
+  `announce(text, priority)` is the only caller of
+  `juce::AccessibilityHandler::postAnnouncement`, and takes a replaceable sink
+  (used by the tests, and the one place to change if the Windows voice turns
+  out to be unacceptable). `Submodules/JUCE` is not touched.
+- **`Interface/Accessibility/TransportAnnouncer`**, owned by `MainComponent`:
+  compares `PlayListScheduler::isPlaying / isRecording / isRecordingArmed` and
+  `getTransportLoop()->isLoopActive()` from the existing 60 Hz header timer and
+  posts "Playing", "Stopped", "Recording", "Record armed", "Loop on/off" on a
+  change only. It also listens to the `UndoManager` and says "Undo: Move Clip" /
+  "Redo: …" from `getUndoDescription()`.
+- **Position text.** One formatter in `Engine/Provider/TempoProvider`:
+  `positionToSpokenString(clocks)` → "1 minute 23 seconds, bar 12 beat 3"
+  (hours when needed). `ZoomHandler::secondsToFormattedString` keeps its ruler
+  format.
+- **New commands** in `AudiumCommandIDs.h` + `makeCommands()`:
+  `announcePosition`, `announceSelection` (range start, end, length),
+  `toggleRecordArm`, `toggleLoop`, `returnToStart`, and
+  `movePositionBackward` / `movePositionForward` (one grid step from
+  `SnapToGridHandler::getGridInSegments`, via
+  `PlayListScheduler::setAbsoluteStartPosition`), which speak the new position.
+- **Space starts an armed recording.** `playStop` calls only `startPlaying()`
+  while the Play button also records when armed (`HeaderComponent.cpp:74-83`);
+  move that logic into one function both use.
+
+Tests: formatter cases; `TransportAnnouncer` against a recording sink instead of
+`postAnnouncement` (state change → one message, no repeats while polling);
+command tests for position stepping.
+
+## Slice 5: shortcuts and the manual
+
+- Give every command a default key in `makeCommands()` /
+  `AudiumApplication::getCommandInfo`: the six commands that have none
+  (Cleanup Regions, Separate Stems, Create Aux Bus, Aux Buses, Plugin Manager,
+  Revert) and the new ones from slices 3 and 4. Proposed keys for the new ones:
+  position Ctrl/Cmd+Shift+P is taken, so `announcePosition` = Ctrl/Cmd+I,
+  `announceSelection` = Ctrl/Cmd+Shift+I is taken by Import → Ctrl/Cmd+Alt+I,
+  `toggleRecordArm` = R, `toggleLoop` = L, `returnToStart` = Home,
+  position step = , and . - all of these are proposals.
+- `docs/manual/10-shortcuts.md`: add the four shortcuts the code has and the
+  manual lacks (Loop Selection, Stretch Clip, Mixer, Right Panel), the new
+  ones, and a section "Using Audionaut with a screen reader" (Tab, F6, arrows
+  on sliders, the announce commands). Fix `docs/manual/05-concepts.md`, which
+  still says trimming retrims every clip using the region.
+- A test that fails when a command in `getAllCommands` has neither a default
+  key nor an entry in an explicit "no key" list.
+- An update to the text of #196: corrected "Current state" (no
+  Linux backend in JUCE) and what the test build covers.
+
+## Verification
+
+Per slice:
+
+1. `cmake -B build -S Audionaut/Catch2Tests && cmake --build build`, then
+   `./build/AudionautTests_artefacts/AudionautTests "[accessibility]"` and the
+   full suite.
+2. Build the app (Projucer resave when files were added) and check with
+   **VoiceOver** on macOS: Cmd+F5, then walk header → channel column → mixer →
+   right panel with Tab and VO keys; read each control's name and value.
+   Accessibility Inspector (Xcode tools) for names without a title.
+3. Windows portable zip from a manual `release-windows.yml` run on the slice branch
+   (#312), checked with **NVDA**: names (slice 1), arrows on
+   faders and one undo step each (2), Tab/F6 order and outline (3), spoken
+   transport (4) - here also judge the separate Windows voice that speaks the
+   announcements, and decide whether it is good enough.
+4. Only after slice 4 passes with NVDA: post a test build to #196.
+
+Regression watch for mouse users: no visible change in slices 1, 2, 4; slice 3
+adds the outline only after keyboard use, and Left/Right paging must still work
+with focus on the window.
+
+## Open questions
+
+- Is the separate Windows voice acceptable for announcements, or must they come from the
+  screen reader itself (which needs a change in JUCE or a workaround)?
+- Are the proposed keys in slice 5 free of clashes with NVDA's own commands?
+- Is F6 / Shift+F6 the right way to jump between panels for screen-reader users?
+- Which announcements are wanted, and which are noise (undo and redo, loop on and off)?
+
+## Not in phase 1
+
+- **Phase 2, the arrangement by keyboard.** Edit cursor = the scheduler's start
+  position (already exists). A `FocusedClip` value next to
+  `Engine/Selection/ClipOverlayTarget` that engine-selects the clip, so Delete,
+  Duplicate, Stretch and Auto Edit work unchanged. The move/trim commit logic
+  moves out of `Interface/Controls/DraggerControl` into an engine helper that
+  mouse and keyboard share; fades via `ClipDynamics` between
+  `PlayListItem::onDragStart/onDragEnd` (with a proper undo name; fade handles
+  log "Set Clip Gain" today). Range selection, region navigation as named
+  markers, split of the current clip only.
+- **Phase 3, the corpus workflow.** Region per sentence, export every region to
+  its own numbered file (no such feature exists; `PlayListItemExport` is the
+  base), time range in the export dialog.
+- macOS effect windows (`FloatingPanel_mac.mm`, native `NSPanel`) and hosted
+  plugin editors, which JUCE accessibility cannot see into.
+- Linux / Orca: needs an AT-SPI backend JUCE does not have.
