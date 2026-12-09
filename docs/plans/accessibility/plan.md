@@ -1,4 +1,4 @@
-# Screen reader and keyboard accessibility: phase 1 in five slices
+# Screen reader and keyboard accessibility: phase 1, quick wins first
 
 ## Context
 
@@ -24,7 +24,7 @@ What the survey of the code found:
 
 Decisions taken so far (2026-12-08), open to discussion:
 
-- **Phase 1 only** for now, as five small PRs. Phases 2 and 3 are
+- **Phase 1 only** for now, as six small PRs: a slice of quick wins first, then five more. Phases 2 and 3 are
   outlined at the end and not built now.
 - Announcements: **no JUCE patch.** Use JUCE's `postAnnouncement` as it is (on
   Windows it speaks in the Windows voice, not NVDA's). Every announcement goes
@@ -39,12 +39,64 @@ Decisions taken so far (2026-12-08), open to discussion:
 Rules for all slices: new user-facing strings go through `TRANS()`; nothing changes for mouse
 users unless a slice says so.
 
+## Feedback from #196 (2026-12-08) and what it changes
+
+The portable 1.8.1 was tried with NVDA; a second tester uses JAWS. One of the comments is
+AI-generated, as its author says, and partly wrong (it claims no command has a shortcut;
+about 35 do), so its points are taken where the code confirms them.
+
+- **The menu bar cannot be reached by keyboard on Windows**: Alt does nothing. Confirmed in
+  the code: the menu bar never takes focus and no key opens it. → slice 0.
+- **Shortcuts should be changeable by the user.** → its own issue,
+  [#314](https://github.com/kvoltmer/Audionaut/issues/314), independent of this plan;
+  slice 5 only sets defaults.
+- **A second voice for announcements is called a real problem** (in the AI-generated text
+  only, not yet confirmed by a tester). → the decision to use JUCE as it is stays for now,
+  but this is the first open question.
+- **Undo and redo should not be announced; record, play, stop and loop should.** → slice 4.
+- **F6 should say the name of the area it lands in.** → slice 3: panels get titles.
+- **Narrator and JAWS** as further screen readers to test with. → verification.
+- Ctrl+O "only asks to save the changes": that prompt appears only with unsaved changes, and
+  the system's file dialog follows once it is answered. Probably not a bug; to be asked.
+
 Paths below are under `Audionaut/Source/` unless they start with another folder.
+
+## Slice 0: quick wins
+
+Small changes with no design questions, each a few lines, that make the app usable to some
+degree before the larger slices. One PR.
+
+1. **Menu bar by keyboard (Windows, Linux).** A new command `focusMenuBar` on F10, and a tap
+   of Alt alone, in `Application/AudiumMainWindow.cpp`: it opens the first menu of the
+   window's `juce::MenuBarComponent` (`showMenu(0)`). Left/Right then switch menus, Up/Down
+   move inside one, and JUCE's menu items are already readable by screen readers. This alone
+   gives a keyboard user every command in the app.
+2. **Row names**: the `getNameForRow` overrides described in slice 1, item 2.
+3. **Titles on standard widgets**: the `setTitle` calls described in slice 1, item 1,
+   including "Solo", "Mute", "Input monitor" and "Fold" for the buttons that read "S", "M",
+   "I" and "Disc" today.
+4. **Recording from the keyboard.** Space starts an armed recording as the Play button does
+   (one shared function, see slice 4), and a `toggleRecordArm` command with a default key
+   arms the selected track's channels.
+5. **Manual**: the four shortcuts the code has and `docs/manual/10-shortcuts.md` lacks (Loop
+   Selection, Stretch Clip, Mixer, Right Panel).
+6. Remove the placeholder text "RegionComponent" painted behind the region table
+   (`RightPanel/RegionComponent.h:61-64`).
+
+Not a quick win, although it looks like one: letting Tab leave the window. It changes who
+holds keyboard focus and is only usable with the focus outline and the rebuild handling of
+slice 3.
+
+Tests: the title sweep and the row-name tests described in slice 1; a test that
+`focusMenuBar` is registered with F10 on builds that have the JUCE menu bar.
 
 ## Slice 1: names for every control and row
 
 Goal: NVDA and VoiceOver can read the whole non-arrangement UI. No behaviour change
 for mouse users.
+
+Items 1, 2 and 4 are built in slice 0; they are described here. What remains for this slice
+is item 3.
 
 1. **Titles on standard widgets** with `setTitle(TRANS(...))`. Do not rename
    components: the header and Assemble slider names carry font sizes that
@@ -131,7 +183,9 @@ focus is.
   column, arrangement track list, mixer, right panel, set with
   `setExplicitFocusOrder` on the five panels only; inside a panel the JUCE
   default (top to bottom, left to right) is right. F6 / Shift+F6 jump between
-  panels (new commands `focusNextPanel`, `focusPreviousPanel`).
+  panels (new commands `focusNextPanel`, `focusPreviousPanel`). Each panel is a titled
+  group ("Transport", "Tracks", "Arrangement", "Mixer", "Playlists and regions"), so the
+  screen reader says where F6 has landed.
 - **Sliders** get `setWantsKeyboardFocus(true)` (JUCE sliders do not take focus
   by default); arrows and Page Up/Down then change the value through slice 2.
 - **Focus outline.** `AudiumLookAndFeel::createFocusOutlineForComponent` draws a
@@ -166,8 +220,7 @@ Goal: the screen reader says what the transport does, and the position on reques
   compares `PlayListScheduler::isPlaying / isRecording / isRecordingArmed` and
   `getTransportLoop()->isLoopActive()` from the existing 60 Hz header timer and
   posts "Playing", "Stopped", "Recording", "Record armed", "Loop on/off" on a
-  change only. It also listens to the `UndoManager` and says "Undo: Move Clip" /
-  "Redo: …" from `getUndoDescription()`.
+  change only. Undo and redo are not announced: the user pressed the key and knows.
 - **Position text.** One formatter in `Engine/Provider/TempoProvider`:
   `positionToSpokenString(clocks)` → "1 minute 23 seconds, bar 12 beat 3"
   (hours when needed). `ZoomHandler::secondsToFormattedString` keeps its ruler
@@ -178,9 +231,9 @@ Goal: the screen reader says what the transport does, and the position on reques
   `movePositionBackward` / `movePositionForward` (one grid step from
   `SnapToGridHandler::getGridInSegments`, via
   `PlayListScheduler::setAbsoluteStartPosition`), which speak the new position.
-- **Space starts an armed recording.** `playStop` calls only `startPlaying()`
-  while the Play button also records when armed (`HeaderComponent.cpp:74-83`);
-  move that logic into one function both use.
+- **Space starts an armed recording** (built in slice 0). `playStop` calls only
+  `startPlaying()` while the Play button also records when armed
+  (`HeaderComponent.cpp:74-83`); that logic moves into one function both use.
 
 Tests: formatter cases; `TransportAnnouncer` against a recording sink instead of
 `postAnnouncement` (state change → one message, no repeats while polling);
@@ -195,7 +248,9 @@ command tests for position stepping.
   position Ctrl/Cmd+Shift+P is taken, so `announcePosition` = Ctrl/Cmd+I,
   `announceSelection` = Ctrl/Cmd+Shift+I is taken by Import → Ctrl/Cmd+Alt+I,
   `toggleRecordArm` = R, `toggleLoop` = L, `returnToStart` = Home,
-  position step = , and . - all of these are proposals.
+  position step = , and . - all of these are proposals. Ctrl/Cmd+R and Ctrl/Cmd+L are
+  taken (Create Region, Loop Selection). Letting the user change shortcuts is #314 and not
+  part of this slice.
 - `docs/manual/10-shortcuts.md`: add the four shortcuts the code has and the
   manual lacks (Loop Selection, Stretch Clip, Mixer, Right Panel), the new
   ones, and a section "Using Audionaut with a screen reader" (Tab, F6, arrows
@@ -222,7 +277,9 @@ Per slice:
    faders and one undo step each (2), Tab/F6 order and outline (3), spoken
    transport (4) - here also judge the separate Windows voice that speaks the
    announcements, and decide whether it is good enough.
-4. Only after slice 4 passes with NVDA: post a test build to #196.
+4. Narrator, which is built into Windows, as a second check next to NVDA. JAWS is covered
+   by a tester on #196.
+5. A test build is posted to #196 after slice 0, and again after slice 4.
 
 Regression watch for mouse users: no visible change in slices 1, 2, 4; slice 3
 adds the outline only after keyboard use, and Left/Right paging must still work
@@ -231,10 +288,11 @@ with focus on the window.
 ## Open questions
 
 - Is the separate Windows voice acceptable for announcements, or must they come from the
-  screen reader itself (which needs a change in JUCE or a workaround)?
+  screen reader itself (which needs a change in JUCE or a workaround)? The feedback so far
+  says it is a problem; a tester's own answer is still wanted.
 - Are the proposed keys in slice 5 free of clashes with NVDA's own commands?
 - Is F6 / Shift+F6 the right way to jump between panels for screen-reader users?
-- Which announcements are wanted, and which are noise (undo and redo, loop on and off)?
+- Should mute, solo and volume changes made by shortcut be announced briefly?
 
 ## Not in phase 1
 
