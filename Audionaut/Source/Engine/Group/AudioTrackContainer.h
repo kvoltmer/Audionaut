@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <functional>
+#include <optional>
+
 #include <JuceHeader.h>
 #include "Engine/Streamable.h"
 #include "Engine/Effects/InsertChain.h"
@@ -303,19 +306,41 @@ public:
     bool copySelectedChannelsToNewTrack(bool copyChannels = true);
 
     /**
-     * @brief Moves a channel to another track, in front of that track's
-     *        channel at `insertIndex` (its channel count: behind the last).
+     * @brief Moves channels to another track, in front of that track's
+     *        channel at `insertIndex`. Its channel count, or anything past
+     *        it, puts them behind the last; anything below 0 in front of
+     *        the first.
      *
-     * The channel takes its mixer state, its files and the clips made of them
-     * along. One undo step. False, and nothing changed, when the track is
-     * the channel's own or the project has no audio channel left for the move.
+     * Each channel takes its mixer state, its files and the clips made of
+     * them along. They arrive one behind the other, in the order they have
+     * in the project. Channels of the track itself stay where they are.
+     * All of it is one undo step.
      *
-     * @param copyChannel Leaves the channel on its own track as well.
+     * Failed, with the reason for the user, and nothing changed: none of the
+     * channels is on another track, one of their files cannot be opened or
+     * is still being recorded, or - for a copy - the project has not that
+     * many audio channels left. A move needs none: it takes each channel
+     * off its track before the other track gets it when the project is full.
+     *
+     * @param copyChannels Leaves the channels on their own tracks as well.
      */
-    bool moveChannelToTrack(std::shared_ptr<AudioChannel> audioChannel,
-                            std::shared_ptr<AudioTrack> targetTrack,
-                            int insertIndex,
-                            bool copyChannel = false);
+    juce::Result moveChannelsToTrack(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
+                                     std::shared_ptr<AudioTrack> targetTrack,
+                                     int insertIndex,
+                                     bool copyChannels = false);
+private:
+    /// Puts the channels onto the track `makeTargetTrack` gives, as its last
+    /// ones or in front of its channel at `insertIndex`, as one undo step:
+    /// what moveChannelsToTrack() and copySelectedChannelsToNewTrack() share.
+    /// `intoOwnGroups` as for AudioTrack::mergeChannelFromJson(). Failed, and
+    /// nothing changed, as moveChannelsToTrack() says.
+    juce::Result transferChannels(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
+                                  const std::function<std::shared_ptr<AudioTrack>()>& makeTargetTrack,
+                                  std::optional<int> insertIndex,
+                                  bool copyChannels,
+                                  bool intoOwnGroups,
+                                  const juce::String& transactionName);
+public:
 
     /**
      * @brief Adds audio files to the container.

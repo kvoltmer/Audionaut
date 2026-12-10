@@ -131,7 +131,8 @@ public:
         one. Its files join a resource group of this track with the same
         regions, so the channels of one clip arrive as one clip again - unless
         `intoOwnGroups` is set: then they get groups, and with them clips, of
-        their own, whatever this track holds already. */
+        their own, whatever this track holds already. Clips of its track
+        that have no file on the channel do not come along. */
     void mergeChannelFromJson(json& input, bool intoOwnGroups = false);
     
     // Selectable override:

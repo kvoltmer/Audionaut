@@ -197,9 +197,18 @@ void AudioTrack::mergeChannelFromJson(json& input, bool intoOwnGroups)
     auto jsonClips = json::array();
     if (input.contains("play_list_vector")) {
         for (auto& jsonClip : input["play_list_vector"]) {
-            auto groupId = groupIds.find(jsonClip.value("resource_group_id", 0));
-            if (groupId == groupIds.end())
+            const auto sourceGroup = jsonClip.value("resource_group_id", 0);
+            auto groupId = groupIds.find(sourceGroup);
+            if (groupId == groupIds.end()) {
+                // A clip without a file on the channel stays behind: there
+                // is nothing of it to show or play here. A clip of a group
+                // its track does not have is another matter.
+                if (sourceGroup < 0 || sourceGroup > sourceGroupId) {
+                    jassertfalse;
+                    std::cout << "AudioTrack::mergeChannelFromJson -> clip of unknown resource group " << sourceGroup << std::endl;
+                }
                 continue;
+            }
             jsonClip["resource_group_id"] = groupId->second;
             jsonClips.push_back(jsonClip);
         }

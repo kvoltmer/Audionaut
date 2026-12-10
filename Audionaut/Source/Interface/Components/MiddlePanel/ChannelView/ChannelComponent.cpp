@@ -363,16 +363,22 @@ void ChannelComponent::itemDropped (const SourceDetails &dragSourceDetails)
             "Channels changed");
         }
         else {
-            // onto another track: moved there, or copied with the alt key as
-            // a channel dropped below the tracks is
-            auto copyChannel = juce::ModifierKeys::currentModifiers.isAltDown();
-            if (!trackContainer.moveChannelToTrack(sourceTrack->getChannel(sourceChannelNumber),
-                                                   targetTrack,
-                                                   insertIndex,
-                                                   copyChannel)) {
+            // Onto another track: moved there, or copied with the alt key,
+            // as channels dropped below the tracks are. A selected channel
+            // takes the other selected ones along, as it does there.
+            auto copyChannels = juce::ModifierKeys::currentModifiers.isAltDown();
+            auto draggedChannel = sourceTrack->getChannel(sourceChannelNumber);
+            std::vector<std::shared_ptr<audium::AudioChannel>> channels { draggedChannel };
+            if (draggedChannel != nullptr && draggedChannel->isSelected())
+                for (auto object : sourceTrack->getSelectionManager()->getSelectedObjects())
+                    if (auto channel = std::dynamic_pointer_cast<audium::AudioChannel>(object))
+                        channels.push_back(channel);
+
+            const auto result = trackContainer.moveChannelsToTrack(channels, targetTrack, insertIndex, copyChannels);
+            if (result.failed()) {
                 juce::NativeMessageBox::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
-                                                            "Error",
-                                                            "The channel could not be moved to the track.");
+                                                            copyChannels ? "Channels not copied" : "Channels not moved",
+                                                            result.getErrorMessage());
             }
         }
     }

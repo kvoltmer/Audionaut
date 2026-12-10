@@ -144,7 +144,7 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
     };
 
     WHEN("its first channel is dropped in front of the other track's first channel") {
-        REQUIRE(tracks->moveChannelToTrack(source()->getChannel(0), target(), 0));
+        REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), 0).wasOk());
 
         THEN("the channel is the target's first one, with its gain, file and clip") {
             REQUIRE(tracks->getNumItems() == numTracks);
@@ -181,7 +181,7 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
     }
 
     WHEN("it is dropped behind the other track's last channel, as a copy") {
-        REQUIRE(tracks->moveChannelToTrack(source()->getChannel(0), target(), targetChannels, true));
+        REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), targetChannels, true).wasOk());
 
         THEN("the channel is on both tracks") {
             REQUIRE(target()->getNumAudioTrackChannels() == targetChannels + 1);
@@ -216,7 +216,7 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
         const auto twinChannels = twin()->getNumAudioTrackChannels();
         twin()->getPlayListContainer()->getPlayListItem(0)->getDynamics().setGain(0, 0.5);
 
-        REQUIRE(tracks->moveChannelToTrack(source()->getChannel(0), twin(), twinChannels));
+        REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, twin(), twinChannels).wasOk());
 
         THEN("the channel's clip stays a clip of its own beside it") {
             REQUIRE(twin()->getNumAudioTrackChannels() == twinChannels + 1);
@@ -239,7 +239,9 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
             REQUIRE(resource->getLocalFile().deleteFile());
 
         THEN("the move is refused and the channel stays where it is, with its file") {
-            REQUIRE_FALSE(tracks->moveChannelToTrack(source()->getChannel(0), target(), 0));
+            const auto result = tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), 0);
+            REQUIRE(result.failed());
+            REQUIRE(result.getErrorMessage().contains(sourceFile.getFileName()));
 
             REQUIRE(target()->getNumAudioTrackChannels() == targetChannels);
             REQUIRE(target()->getPlayListContainer()->getPlayListItems().size() == targetClips);
@@ -253,7 +255,75 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
 
     WHEN("the track is the channel's own") {
         THEN("nothing is moved") {
-            REQUIRE_FALSE(tracks->moveChannelToTrack(source()->getChannel(0), source(), 0));
+            REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, source(), 0).failed());
+            REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels);
+            REQUIRE_FALSE(engine->getUndoManager()->canUndo());
+        }
+    }
+
+    WHEN("two channels are moved at once, between the other track's channels") {
+        // a third track of two channels, each with a gain to tell it by
+        REQUIRE(tracks->addAudioFiles({ targetFile.getFullPathName() }, 0.0, nullptr, false));
+        auto pair = [&] { return tracks->getAudioTrack(numTracks); };
+        REQUIRE(pair()->getNumAudioTrackChannels() == 2);
+        REQUIRE(targetChannels == 2);
+        pair()->setGain(0.2f, 0);
+        pair()->setGain(0.4f, 1);
+        target()->setGain(0.9f, 1);
+
+        // handed over in the other order, and with a channel of the target itself
+        REQUIRE(tracks->moveChannelsToTrack({ pair()->getChannel(1), target()->getChannel(0), pair()->getChannel(0) },
+                                            target(), 1).wasOk());
+
+        THEN("they arrive one behind the other, in the order they had, as one undo step") {
+            REQUIRE(target()->getNumAudioTrackChannels() == 4);
+            REQUIRE(pair()->getNumAudioTrackChannels() == 0);
+            REQUIRE(target()->getGain(0) == Catch::Approx(0.75f));
+            REQUIRE(target()->getGain(1) == Catch::Approx(0.2f));
+            REQUIRE(target()->getGain(2) == Catch::Approx(0.4f));
+            REQUIRE(target()->getGain(3) == Catch::Approx(0.9f));
+            for (auto channel = 0; channel < 4; ++channel)
+                REQUIRE(fileOnChannel(*target(), channel) == targetFile.getFileName());
+
+            REQUIRE(engine->getUndoManager()->undo());
+            REQUIRE(target()->getNumAudioTrackChannels() == 2);
+            REQUIRE(pair()->getNumAudioTrackChannels() == 2);
+            REQUIRE(pair()->getGain(1) == Catch::Approx(0.4f));
+        }
+    }
+
+    WHEN("the place to drop it at is past the other track's channels") {
+        REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), targetChannels + 5).wasOk());
+
+        THEN("it is the last channel there") {
+            REQUIRE(target()->getNumAudioTrackChannels() == targetChannels + 1);
+            REQUIRE(target()->getGain(targetChannels) == Catch::Approx(0.5f));
+            REQUIRE(fileOnChannel(*target(), targetChannels) == sourceFile.getFileName());
+        }
+    }
+
+    WHEN("the project has no audio channel left") {
+        // empty channels on a track of their own
+        auto filler = tracks->createNewAudioTrack("filler");
+        filler->ensureNumChannels(MAX_AUDIO_CHANNELS - tracks->getNumAudioTrackChannels());
+        REQUIRE(tracks->getNumAudioTrackChannels() == MAX_AUDIO_CHANNELS);
+
+        THEN("a channel still moves, with its file and clip") {
+            REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), 0).wasOk());
+            REQUIRE(tracks->getNumAudioTrackChannels() == MAX_AUDIO_CHANNELS);
+            REQUIRE(target()->getNumAudioTrackChannels() == targetChannels + 1);
+            REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels - 1);
+            REQUIRE(target()->getGain(0) == Catch::Approx(0.5f));
+            REQUIRE(fileOnChannel(*target(), 0) == sourceFile.getFileName());
+            REQUIRE(clipOfFile(*target(), sourceFile)->getDynamics().getGain(0) == Catch::Approx(0.25));
+        }
+
+        THEN("a copy is refused, and says why") {
+            const auto result = tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), 0, true);
+            REQUIRE(result.failed());
+            REQUIRE(result.getErrorMessage().contains(juce::String(MAX_AUDIO_CHANNELS)));
+            REQUIRE(target()->getNumAudioTrackChannels() == targetChannels);
+            REQUIRE(source()->getNumAudioTrackChannels() == sourceChannels);
         }
     }
 }

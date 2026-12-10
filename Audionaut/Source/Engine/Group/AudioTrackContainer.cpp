@@ -484,46 +484,69 @@ std::vector<juce::Colour> AudioTrackContainer::peekNewAudioTrackColours(int coun
 
 bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)
 {
-    return applyAsUndoableEdit(*this, [this, copyChannels]
-    {
-        auto selectedObjects = getSelectionManager()->getSelectedObjects();
-        if (selectedObjects.empty())
-            return false;
+    std::vector<std::shared_ptr<AudioChannel>> audioChannels;
+    for (auto object : getSelectionManager()->getSelectedObjects())
+        if (auto audioChannel = std::dynamic_pointer_cast<AudioChannel>(object))
+            audioChannels.push_back(audioChannel);
 
-        // create new audio track
+    // The channels of one clip are one clip again on the new track.
+    return transferChannels(audioChannels, [this]
+    {
         auto audioTrack = createNewAudioTrack(juce::String());
         audioTrack->getViewState().setColour(getNewAudioTrackColour());
-
-        // copy selected channels
-        for (auto object : selectedObjects) {
-
-            if (auto audioChannel = std::dynamic_pointer_cast<AudioChannel>(object)) {
-                json j;
-                auto track = &audioChannel->getAudioTrack();
-                track->writeChannelToJson(j, audioChannel.get());
-                audioTrack->mergeChannelFromJson(j);
-                if (!copyChannels)
-                    track->deleteChannel(audioChannel.get());
-            }
-        }
-        return true;
+        return audioTrack;
     },
-    "copy channel(s)");
+    std::nullopt, copyChannels, false, "copy channel(s)").wasOk();
 }
 
-bool AudioTrackContainer::moveChannelToTrack(std::shared_ptr<AudioChannel> audioChannel,
-                                             std::shared_ptr<AudioTrack> targetTrack,
-                                             int insertIndex,
-                                             bool copyChannel)
+juce::Result AudioTrackContainer::moveChannelsToTrack(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
+                                                      std::shared_ptr<AudioTrack> targetTrack,
+                                                      int insertIndex,
+                                                      bool copyChannels)
 {
-    if (audioChannel == nullptr || targetTrack == nullptr || &audioChannel->getAudioTrack() == targetTrack.get())
-        return false;
+    if (targetTrack == nullptr)
+        return juce::Result::fail("There is no track to move the channels to.");
 
-    // the channel is on both tracks for a moment, also when it is moved
-    if (getNumAudioTrackChannels() >= MAX_AUDIO_CHANNELS)
-        return false;
+    // the ones of other tracks, each once, in the order they have in the project
+    std::vector<std::shared_ptr<AudioChannel>> channelsToMove;
+    for (const auto& audioChannel : audioChannels) {
+        if (audioChannel == nullptr || &audioChannel->getAudioTrack() == targetTrack.get())
+            continue;
+        if (std::find(channelsToMove.begin(), channelsToMove.end(), audioChannel) == channelsToMove.end())
+            channelsToMove.push_back(audioChannel);
+    }
+    std::stable_sort(channelsToMove.begin(), channelsToMove.end(), [] (const auto& first, const auto& second)
+    {
+        return std::pair(first->getAudioTrack().getId(), first->getChannelNumber())
+             < std::pair(second->getAudioTrack().getId(), second->getChannelNumber());
+    });
 
-    auto& sourceTrack = audioChannel->getAudioTrack();
+    // A clip of the track that only looks like a channel's own - one of the
+    // same file, say - is not that channel's: each keeps its own clips.
+    return transferChannels(channelsToMove, [targetTrack] { return targetTrack; },
+                            insertIndex, copyChannels, true,
+                            copyChannels ? "copy channel(s)" : "move channel(s)");
+}
+
+juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
+                                                   const std::function<std::shared_ptr<AudioTrack>()>& makeTargetTrack,
+                                                   std::optional<int> insertIndex,
+                                                   bool copyChannels,
+                                                   bool intoOwnGroups,
+                                                   const juce::String& transactionName)
+{
+    const juce::String what = audioChannels.size() == 1 ? "The channel" : "The channels";
+    const juce::String how = copyChannels ? "copied" : "moved";
+
+    if (audioChannels.empty())
+        return juce::Result::fail("There is no channel to be " + how + ".");
+
+    // a copy adds channels to the project, a move does not
+    const auto numProjectChannels = getNumAudioTrackChannels();
+    const auto numChannelsLeft = juce::jmax(0, MAX_AUDIO_CHANNELS - numProjectChannels);
+    if (copyChannels && static_cast<int>(audioChannels.size()) > numChannelsLeft)
+        return juce::Result::fail(what + " cannot be copied: the project has " + juce::String(numProjectChannels)
+                                  + " of at most " + juce::String(MAX_AUDIO_CHANNELS) + " audio channels.");
 
     auto filesOnChannel = [] (const AudioTrack& track, int channelNumber)
     {
@@ -533,51 +556,76 @@ bool AudioTrackContainer::moveChannelToTrack(std::shared_ptr<AudioChannel> audio
                 files.push_back(resource);
         return files;
     };
-    const auto filesToMove = filesOnChannel(sourceTrack, audioChannel->getChannelNumber());
-    const auto numFilesToMove = filesToMove.size();
 
-    // The other track opens the channel's files anew. One it cannot open -
+    // The other track opens the channels' files anew. One it cannot open -
     // gone from the disk, or still being recorded - would be lost to the
-    // project with the channel, so nothing is touched then: the tracks could
+    // project with its channel, so nothing is touched then: the tracks could
     // not even be put back as they were, that reads the files as well.
-    for (const auto& resource : filesToMove)
-        if (resource->isRecording() || !resource->getLocalFile().existsAsFile())
-            return false;
+    for (const auto& audioChannel : audioChannels) {
+        for (const auto& resource : filesOnChannel(audioChannel->getAudioTrack(), audioChannel->getChannelNumber())) {
+            const auto fileName = resource->getLocalFile().getFileName();
+            if (resource->isRecording())
+                return juce::Result::fail(what + " cannot be " + how + " while " + fileName + " is being recorded.");
+            if (!resource->getLocalFile().existsAsFile())
+                return juce::Result::fail(what + " cannot be " + how + ": the file " + fileName + " is missing.");
+        }
+    }
 
     auto action = std::make_unique<UndoableContainerAction>(*this);
 
-    // and the channel leaves its track only once all its files have arrived
-    auto arrived = false;
+    auto arrived = true;
     try {
-        json j;
-        sourceTrack.writeChannelToJson(j, audioChannel.get());
-        targetTrack->mergeChannelFromJson(j, true);
+        auto targetTrack = makeTargetTrack();
+        const auto insertAt = insertIndex.has_value()
+                                  ? std::optional<int>(juce::jlimit(0, targetTrack->getNumAudioTrackChannels(), *insertIndex))
+                                  : std::nullopt;
+        auto numArrived = 0;
 
-        // it came in as the last channel
-        const auto arrivedAt = targetTrack->getNumAudioTrackChannels() - 1;
-        arrived = filesOnChannel(*targetTrack, arrivedAt).size() == numFilesToMove;
+        for (const auto& audioChannel : audioChannels) {
+            auto& sourceTrack = audioChannel->getAudioTrack();
+            const auto numFiles = filesOnChannel(sourceTrack, audioChannel->getChannelNumber()).size();
 
-        if (arrived) {
-            if (!copyChannel)
+            json j;
+            sourceTrack.writeChannelToJson(j, audioChannel.get());
+
+            // A channel leaves its track only once all its files have
+            // arrived - unless the project is full: then the other track
+            // has no channel for it before it has left its own.
+            const auto leavesFirst = !copyChannels && getNumAudioTrackChannels() >= MAX_AUDIO_CHANNELS;
+            if (leavesFirst)
                 sourceTrack.deleteChannel(audioChannel.get());
-            targetTrack->moveChannel(arrivedAt, insertIndex);
+
+            targetTrack->mergeChannelFromJson(j, intoOwnGroups);
+
+            // it came in as the last channel
+            const auto arrivedAt = targetTrack->getNumAudioTrackChannels() - 1;
+            if (filesOnChannel(*targetTrack, arrivedAt).size() != numFiles) {
+                arrived = false;
+                break;
+            }
+
+            if (!copyChannels && !leavesFirst)
+                sourceTrack.deleteChannel(audioChannel.get());
+            if (insertAt.has_value())
+                targetTrack->moveChannel(arrivedAt, *insertAt + numArrived);
+            ++numArrived;
         }
     }
     catch (std::exception& e) {
-        std::cout << "AudioTrackContainer::moveChannelToTrack -> " << e.what() << std::endl;
+        std::cout << "AudioTrackContainer::transferChannels -> " << e.what() << std::endl;
         arrived = false;
     }
 
     if (!arrived) {
-        // back to how it was: the merge may have got partway
+        // back to how it was: the channels may have got partway
         action->undo();
-        return false;
+        return juce::Result::fail(what + " could not be " + how + ".");
     }
 
     action->storeNewState();
-    const auto applied = getUndoManager()->perform(action.release(), copyChannel ? "copy channel" : "move channel");
+    const auto applied = getUndoManager()->perform(action.release(), transactionName);
     getUndoManager()->beginNewTransaction();
-    return applied;
+    return applied ? juce::Result::ok() : juce::Result::fail(what + " could not be " + how + ".");
 }
 
 bool AudioTrackContainer::addAudioFiles(const juce::StringArray& filenames,
