@@ -859,7 +859,7 @@ MenuBarModel* AudiumApplication::getMenuModel()
 
 StringArray AudiumApplication::getMenuNames()
 {
-    StringArray currentMenuNames { "File", "Edit", "Create", "Options", "View", "Help" };
+    StringArray currentMenuNames { "File", "Edit", "Create", "Transport", "Options", "View", "Help" };
     return currentMenuNames;
 }
 
@@ -873,6 +873,9 @@ PopupMenu AudiumApplication::createMenu (const String& menuName)
     
     if (menuName == "Create")
         return createCreateMenu();
+
+    if (menuName == "Transport")
+        return createTransportMenu();
 
     if (menuName == "Options")
         return createOptionsMenu();
@@ -967,6 +970,16 @@ PopupMenu AudiumApplication::createCreateMenu()
     menu.addCommandItem (commandManager.get(), CommandIDs::createAuxBus);
     menu.addSeparator();
     menu.addCommandItem(commandManager.get(), CommandIDs::createRegion);
+    return menu;
+}
+
+PopupMenu AudiumApplication::createTransportMenu()
+{
+    PopupMenu menu;
+    menu.addCommandItem (commandManager.get(), CommandIDs::playStop);
+    menu.addSeparator();
+    menu.addCommandItem (commandManager.get(), CommandIDs::recordArm);
+    menu.addCommandItem (commandManager.get(), CommandIDs::recordEnableSelectedTracks);
     return menu;
 }
 

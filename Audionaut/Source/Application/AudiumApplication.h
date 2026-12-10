@@ -68,6 +68,7 @@ public:
     PopupMenu createFileMenu();
     PopupMenu createEditMenu();
     PopupMenu createCreateMenu();
+    PopupMenu createTransportMenu();
     PopupMenu createOptionsMenu();
     PopupMenu createViewMenu();
     PopupMenu createHelpMenu();

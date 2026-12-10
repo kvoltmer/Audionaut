@@ -20,6 +20,7 @@ public:
         audiumEngine(audiumEngine)
     {
         audioChannelsListBox.reset(new audium::ListBox("Audio Group Listbox", nullptr));
+        audioChannelsListBox->setTitle (TRANS ("Tracks"));
         audioChannelsListBoxModel.reset(new ChannelGroupListBoxModel(audioChannelsListBox,
                                                                       audiumEngine));
         

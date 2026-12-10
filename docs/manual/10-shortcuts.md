@@ -8,6 +8,11 @@ Shortcuts marked *Ctrl* use the Control key on every platform.
 | Action | Shortcut |
 |---|---|
 | Play / Stop | Space |
+| Record (arm the transport) | R |
+| Record-Enable Selected Tracks | Shift+R |
+| Loop Selection | Cmd+L |
+
+With recording armed, **Space** starts the take as the Play button does.
 
 ## File
 
@@ -31,6 +36,7 @@ Shortcuts marked *Ctrl* use the Control key on every platform.
 | Delete | Delete |
 | Split | Cmd+E |
 | Duplicate | Cmd+D |
+| Stretch Clip | Cmd+T |
 | Auto Edit: Create Segments… | Cmd+1 |
 | Auto Edit: Assemble Sequential… | Cmd+2 |
 | Auto Edit: Assemble Random… | Cmd+3 |
@@ -54,6 +60,16 @@ Shortcuts marked *Ctrl* use the Control key on every platform.
 | Action | Shortcut |
 |---|---|
 | Full Screen | Cmd+Ctrl+F |
+| Mixer | Cmd+Shift+M |
+| Right Panel | Cmd+Shift+P |
 | Open File Browser | Shift+NumPad 5 |
 | Zoom In / Zoom Out | Cmd++ / Cmd+- |
 | Page Left / Page Right | ← / → |
+
+## Menu bar
+
+On Windows and Linux, **F10** or a tap of **Alt** opens the menu bar. The
+arrow keys move between the menus and their items, **Return** picks one and
+**Esc** closes the menu. Every command of the app is in a menu, so this is
+the way to all of them without a mouse. On macOS the menu bar is the
+system's, with the system's own key for it.

@@ -13,6 +13,7 @@
 
 #include "Interface/Models/PlayListTableListBoxModel.h"
 #include "Interface/Controls/PlayListTableListBox.h"
+#include "Interface/Models/RowNames.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 class PlayListComponent  : public juce::Component, public juce::DragAndDropTarget, public juce::AsyncUpdater
@@ -37,6 +38,12 @@ public:
         
         playListTableListBoxModel = std::make_unique<PlayListTableListBoxModel> (playListTableListBox, audiumEngine, track);
         playListTableListBox->setModel(playListTableListBoxModel.get());
+        playListTableListBox->nameForRow = [this] (int rowNumber) -> juce::String {
+            if (playListTableListBoxModel == nullptr || rowNumber < 0 || rowNumber >= playListTableListBoxModel->getNumRows())
+                return {};
+            return audium::rowNames::forPlayListRow (*playListTableListBoxModel->getPlayListContainer(),
+                                                     playListTableListBoxModel->getRow (rowNumber));
+        };
 
         header = std::make_unique<Header> (*this);
         addAndMakeVisible (header.get());
@@ -105,6 +112,7 @@ public:
     void updateUI(std::shared_ptr<audium::AudioTrack> audioTrack_)
     {
         audioTrack = audioTrack_;
+        playListTableListBox->setTitle (TRANS ("Playlist") + ", " + audioTrack->getAudioTrackName());
         playListTableListBoxModel->setAudioTrack(audioTrack_);
         
         refreshRows();

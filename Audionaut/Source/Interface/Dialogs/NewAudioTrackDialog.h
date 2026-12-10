@@ -46,11 +46,15 @@ private:
         asyncAlertWindow->addTextBlock ("Number of channels:");
         String channels = "2";
         asyncAlertWindow->addTextEditor (getClassNameFieldChannels(), channels, String(), false);
+        if (auto* editor = asyncAlertWindow->getTextEditor (getClassNameFieldChannels()))
+            editor->setTitle (TRANS ("Number of channels"));
         
         // Name
         asyncAlertWindow->addTextBlock ("Track name:");
         auto name = juce::String("Track ") + juce::String(engine->getAudioTrackContainer()->getNumItems() + 1);
         asyncAlertWindow->addTextEditor (getClassNameFieldName(), name, String(), false);
+        if (auto* editor = asyncAlertWindow->getTextEditor (getClassNameFieldName()))
+            editor->setTitle (TRANS ("Track name"));
         
         
         

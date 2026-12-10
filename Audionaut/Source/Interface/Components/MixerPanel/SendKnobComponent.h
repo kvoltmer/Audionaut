@@ -56,6 +56,7 @@ public:
         addAndMakeVisible (knob);
 
         setTooltip (TRANS ("Send to ") + auxName);
+        knob.setTitle (TRANS ("Send to ") + auxName);   // the dial itself is what a screen reader lands on
         refresh();
     }
 
@@ -67,6 +68,7 @@ public:
             return;
         auxName = newName;
         setTooltip (TRANS ("Send to ") + auxName);
+        knob.setTitle (TRANS ("Send to ") + auxName);
         repaint();
     }
 

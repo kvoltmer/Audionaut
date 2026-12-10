@@ -141,6 +141,7 @@
               file="Source/Application/AudiumMenuModel.h"/>
         <FILE id="b3jfES" name="AudiumCommandIDs.h" compile="0" resource="0"
               file="Source/Application/AudiumCommandIDs.h"/>
+        <FILE id="AltTap" name="AltKeyTap.h" compile="0" resource="0" file="Source/Application/AltKeyTap.h"/>
         <FILE id="w7HBCe" name="AudiumApplication.cpp" compile="1" resource="0"
               file="Source/Application/AudiumApplication.cpp"/>
         <FILE id="HVvYus" name="AudiumApplication.h" compile="0" resource="0"
@@ -687,6 +688,10 @@
                 file="Source/Interface/Dialogs/SettingsDialog.h"/>
         </GROUP>
         <FILE id="WxdqR9" name="ColourIds.h" compile="0" resource="0" file="Source/Interface/ColourIds.h"/>
+        <GROUP id="{2E6B9A14-7C3D-4F58-91A6-D0B4C8E57F23}" name="Accessibility">
+          <FILE id="AccTtl" name="AccessibleTitles.h" compile="0" resource="0"
+                file="Source/Interface/Accessibility/AccessibleTitles.h"/>
+        </GROUP>
         <GROUP id="{5B27ED8A-CA94-0C20-47D2-019C8929A810}" name="Widgets">
           <FILE id="SSghHx" name="audium_ListBox.cpp" compile="1" resource="0"
                 file="Source/Interface/Widgets/audium_ListBox.cpp"/>
@@ -835,6 +840,7 @@
                 file="Source/Interface/Models/AudioTrackListBoxModel.h"/>
           <FILE id="PlRows" name="PlayListRows.h" compile="0" resource="0"
                 file="Source/Interface/Models/PlayListRows.h"/>
+          <FILE id="RowNms" name="RowNames.h" compile="0" resource="0" file="Source/Interface/Models/RowNames.h"/>
           <FILE id="eE3Tt0" name="PlayListTableListBoxItem.cpp" compile="1" resource="0"
                 file="Source/Interface/Models/PlayListTableListBoxItem.cpp"/>
           <FILE id="gXfKLs" name="PlayListTableListBoxItem.h" compile="0" resource="0"

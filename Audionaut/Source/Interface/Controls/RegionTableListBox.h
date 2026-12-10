@@ -16,6 +16,14 @@ public:
     RegionTableListBox();
     ~RegionTableListBox() override;
 
+    /// What a screen reader says for a row; set by the owner of the model.
+    std::function<juce::String (int)> nameForRow;
+
+    juce::String getNameForRow (int rowNumber) override
+    {
+        return nameForRow ? nameForRow (rowNumber) : juce::String();
+    }
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RegionTableListBox)
 };

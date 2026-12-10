@@ -28,6 +28,8 @@ AudioTrackListBox::AudioTrackListBox (std::shared_ptr<audium::AudiumEngine> audi
     audiumEngine(audiumEngine),
     zoomHandler(zoomHandler)
 {
+    setTitle (TRANS ("Arrangement"));
+
     // background is transparent
     setColour(ListBox::backgroundColourId, juce::Colours::transparentBlack);
 }

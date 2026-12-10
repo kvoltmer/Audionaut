@@ -103,6 +103,7 @@ public:
     {
         if (formatDropDown == nullptr) {
             formatDropDown = std::make_unique<ComboBox>();
+            formatDropDown->setTitle (TRANS ("Format"));
             addAndMakeVisible (formatDropDown.get());
 
             formatLabel = std::make_unique<juce::Label> (String{}, TRANS ("Format:"));
@@ -130,6 +131,7 @@ public:
     {
         if (sampleRateDropDown == nullptr) {
             sampleRateDropDown = std::make_unique<ComboBox>();
+            sampleRateDropDown->setTitle (TRANS ("Sample rate"));
             addAndMakeVisible (sampleRateDropDown.get());
 
             sampleRateLabel = std::make_unique<juce::Label> (String{}, TRANS ("Sample rate:"));
@@ -156,6 +158,7 @@ public:
     {
         if (outputChanDropDown == nullptr) {
             outputChanDropDown = std::make_unique<ComboBox>();
+            outputChanDropDown->setTitle (TRANS ("Output channels"));
             addAndMakeVisible (outputChanDropDown.get());
 
             outputChanLabel = std::make_unique<juce::Label> (String{}, TRANS ("Output channels:"));
@@ -206,6 +209,7 @@ public:
     {
         if (qualityDropDown == nullptr) {
             qualityDropDown = std::make_unique<ComboBox>();
+            qualityDropDown->setTitle (TRANS ("Quality"));
             addChildComponent (qualityDropDown.get());
 
             qualityLabel = std::make_unique<juce::Label> (String{}, TRANS ("Quality:"));
@@ -232,6 +236,7 @@ public:
     {
         if (bitDepthDropDown == nullptr) {
             bitDepthDropDown = std::make_unique<ComboBox>();
+            bitDepthDropDown->setTitle (TRANS ("Bit depth"));
             addAndMakeVisible (bitDepthDropDown.get());
 
             bitDepthLabel = std::make_unique<juce::Label> (String{}, TRANS ("Bit depth:"));

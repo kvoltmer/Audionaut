@@ -62,12 +62,15 @@ private:
         {
             setUpSlider (minutesSlider, 60, 2, TRANS ("min"));
             setUpSlider (secondsSlider, 59, 0, TRANS ("s"));
+            minutesSlider.setTitle (TRANS ("Length, minutes"));
+            secondsSlider.setTitle (TRANS ("Length, seconds"));
 
             minutesSlider.setValue (lengthSeconds / 60, dontSendNotification);
             secondsSlider.setValue (lengthSeconds % 60, dontSendNotification);
 
             // the Auto Edit overlay's Xfade toggle, down to the accent colour
             xfadeButton = ClipOverlayBase::makeIconButton (TRANS ("Xfade"), ClipOverlayBase::xfadeIconPath());
+            xfadeButton->setTitle (TRANS ("Crossfade the joints"));   // what the label beside it says
             xfadeButton->setClickingTogglesState (true);
             xfadeButton->setToggleState (crossfades, dontSendNotification);
             xfadeButton->setColour (TextButton::buttonOnColourId, Colour (audium::toggledOnColour));

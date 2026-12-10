@@ -311,8 +311,11 @@ namespace ChannelActions
         return effectiveInput < currentDevice->getActiveInputChannels().countNumberOfSetBits();
     }
 
+    /** Arms or disarms a channel for recording, or with @p allChannels every
+        channel of its track, as one undo step. */
     inline void setRecordEnabled (const std::shared_ptr<audium::AudiumEngine>& engine,
-                                             const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool bEnabled)
+                                             const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool bEnabled,
+                                             bool allChannels)
     {
         auto& container = *engine->getAudioTrackContainer();
         auto stepRecorded = false;
@@ -322,7 +325,7 @@ namespace ChannelActions
             // Undo: store old state
             auto action = bEnabled ? std::make_unique<audium::UndoableContainerAction>(container, false) : nullptr;
 
-            if (ModifierKeys::currentModifiers.isShiftDown())
+            if (allChannels)
                 audioTrack->setRecordEnabled(-1, bEnabled);
             else
                 audioTrack->setRecordEnabled(channelNumber, bEnabled);
@@ -360,5 +363,29 @@ namespace ChannelActions
         // button the engine refused) re-reads the channel's state here
         if (! stepRecorded)
             container.sendActionMessage (audium::updateChannelsAction);
+    }
+
+    /** The record button of a channel: Shift arms every channel of the track. */
+    inline void setRecordEnabled (const std::shared_ptr<audium::AudiumEngine>& engine,
+                                             const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool bEnabled)
+    {
+        setRecordEnabled (engine, audioTrack, channelNumber, bEnabled, ModifierKeys::currentModifiers.isShiftDown());
+    }
+
+    /** The keyboard's way to the record buttons: arms every channel of the
+        selected tracks, or disarms them when one of them is armed already. */
+    inline void toggleRecordEnabledOfSelectedTracks (const std::shared_ptr<audium::AudiumEngine>& engine)
+    {
+        std::vector<std::shared_ptr<audium::AudioTrack>> selected;
+
+        for (auto& track : engine->getAudioTrackContainer()->getAudioTracks())
+            if (track->isSelected())
+                selected.push_back (track);
+
+        const auto anyArmed = std::any_of (selected.begin(), selected.end(),
+                                           [] (const auto& track) { return track->isRecordEnabled(); });
+
+        for (auto& track : selected)
+            setRecordEnabled (engine, track, 0, ! anyArmed, true);
     }
 }

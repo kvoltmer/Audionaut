@@ -202,6 +202,15 @@ public:
     void stopRecording(const int channelNumber = -1);
     bool isRecordingArmed() const noexcept { return data.isRecordingArmed; }
     void setRecordingArmed(bool bArmed) { data.isRecordingArmed = bArmed; }
+
+    /** Arms or disarms recording as the Record button does: arming while
+        the transport runs starts the take on the fly. */
+    void armRecording (bool bArmed);
+
+    /** Starts the transport as the user means it: with recording armed the
+        take starts too, as one undo step, otherwise it only plays. The Play
+        button and the Play/Stop command both go through here. */
+    void startPlayingOrRecording();
     
     bool isRecording() const noexcept;
     

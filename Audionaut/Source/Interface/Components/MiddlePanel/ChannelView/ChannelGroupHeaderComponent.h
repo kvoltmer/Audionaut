@@ -20,6 +20,7 @@
 
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Controls/AudiumLabel.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
 #include "Interface/Dialogs/AnalysisSettingsComponent.h"
 
 /**
@@ -222,6 +223,11 @@ public:
     {
         audioTrack = newAudioTrack;
         audioTrackNameLabel->setText (audioTrack->getAudioTrackName(), juce::dontSendNotification);
+
+        // two discs with a mark each: a screen reader gets what they do, and for which track
+        namespace titles = audium::accessibleTitles;
+        titles::set (minimizeButton, titles::forTrackControl (TRANS ("Fold"), *audioTrack));
+        titles::set (menuButton, titles::forTrackControl (TRANS ("Size and analysis menu"), *audioTrack));
         audioTrackNameLabel->setColour (juce::Label::textColourId, audioTrack->getViewState().getColour());
         audioTrackNameLabel->setColour (juce::TextEditor::textColourId, audioTrack->getViewState().getColour());
         audioTrackNameLabel->setColour (juce::Label::textWhenEditingColourId, audioTrack->getViewState().getColour());

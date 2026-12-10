@@ -9,6 +9,7 @@
 #include "Engine/AudiumEngine.h"
 #include "Engine/AutoEdit/AutoEdit.h"
 #include "Interface/Components/MainComponent.h"
+#include "Application/AltKeyTap.h"
 
 class NewRegionDialog;
 class ExportAudioDialog;
@@ -35,6 +36,8 @@ public:
     void getAllCommands (Array <CommandID>& result) override;
     void getCommandInfo (CommandID commandID, ApplicationCommandInfo& result) override;
     bool perform (const InvocationInfo& info) override;
+
+    void modifierKeysChanged (const juce::ModifierKeys& modifiers) override;
     
 private:
     // One entry per command: getAllCommands(), getCommandInfo() and perform()
@@ -101,6 +104,25 @@ private:
     // turns the loop on. Reachable from the Edit menu, Cmd+L and the
     // selection's context menu.
     void loopSelectedRange();
+
+    // Opens the first menu of the window's menu bar, from where the arrow
+    // keys reach every menu and item. Does nothing where the menu bar is the
+    // system's (macOS).
+    void openMenuBar();
+
+    // Keys and mouse presses that turn a held Alt into a modifier - see AltKeyTap.
+    struct AltTapSpoiler : public juce::KeyListener, public juce::MouseListener
+    {
+        explicit AltTapSpoiler (audium::AltKeyTap& tapToSpoil) : tap (tapToSpoil) {}
+
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override { tap.otherInput(); return false; }
+        void mouseDown (const juce::MouseEvent&) override { tap.otherInput(); }
+
+        audium::AltKeyTap& tap;
+    };
+
+    audium::AltKeyTap altKeyTap;
+    AltTapSpoiler altTapSpoiler { altKeyTap };
 
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<MainComponent> mainComponent;

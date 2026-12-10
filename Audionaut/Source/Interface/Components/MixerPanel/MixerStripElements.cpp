@@ -8,6 +8,7 @@
 #include "Interface/ColourIds.h"
 #include "Engine/Playback/AudioBusInterface.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -168,6 +169,9 @@ StripPan::StripPan (StripChannel channel_) : channel (std::move (channel_))
 
 void StripPan::refresh()
 {
+    namespace titles = audium::accessibleTitles;
+    titles::set (slider, titles::forChannelControl (titles::pan(), *channel.track, channel.channelNumber));
+
     const auto data = channel.data();
     slider.setValue (data.pan, juce::dontSendNotification);
     slider.setEnabled (data.outputChannel < 0);   // a direct out bypasses the pan
@@ -253,6 +257,12 @@ StripButtons::StripButtons (StripChannel channel_) : channel (std::move (channel
 
 void StripButtons::refresh()
 {
+    namespace titles = audium::accessibleTitles;
+    titles::set (record,  titles::forChannelControl (titles::recordEnable(), *channel.track, channel.channelNumber));
+    titles::set (monitor, titles::forChannelControl (titles::inputMonitor(), *channel.track, channel.channelNumber));
+    titles::set (solo,    titles::forChannelControl (titles::solo(), *channel.track, channel.channelNumber));
+    titles::set (mute,    titles::forChannelControl (titles::mute(), *channel.track, channel.channelNumber));
+
     const auto data = channel.data();
     const auto anySolo = channel.context.container().anyChannelSolo();
     mute.setEnabled (! anySolo);
@@ -414,6 +424,9 @@ void StripFader::refresh()
     auto ch = channel.channel();
     if (ch == nullptr)
         return;
+
+    namespace titles = audium::accessibleTitles;
+    titles::set (fader, titles::forChannelControl (titles::volume(), *channel.track, channel.channelNumber));
     busChannel = ch->getChannelNumber() + channel.track->getChannelOffset();
 
     if (! fader.isMouseButtonDown())

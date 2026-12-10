@@ -1,0 +1,380 @@
+//    Audionaut - Audio editing application for multitrack recordings.
+//    Copyright (C) 2025 Klaus Voltmer
+//
+//    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
+
+#include <catch2/catch_test_macros.hpp>
+#include <JuceHeader.h>
+
+#include "Application/AltKeyTap.h"
+#include "Engine/Group/AudioTrack.h"
+#include "Engine/Group/AudioTrackContainer.h"
+#include "Engine/PlayList/PlayListContainer.h"
+#include "Engine/PlayList/PlayListItem.h"
+#include "Engine/PlayList/PlayListScheduler.h"
+#include "Engine/Project/ProjectSerializer.h"
+#include "Engine/Region/AudioRegion.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
+#include "Interface/Components/HeaderPanel/HeaderComponent.h"
+#include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
+#include "Interface/Components/MixerPanel/MixerContext.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Models/PlayListRows.h"
+#include "Interface/Models/RowNames.h"
+#include "Interface/Models/TrackListBoxModels.h"
+
+#include "TestEngine.h"
+
+using namespace juce;
+
+namespace {
+
+/** What a screen reader says for a control: the handler's title. The handler
+    is made directly - getAccessibilityHandler() gives none without a window. */
+String spokenTitle (Component& component)
+{
+    auto handler = component.createAccessibilityHandler();
+    return handler != nullptr ? handler->getTitle() : String();
+}
+
+/** The sliders, combo boxes, text fields and buttons below a component: the
+    controls a screen reader lands on and that say nothing without a title. */
+void collectControls (Component& parent, std::vector<Component*>& controls)
+{
+    for (auto* child : parent.getChildren()) {
+        if (dynamic_cast<Slider*> (child) != nullptr
+            || dynamic_cast<ComboBox*> (child) != nullptr
+            || dynamic_cast<TextEditor*> (child) != nullptr
+            || dynamic_cast<Button*> (child) != nullptr) {
+            controls.push_back (child);
+            continue;   // a slider's own text box and buttons are its parts
+        }
+
+        collectControls (*child, controls);
+    }
+}
+
+ModifierKeys keys (int flags) { return ModifierKeys (flags); }
+
+} // namespace
+
+// A tap of Alt opens the menu bar on Windows and Linux. Alt is also the
+// modifier that copies a dragged clip, so only a press and release with
+// nothing in between counts.
+SCENARIO ("a tap of the Alt key is told from Alt as a modifier", "[interface][accessibility][keyboard]")
+{
+    audium::AltKeyTap tap;
+    const auto alt = ModifierKeys::altModifier;
+
+    GIVEN ("Alt pressed alone")
+    {
+        REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+
+        THEN ("releasing it is a tap")
+        {
+            REQUIRE (tap.modifiersChanged (keys (0)));
+        }
+
+        THEN ("the key repeating while held changes nothing")
+        {
+            REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+            REQUIRE (tap.modifiersChanged (keys (0)));
+        }
+
+        WHEN ("a key is pressed while it is held")
+        {
+            tap.otherInput();
+
+            THEN ("releasing it is no tap, also not after a repeat")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+                REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+            }
+        }
+
+        WHEN ("a mouse button goes down while it is held, as in a copy drag")
+        {
+            REQUIRE_FALSE (tap.modifiersChanged (keys (alt | ModifierKeys::leftButtonModifier)));
+
+            THEN ("releasing the button and then Alt is no tap")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+                REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+            }
+        }
+
+        WHEN ("Shift joins it")
+        {
+            REQUIRE_FALSE (tap.modifiersChanged (keys (alt | ModifierKeys::shiftModifier)));
+
+            THEN ("releasing both is no tap, in either order")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (ModifierKeys::shiftModifier)));
+                REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+            }
+        }
+
+        WHEN ("it was tapped once")
+        {
+            REQUIRE (tap.modifiersChanged (keys (0)));
+
+            THEN ("the next tap counts again")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+                REQUIRE (tap.modifiersChanged (keys (0)));
+            }
+        }
+    }
+
+    GIVEN ("Alt pressed while Ctrl is already held")
+    {
+        REQUIRE_FALSE (tap.modifiersChanged (keys (ModifierKeys::ctrlModifier)));
+        REQUIRE_FALSE (tap.modifiersChanged (keys (ModifierKeys::ctrlModifier | alt)));
+
+        THEN ("releasing Ctrl first and Alt after it is no tap")
+        {
+            REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+            REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+        }
+    }
+}
+
+// Every list said "Row 1", "Row 2": the models now name the track, channel,
+// region or clip a row shows.
+SCENARIO ("list rows are named by what they show", "[interface][accessibility][rows]")
+{
+    TestEngine engine;
+
+    auto inFile = File (String (CURRENT_SOURCE_DIR) + String ("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE (inFile.existsAsFile());
+
+    GIVEN ("a track called Drums with one clip, one second in")
+    {
+        engine->getProjectSerializer()->createNewProject();
+        auto track = engine.track (0);
+        REQUIRE (track != nullptr);
+        track->setAudioTrackName ("Drums");
+        REQUIRE (track->addAudioFiles ({ inFile.getFullPathName() }, 0.0, nullptr, false));
+
+        auto playList = track->getPlayListContainer();
+        auto clip = playList->getPlayListItem (0);
+        REQUIRE (clip != nullptr);
+        auto region = clip->getRegion();
+        clip->setAbsolutePosition (1.0, audium::seconds);
+
+        THEN ("a track row is the track's name")
+        {
+            TrackRowsListBoxModel model (engine.ptr());
+            REQUIRE (model.getNameForRow (0) == "Drums");
+            REQUIRE (model.getNameForRow (99).isEmpty());
+        }
+
+        THEN ("a channel row names the track and counts the channel from one")
+        {
+            REQUIRE (audium::rowNames::forChannel (*track, 0) == "Drums, channel 1");
+            REQUIRE (audium::rowNames::forChannel (*track, 1) == "Drums, channel 2");
+        }
+
+        THEN ("a region row gives name, start and length")
+        {
+            const auto name = audium::rowNames::forRegion (*region);
+            REQUIRE (name.startsWith (region->getName() + ", start 0.00 seconds, length "));
+            REQUIRE (name.endsWith (" seconds"));
+        }
+
+        THEN ("the play list rows are the gap and the clip behind it")
+        {
+            const auto rows = audium::buildPlayListRows (*playList);
+            REQUIRE (rows.size() == 2);
+
+            REQUIRE (audium::rowNames::forPlayListRow (*playList, rows[0]) == "Gap before " + region->getName());
+
+            const auto clipName = audium::rowNames::forPlayListRow (*playList, rows[1]);
+            REQUIRE (clipName.startsWith (region->getName() + ", at 1.00 seconds, length "));
+        }
+
+        THEN ("a row there is no clip for has no name")
+        {
+            REQUIRE (audium::rowNames::forPlayListRow (*playList, { 7, false }).isEmpty());
+        }
+    }
+}
+
+// A slider, a combo box and a text field say nothing without a title, and
+// the channel keys said "S", "M" and "I".
+SCENARIO ("the controls of the header and of a channel have spoken names", "[interface][accessibility][titles]")
+{
+    TestEngine engine;
+    AudiumLookAndFeel lookAndFeel;
+    LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
+    engine->getProjectSerializer()->createNewProject();
+    auto track = engine.track (0);
+    REQUIRE (track != nullptr);
+    track->setAudioTrackName ("Drums");
+
+    GIVEN ("the header")
+    {
+        HeaderComponent header (engine.ptr());
+
+        std::vector<Component*> controls;
+        collectControls (header, controls);
+        REQUIRE (controls.size() >= 9);   // link, tempo, three position numbers, play, stop, record, loop
+
+        THEN ("no control is silent")
+        {
+            for (auto* control : controls) {
+                INFO ("control: " << control->getName());
+                REQUIRE (spokenTitle (*control).isNotEmpty());
+            }
+        }
+
+        THEN ("the position numbers say what they count")
+        {
+            StringArray titles;
+            for (auto* control : controls)
+                titles.add (spokenTitle (*control));
+
+            REQUIRE (titles.contains ("Tempo"));
+            REQUIRE (titles.contains ("Position, bar"));
+            REQUIRE (titles.contains ("Position, beat"));
+            REQUIRE (titles.contains ("Position, sixteenth"));
+        }
+    }
+
+    GIVEN ("the strip of the track's second channel")
+    {
+        ChannelComponent strip (track, engine.ptr(), 1);
+
+        std::vector<Component*> controls;
+        collectControls (strip, controls);
+
+        StringArray titles;
+        for (auto* control : controls)
+            titles.add (spokenTitle (*control));
+
+        THEN ("the keys say what they do, and for which channel")
+        {
+            REQUIRE (titles.contains ("Record enable, Drums, channel 2"));
+            REQUIRE (titles.contains ("Input monitor, Drums, channel 2"));
+            REQUIRE (titles.contains ("Solo, Drums, channel 2"));
+            REQUIRE (titles.contains ("Mute, Drums, channel 2"));
+        }
+
+        WHEN ("the track is renamed and the strip re-reads it for another row")
+        {
+            track->setAudioTrackName ("Bass");
+            strip.refreshComponent (track, 0, false);
+
+            THEN ("the keys follow")
+            {
+                titles.clear();
+                for (auto* control : controls)
+                    titles.add (spokenTitle (*control));
+
+                REQUIRE (titles.contains ("Solo, Bass, channel 1"));
+                REQUIRE_FALSE (titles.contains ("Solo, Drums, channel 2"));
+            }
+        }
+    }
+
+    LookAndFeel::setDefaultLookAndFeel (nullptr);
+}
+
+// Space used to play only, while the Play button also started the take when
+// recording was armed: nothing could be recorded from the keyboard.
+SCENARIO ("starting the transport records when recording is armed", "[engine][accessibility][recording]")
+{
+    TestEngine engine;
+
+    engine->getProjectSerializer()->createNewProject (1);
+    auto scheduler = engine->getPlayListScheduler();
+    auto track = engine.track (0);
+    REQUIRE (track != nullptr);
+
+    scheduler->prepareToPlay (512, 44100.0);
+    scheduler->setAbsoluteStartPosition (0.0, audium::seconds);
+
+    auto undo = engine->getUndoManager();
+
+    GIVEN ("a record-enabled channel and recording armed")
+    {
+        track->setRecordEnabled (0, true);
+        scheduler->armRecording (true);
+        REQUIRE (scheduler->isRecordingArmed());
+        REQUIRE_FALSE (track->isRecording (0));   // armed while stopped: nothing runs yet
+
+        WHEN ("the transport is started")
+        {
+            scheduler->startPlayingOrRecording();
+
+            THEN ("it plays and records, as one undo step")
+            {
+                REQUIRE (scheduler->isPlaying());
+                REQUIRE (track->isRecording (0));
+                REQUIRE (undo->getUndoDescription() == "Record");
+            }
+
+            scheduler->stopPlaying();
+        }
+    }
+
+    GIVEN ("a record-enabled channel, recording not armed")
+    {
+        track->setRecordEnabled (0, true);
+        const auto stepBefore = undo->getUndoDescription();
+
+        WHEN ("the transport is started")
+        {
+            scheduler->startPlayingOrRecording();
+
+            THEN ("it plays only")
+            {
+                REQUIRE (scheduler->isPlaying());
+                REQUIRE_FALSE (track->isRecording (0));
+                REQUIRE (undo->getUndoDescription() == stepBefore);
+            }
+
+            scheduler->stopPlaying();
+        }
+
+        WHEN ("recording is armed while it plays")
+        {
+            scheduler->startPlayingOrRecording();
+            scheduler->armRecording (true);
+
+            THEN ("the take starts on the fly")
+            {
+                REQUIRE (track->isRecording (0));
+            }
+
+            scheduler->stopPlaying();
+        }
+    }
+}
+
+// The record keys are buttons the keyboard cannot reach yet: a command arms
+// every channel of the selected tracks, and disarms them again.
+SCENARIO ("the selected tracks are record-enabled from the keyboard", "[interface][accessibility][recording]")
+{
+    TestEngine engine;
+
+    engine->getProjectSerializer()->createNewProject();
+    auto first = engine.track (0);
+    REQUIRE (first != nullptr);
+
+    GIVEN ("no track selected")
+    {
+        first->setSelected (false);
+
+        WHEN ("the command runs")
+        {
+            ChannelActions::toggleRecordEnabledOfSelectedTracks (engine.ptr());
+
+            THEN ("nothing is armed")
+            {
+                REQUIRE_FALSE (first->isRecordEnabled());
+            }
+        }
+    }
+}

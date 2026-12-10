@@ -98,6 +98,12 @@ AudiumMainWindow::AudiumMainWindow (juce::String name, std::shared_ptr<audium::A
     
     registerAllAppCommands();
     updateAppKeyMappings();
+
+#if ! JUCE_MAC
+    // a tap of Alt opens the menu bar - see modifierKeysChanged()
+    addKeyListener (&altTapSpoiler);
+    Desktop::getInstance().addGlobalMouseListener (&altTapSpoiler);
+#endif
     
     
 #if JUCE_IOS || JUCE_ANDROID
@@ -127,8 +133,26 @@ AudiumMainWindow::~AudiumMainWindow()
 {
     AudiumApplication::getPreferences().setValue (PreferenceKeys::mainWindowState, getWindowStateAsString().toStdString());
 #if ! JUCE_MAC
+    Desktop::getInstance().removeGlobalMouseListener (&altTapSpoiler);
+    removeKeyListener (&altTapSpoiler);
     setMenuBar (nullptr);
 #endif
+}
+
+void AudiumMainWindow::modifierKeysChanged (const ModifierKeys& modifiers)
+{
+#if ! JUCE_MAC
+    if (altKeyTap.modifiersChanged (modifiers))
+        openMenuBar();
+#else
+    ignoreUnused (modifiers);
+#endif
+}
+
+void AudiumMainWindow::openMenuBar()
+{
+    if (auto* menuBar = dynamic_cast<MenuBarComponent*> (getMenuBarComponent()))
+        menuBar->showMenu (0);
 }
 
 void AudiumMainWindow::closeButtonPressed()
@@ -161,10 +185,33 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress (' ', none, 0) }, {}, {}, {},
           [this] {
               if (auto scheduler = getEngine()->getPlayListScheduler()) {
-                  scheduler->isPlaying() ? scheduler->stopPlaying() : scheduler->startPlaying();
+                  scheduler->isPlaying() ? scheduler->stopPlaying() : scheduler->startPlayingOrRecording();
               }
               mainComponent->updateUI();
           } },
+        { CommandIDs::recordArm, "Record", "Arms recording: the next play records on the record-enabled tracks", CommandCategories::transport,
+          { KeyPress ('r', none, 0) },
+          {}, [this] { return getEngine()->getPlayListScheduler()->isRecordingArmed(); }, {},
+          [this] {
+              auto scheduler = getEngine()->getPlayListScheduler();
+              scheduler->armRecording (! scheduler->isRecordingArmed());
+              mainComponent->updateUI();
+          } },
+        { CommandIDs::recordEnableSelectedTracks, "Record-Enable Selected Tracks", "Arms the channels of the selected tracks for recording, or disarms them", CommandCategories::transport,
+          { KeyPress ('r', shift, 0) },
+          [this] {
+              for (auto& track : getEngine()->getAudioTrackContainer()->getAudioTracks())
+                  if (track->isSelected())
+                      return true;
+              return false;
+          },
+          [this] {
+              for (auto& track : getEngine()->getAudioTrackContainer()->getAudioTracks())
+                  if (track->isSelected() && track->isRecordEnabled())
+                      return true;
+              return false;
+          }, {},
+          [this] { ChannelActions::toggleRecordEnabledOfSelectedTracks (getEngine()); } },
         { CommandIDs::loopSelection, "Loop Selection", "Sets the loop range to the selected range and turns the loop on", CommandCategories::transport,
           { KeyPress ('l', cmd, 0) },
           [regions] { return regions().anyRangeSelected(); }, {}, {},
@@ -281,6 +328,13 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress ('p', cmd | ModifierKeys::shiftModifier, 0) },
           {}, [this] { return mainComponent->isRightPanelVisible(); }, {},
           [this] { mainComponent->setRightPanelVisible (! mainComponent->isRightPanelVisible()); } },
+#if ! JUCE_MAC
+        // macOS has the system's menu bar and its own key for it
+        { CommandIDs::focusMenuBar, "Menu Bar", "Opens the menu bar for the keyboard", CommandCategories::general,
+          { KeyPress (KeyPress::F10Key, none, 0) },
+          {}, {}, {},
+          [this] { openMenuBar(); } },
+#endif
 
         // The step's name follows the verb, as the undo history names it:
         // "Undo Move Clip", "Undo Agent: remove pauses". The menu is built

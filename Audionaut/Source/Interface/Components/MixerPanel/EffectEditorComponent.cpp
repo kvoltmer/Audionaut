@@ -34,6 +34,7 @@ EffectEditorComponent::EffectEditorComponent (MixerContext context_, InsertChain
         if (info.boolean)
         {
             cell->key = std::make_unique<juce::TextButton> (TRANS ("On"));
+            cell->key->setTitle (juce::String (info.name));   // every key shows "On": a screen reader gets the parameter
             if (cell->name == cell->key->getButtonText())
                 cell->name.clear();   // the key says it
             cell->key->getProperties().set (AudiumLookAndFeel::consoleButtonProperty, true);
@@ -85,6 +86,7 @@ EffectEditorComponent::EffectEditorComponent (MixerContext context_, InsertChain
                 return text.getDoubleValue();
             };
         }
+        dial->setTitle (juce::String (info.name));   // the name is only painted over the dial
         addAndMakeVisible (dial.get());
 
         dial->onDragStart = [this, cellPtr, movesOthers = info.movesOthers]

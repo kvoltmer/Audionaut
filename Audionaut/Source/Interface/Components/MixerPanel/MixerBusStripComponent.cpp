@@ -8,6 +8,7 @@
 #include "Interface/ColourIds.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
 #include "Engine/Playback/AudioBusInterface.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -208,6 +209,13 @@ void MixerBusStripComponent::refresh()
 
     inserts->refresh();
     name->setText (busName(), juce::dontSendNotification);
+
+    // the controls of a bus, named with it: "Volume, Reverb", "Mute, Main"
+    namespace titles = audium::accessibleTitles;
+    titles::set (pan,   titles::pan() + ", " + busName());
+    titles::set (solo,  titles::solo() + ", " + busName());
+    titles::set (mute,  titles::mute() + ", " + busName());
+    titles::set (fader, titles::volume() + ", " + busName());
 
     const auto minimum = static_cast<float> (AudiumLookAndFeel::FaderTaper::minimumDecibels);
     if (isMaster()) {

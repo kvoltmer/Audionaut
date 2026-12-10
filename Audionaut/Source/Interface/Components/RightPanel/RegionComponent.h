@@ -11,6 +11,7 @@
 #include "Engine/PlayList/PlayListItem.h"
 #include "Interface/Models/RegionTableListBoxModel.h"
 #include "Interface/Controls/RegionTableListBox.h"
+#include "Interface/Models/RowNames.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
@@ -30,6 +31,12 @@ public:
                                                                   audiumEngine->getAudioTrackContainer()));
 
         regionTableListBox->setModel(regionTableListBoxModel.get());
+        regionTableListBox->setTitle (TRANS ("Regions"));
+        regionTableListBox->nameForRow = [this] (int rowNumber) -> juce::String {
+            if (auto region = this->audiumEngine->getAudioTrackContainer()->getAudioRegionAdapter().getRegion (rowNumber))
+                return audium::rowNames::forRegion (*region);
+            return {};
+        };
         regionTableListBox->setMultipleSelectionEnabled(true);
         addAndMakeVisible(regionTableListBox.get());
         
@@ -57,11 +64,6 @@ public:
 
         g.setColour (juce::Colours::grey);
         g.drawRect (getLocalBounds(), 1);   // draw an outline around the component
-
-        g.setColour (juce::Colours::white);
-        g.setFont (14.0f);
-        g.drawText ("RegionComponent", getLocalBounds(),
-                    juce::Justification::centred, true);   // draw some placeholder text
     }
 
     void resized() override

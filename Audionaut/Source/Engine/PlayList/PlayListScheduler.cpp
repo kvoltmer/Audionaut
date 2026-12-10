@@ -29,6 +29,7 @@
 #include "Engine/Channel/AudioChannel.h"
 #include "Engine/Region/AudioRegionContainer.h"
 #include "Engine/Effects/MixerPlanner.h"
+#include "Engine/Undo/UndoableEdit.h"
 
 
 using namespace::std::chrono;
@@ -509,6 +510,25 @@ double PlayListScheduler::getTotalLength(audium::TimeContextType context, bool a
         totalLength = tempoProvider->clocksToSeconds(totalLength);
     
     return totalLength;
+}
+
+void PlayListScheduler::armRecording (bool bArmed)
+{
+    setRecordingArmed (bArmed);
+
+    if (isPlaying())
+        startRecording();
+}
+
+void PlayListScheduler::startPlayingOrRecording()
+{
+    if (isRecordingArmed()) {
+        applyAsUndoableEdit (*audioTrackContainer,
+                             [this] { startRecording(); return true; },
+                             "Record", false);
+    }
+
+    startPlaying();
 }
 
 void PlayListScheduler::startPlaying()
