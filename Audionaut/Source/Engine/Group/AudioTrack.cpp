@@ -21,6 +21,9 @@
 #include "Engine/Undo/UndoableEdit.h"
 #include "Engine/Effects/MixerPlanner.h"
 
+#include <map>
+#include <numeric>
+
 namespace audium {
 
 namespace {
@@ -138,7 +141,9 @@ bool AudioTrack::writeChannelToJson (json& output, AudioChannel* audioChannel)
     return true;
 }
 
-void AudioTrack::mergeChannelFromJson(json& input)
+void AudioTrack::mergeChannelFromJson(json& input,
+                                      const std::vector<std::shared_ptr<ResourceGroup>>& sourceGroups,
+                                      TransferredGroups& transferred)
 {
     // merge channels
     auto jsonChannels = input["channels"];
@@ -157,14 +162,71 @@ void AudioTrack::mergeChannelFromJson(json& input)
     jassert(input.contains("resource_groups") || input.contains("sub_groups"));
     auto jsonResourceGroups = resourceGroupsFromJson(input);
 
+    // Regions and clips name their resource group by its index in the track
+    // they come from. This track may have groups of its own, so each index
+    // is turned into the one the group has here.
+    std::map<int, int> groupIds;
+    auto sourceGroupId = -1;
+
     for (auto& jsonResourceGroup : jsonResourceGroups) {
-        auto resourceGroup = findExistingResourceGroup(jsonResourceGroup);
+        ++sourceGroupId;
+
+        // a group without a file on the channel has nothing to bring along
+        if (!jsonResourceGroup.contains("resources"))
+            continue;
+
+        // The group an earlier channel of the same group got here, so the
+        // channels of one clip are one clip again. A group of this track
+        // that only looks the same - a clip of the same file, say - is not
+        // the channel's own: joining it would make the channel a part of
+        // that clip and drop its own.
+        const auto sourceGroup = static_cast<std::size_t>(sourceGroupId) < sourceGroups.size()
+                                     ? sourceGroups[static_cast<std::size_t>(sourceGroupId)]
+                                     : nullptr;
+        jassert(sourceGroup != nullptr);
+
+        std::shared_ptr<ResourceGroup> resourceGroup;
+        if (auto known = transferred.find(sourceGroup); sourceGroup != nullptr && known != transferred.end())
+            resourceGroup = known->second;
         if (resourceGroup == nullptr) {
             resourceGroup = createNewResourceGroup();
+            if (sourceGroup != nullptr)
+                transferred[sourceGroup] = resourceGroup;
         }
+
+        const auto groupId = resourceGroup->getId();
+        groupIds[sourceGroupId] = groupId;
+        if (jsonResourceGroup.contains("regions")) {
+            for (auto& jsonRegion : jsonResourceGroup["regions"]) {
+                jsonRegion.erase("sub_group_id"); // legacy
+                jsonRegion["resource_group_id"] = groupId;
+            }
+        }
+
         resourceGroup->mergeFromJson(jsonResourceGroup, destChannel);
     }
-    // merge playlist
+
+    // merge playlist: the clips of the groups that came along
+    auto jsonClips = json::array();
+    if (input.contains("play_list_vector")) {
+        for (auto& jsonClip : input["play_list_vector"]) {
+            const auto clipGroupId = jsonClip.value("resource_group_id", 0);
+            auto groupId = groupIds.find(clipGroupId);
+            if (groupId == groupIds.end()) {
+                // A clip without a file on the channel stays behind: there
+                // is nothing of it to show or play here. A clip of a group
+                // its track does not have is another matter.
+                if (clipGroupId < 0 || clipGroupId > sourceGroupId) {
+                    jassertfalse;
+                    std::cout << "AudioTrack::mergeChannelFromJson -> clip of unknown resource group " << clipGroupId << std::endl;
+                }
+                continue;
+            }
+            jsonClip["resource_group_id"] = groupId->second;
+            jsonClips.push_back(jsonClip);
+        }
+    }
+    input["play_list_vector"] = jsonClips;
     getPlayListContainer()->mergeFromJson(input, destChannel);
 }
 
@@ -448,9 +510,7 @@ std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup()
 
 std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup(const std::shared_ptr<ResourceGroup> otherResourceGroup)
 {
-    json otherGroupJson;
-    otherResourceGroup->writeToJson(otherGroupJson);
-    auto resourceGroup = findExistingResourceGroup(otherGroupJson);
+    auto resourceGroup = findExistingResourceGroup(otherResourceGroup);
     
     if (resourceGroup == nullptr) {
         resourceGroup = AudioTrackFactory::createResourceGroup(*this);
@@ -471,10 +531,35 @@ std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup(const std::sha
     return resourceGroup;
 }
 
-std::shared_ptr<ResourceGroup> AudioTrack::findExistingResourceGroup(json jsonResourceGroup)
+std::shared_ptr<ResourceGroup> AudioTrack::findExistingResourceGroup(const std::shared_ptr<ResourceGroup>& otherResourceGroup)
 {
+    json jsonResourceGroup;
+    otherResourceGroup->writeToJson(jsonResourceGroup);
+
+    // Two groups of this track can have the same regions - a channel moved
+    // here beside a clip of the same file - so the files tell them apart.
+    const auto otherResources = otherResourceGroup->getAudioResources();
+    auto playsSameFiles = [&otherResources] (const ResourceGroup& candidate)
+    {
+        const auto resources = candidate.getAudioResources();
+        if (resources.size() != otherResources.size())
+            return false;
+        for (std::size_t i = 0; i < resources.size(); ++i) {
+            auto& mine = resources[i]->getChannelMapping();
+            auto& theirs = otherResources[i]->getChannelMapping();
+            if (resources[i]->getUrl() != otherResources[i]->getUrl()
+                || mine.getSourceChannel() != theirs.getSourceChannel()
+                || mine.getDestinationChannel() != theirs.getDestinationChannel())
+                return false;
+        }
+        return true;
+    };
+
     // iterate over resource groups and compare it's regions by name, start and end
     for (auto resourceGroup : resourceGroupContainer->getObjects()) {
+        if (!playsSameFiles(*resourceGroup))
+            continue;
+
         auto regionContainer = resourceGroup->getAudioRegionContainer();
         auto otherRegions = jsonResourceGroup["regions"];
         auto numRegions = static_cast<size_t>(regionContainer->getNumRegions());
@@ -605,6 +690,43 @@ bool AudioTrack::deleteChannel(AudioChannel* channel) {
     }
     
     return result;
+}
+
+void AudioTrack::moveChannel(int channelNumber, int insertIndex)
+{
+    const auto numChannels = getNumAudioTrackChannels();
+    if (!juce::isPositiveAndBelow(channelNumber, numChannels) ||
+        !juce::isPositiveAndBelow(insertIndex, numChannels + 1))
+        return;
+
+    // in front of itself or of the one behind it: it is there already
+    if (insertIndex == channelNumber || insertIndex == channelNumber + 1)
+        return;
+
+    // for each channel in the new order, the number it had before
+    std::vector<int> previousChannels(static_cast<std::size_t>(numChannels));
+    std::iota(previousChannels.begin(), previousChannels.end(), 0);
+    MoveItemBefore(previousChannels, static_cast<std::size_t>(channelNumber), static_cast<std::size_t>(insertIndex));
+
+    MixerPlanner::ScopedBatch planBatch (owner.getMixerPlanner());
+    MoveItemBefore(audioChannelContainer->objects, static_cast<std::size_t>(channelNumber), static_cast<std::size_t>(insertIndex));
+
+    // the files follow their channel
+    for (auto resource : getAudioResources()) {
+        auto dst = resource->getChannelMapping().getDestinationChannel();
+        auto it = std::find(previousChannels.begin(), previousChannels.end(), dst);
+        if (it != previousChannels.end())
+            resource->getChannelMapping().setDestinationChannel(static_cast<int>(std::distance(previousChannels.begin(), it)));
+    }
+
+    // and so do the clip gains
+    for (const auto &item : getPlayListContainer()->getPlayListItems())
+        item->getDynamics().onReorderChannels(previousChannels);
+
+    // the bus channels of this track take over the state of the channels now on them
+    owner.publishNumAudioTrackChannels();
+    if (const auto id = getId(); id >= 0)
+        owner.commitChannelLayout(static_cast<std::size_t>(id), owner.getNumAudioTrackChannels());
 }
 
 void AudioTrack::deleteEmptyResourceGroups()
