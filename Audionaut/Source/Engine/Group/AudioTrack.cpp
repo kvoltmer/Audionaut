@@ -141,7 +141,9 @@ bool AudioTrack::writeChannelToJson (json& output, AudioChannel* audioChannel)
     return true;
 }
 
-void AudioTrack::mergeChannelFromJson(json& input, bool intoOwnGroups)
+void AudioTrack::mergeChannelFromJson(json& input,
+                                      const std::vector<std::shared_ptr<ResourceGroup>>& sourceGroups,
+                                      TransferredGroups& transferred)
 {
     // merge channels
     auto jsonChannels = input["channels"];
@@ -173,12 +175,23 @@ void AudioTrack::mergeChannelFromJson(json& input, bool intoOwnGroups)
         if (!jsonResourceGroup.contains("resources"))
             continue;
 
-        // A group of this track that only looks the same - a clip of the same
-        // file, say - is not the channel's own: joining it would make the
-        // channel a part of that clip and drop its own.
-        auto resourceGroup = intoOwnGroups ? nullptr : findExistingResourceGroup(jsonResourceGroup);
+        // The group an earlier channel of the same group got here, so the
+        // channels of one clip are one clip again. A group of this track
+        // that only looks the same - a clip of the same file, say - is not
+        // the channel's own: joining it would make the channel a part of
+        // that clip and drop its own.
+        const auto sourceGroup = static_cast<std::size_t>(sourceGroupId) < sourceGroups.size()
+                                     ? sourceGroups[static_cast<std::size_t>(sourceGroupId)]
+                                     : nullptr;
+        jassert(sourceGroup != nullptr);
+
+        std::shared_ptr<ResourceGroup> resourceGroup;
+        if (auto known = transferred.find(sourceGroup); sourceGroup != nullptr && known != transferred.end())
+            resourceGroup = known->second;
         if (resourceGroup == nullptr) {
             resourceGroup = createNewResourceGroup();
+            if (sourceGroup != nullptr)
+                transferred[sourceGroup] = resourceGroup;
         }
 
         const auto groupId = resourceGroup->getId();
@@ -197,15 +210,15 @@ void AudioTrack::mergeChannelFromJson(json& input, bool intoOwnGroups)
     auto jsonClips = json::array();
     if (input.contains("play_list_vector")) {
         for (auto& jsonClip : input["play_list_vector"]) {
-            const auto sourceGroup = jsonClip.value("resource_group_id", 0);
-            auto groupId = groupIds.find(sourceGroup);
+            const auto clipGroupId = jsonClip.value("resource_group_id", 0);
+            auto groupId = groupIds.find(clipGroupId);
             if (groupId == groupIds.end()) {
                 // A clip without a file on the channel stays behind: there
                 // is nothing of it to show or play here. A clip of a group
                 // its track does not have is another matter.
-                if (sourceGroup < 0 || sourceGroup > sourceGroupId) {
+                if (clipGroupId < 0 || clipGroupId > sourceGroupId) {
                     jassertfalse;
-                    std::cout << "AudioTrack::mergeChannelFromJson -> clip of unknown resource group " << sourceGroup << std::endl;
+                    std::cout << "AudioTrack::mergeChannelFromJson -> clip of unknown resource group " << clipGroupId << std::endl;
                 }
                 continue;
             }
@@ -497,9 +510,7 @@ std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup()
 
 std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup(const std::shared_ptr<ResourceGroup> otherResourceGroup)
 {
-    json otherGroupJson;
-    otherResourceGroup->writeToJson(otherGroupJson);
-    auto resourceGroup = findExistingResourceGroup(otherGroupJson);
+    auto resourceGroup = findExistingResourceGroup(otherResourceGroup);
     
     if (resourceGroup == nullptr) {
         resourceGroup = AudioTrackFactory::createResourceGroup(*this);
@@ -520,10 +531,35 @@ std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup(const std::sha
     return resourceGroup;
 }
 
-std::shared_ptr<ResourceGroup> AudioTrack::findExistingResourceGroup(json jsonResourceGroup)
+std::shared_ptr<ResourceGroup> AudioTrack::findExistingResourceGroup(const std::shared_ptr<ResourceGroup>& otherResourceGroup)
 {
+    json jsonResourceGroup;
+    otherResourceGroup->writeToJson(jsonResourceGroup);
+
+    // Two groups of this track can have the same regions - a channel moved
+    // here beside a clip of the same file - so the files tell them apart.
+    const auto otherResources = otherResourceGroup->getAudioResources();
+    auto playsSameFiles = [&otherResources] (const ResourceGroup& candidate)
+    {
+        const auto resources = candidate.getAudioResources();
+        if (resources.size() != otherResources.size())
+            return false;
+        for (std::size_t i = 0; i < resources.size(); ++i) {
+            auto& mine = resources[i]->getChannelMapping();
+            auto& theirs = otherResources[i]->getChannelMapping();
+            if (resources[i]->getUrl() != otherResources[i]->getUrl()
+                || mine.getSourceChannel() != theirs.getSourceChannel()
+                || mine.getDestinationChannel() != theirs.getDestinationChannel())
+                return false;
+        }
+        return true;
+    };
+
     // iterate over resource groups and compare it's regions by name, start and end
     for (auto resourceGroup : resourceGroupContainer->getObjects()) {
+        if (!playsSameFiles(*resourceGroup))
+            continue;
+
         auto regionContainer = resourceGroup->getAudioRegionContainer();
         auto otherRegions = jsonResourceGroup["regions"];
         auto numRegions = static_cast<size_t>(regionContainer->getNumRegions());

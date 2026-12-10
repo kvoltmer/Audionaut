@@ -332,13 +332,13 @@ private:
     /// Puts the channels onto the track `makeTargetTrack` gives, as its last
     /// ones or in front of its channel at `insertIndex`, as one undo step:
     /// what moveChannelsToTrack() and copySelectedChannelsToNewTrack() share.
-    /// `intoOwnGroups` as for AudioTrack::mergeChannelFromJson(). Failed, and
-    /// nothing changed, as moveChannelsToTrack() says.
+    /// Channels of one clip are one clip again there; no clip the track has
+    /// already takes any of them in (AudioTrack::mergeChannelFromJson()).
+    /// Failed, and nothing changed, as moveChannelsToTrack() says.
     juce::Result transferChannels(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
                                   const std::function<std::shared_ptr<AudioTrack>()>& makeTargetTrack,
                                   std::optional<int> insertIndex,
                                   bool copyChannels,
-                                  bool intoOwnGroups,
                                   const juce::String& transactionName);
 public:
 

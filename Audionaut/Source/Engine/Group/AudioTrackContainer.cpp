@@ -489,14 +489,13 @@ bool AudioTrackContainer::copySelectedChannelsToNewTrack(bool copyChannels)
         if (auto audioChannel = std::dynamic_pointer_cast<AudioChannel>(object))
             audioChannels.push_back(audioChannel);
 
-    // The channels of one clip are one clip again on the new track.
     return transferChannels(audioChannels, [this]
     {
         auto audioTrack = createNewAudioTrack(juce::String());
         audioTrack->getViewState().setColour(getNewAudioTrackColour());
         return audioTrack;
     },
-    std::nullopt, copyChannels, false, "copy channel(s)").wasOk();
+    std::nullopt, copyChannels, "copy channel(s)").wasOk();
 }
 
 juce::Result AudioTrackContainer::moveChannelsToTrack(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
@@ -521,10 +520,8 @@ juce::Result AudioTrackContainer::moveChannelsToTrack(const std::vector<std::sha
              < std::pair(second->getAudioTrack().getId(), second->getChannelNumber());
     });
 
-    // A clip of the track that only looks like a channel's own - one of the
-    // same file, say - is not that channel's: each keeps its own clips.
     return transferChannels(channelsToMove, [targetTrack] { return targetTrack; },
-                            insertIndex, copyChannels, true,
+                            insertIndex, copyChannels,
                             copyChannels ? "copy channel(s)" : "move channel(s)");
 }
 
@@ -532,7 +529,6 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
                                                    const std::function<std::shared_ptr<AudioTrack>()>& makeTargetTrack,
                                                    std::optional<int> insertIndex,
                                                    bool copyChannels,
-                                                   bool intoOwnGroups,
                                                    const juce::String& transactionName)
 {
     const juce::String what = audioChannels.size() == 1 ? "The channel" : "The channels";
@@ -580,6 +576,8 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
                                   ? std::optional<int>(juce::jlimit(0, targetTrack->getNumAudioTrackChannels(), *insertIndex))
                                   : std::nullopt;
         auto numArrived = 0;
+        // the groups the channels' groups have got on the track so far
+        AudioTrack::TransferredGroups transferredGroups;
 
         for (const auto& audioChannel : audioChannels) {
             auto& sourceTrack = audioChannel->getAudioTrack();
@@ -587,6 +585,7 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
 
             json j;
             sourceTrack.writeChannelToJson(j, audioChannel.get());
+            const auto sourceGroups = sourceTrack.getResourceGroups();
 
             // A channel leaves its track only once all its files have
             // arrived - unless the project is full: then the other track
@@ -595,7 +594,7 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
             if (leavesFirst)
                 sourceTrack.deleteChannel(audioChannel.get());
 
-            targetTrack->mergeChannelFromJson(j, intoOwnGroups);
+            targetTrack->mergeChannelFromJson(j, sourceGroups, transferredGroups);
 
             // it came in as the last channel
             const auto arrivedAt = targetTrack->getNumAudioTrackChannels() - 1;

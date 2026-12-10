@@ -428,7 +428,9 @@ void PlayListContainer::mergeFromJson(json& input, int destinationChannel)
             }
         }
     }
-    jassert(sortedByPosition());
+
+    // the clips that came in go among the ones there were, by their place
+    sortByPosition();
 }
 
 

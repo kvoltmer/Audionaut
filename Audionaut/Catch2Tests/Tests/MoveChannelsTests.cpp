@@ -285,10 +285,68 @@ SCENARIO("a channel moves to another track", "[engine][channels][move]")
             for (auto channel = 0; channel < 4; ++channel)
                 REQUIRE(fileOnChannel(*target(), channel) == targetFile.getFileName());
 
+            // the two were one clip, and are one clip here: beside the
+            // target's own of the same file, not a part of it
+            auto clips = target()->getPlayListContainer()->getPlayListItems();
+            REQUIRE(clips.size() == 2);
+            REQUIRE(target()->getResourceGroups().size() == 2);
+            REQUIRE(clips[0]->getRegion()->getResourceGroup() != clips[1]->getRegion()->getResourceGroup());
+            for (auto clip : clips) {
+                REQUIRE(clip->getVoiceSources().size() == 2);
+                juce::StringArray channels;
+                for (auto resource : clip->getRegion()->getResourceGroup()->getAudioResources())
+                    channels.add(juce::String(resource->getChannelMapping().getDestinationChannel()));
+                channels.sort(true);
+                const auto joined = channels.joinIntoString(",");
+                REQUIRE((joined == "0,3" || joined == "1,2"));
+            }
+
             REQUIRE(engine->getUndoManager()->undo());
             REQUIRE(target()->getNumAudioTrackChannels() == 2);
             REQUIRE(pair()->getNumAudioTrackChannels() == 2);
             REQUIRE(pair()->getGain(1) == Catch::Approx(0.4f));
+        }
+    }
+
+    WHEN("the other track's clip lies behind the channel's") {
+        const auto laterClocks = 4.0 * 960.0;
+        auto ownClip = clipOfFile(*target(), targetFile);
+        ownClip->setAbsolutePosition(laterClocks, audium::clocks);
+        REQUIRE(ownClip->getAbsolutePosition(audium::clocks) > 0.0);
+
+        REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, target(), targetChannels).wasOk());
+
+        THEN("the clips of the track are in the order of their places") {
+            auto clips = target()->getPlayListContainer()->getPlayListItems();
+            REQUIRE(clips.size() == 2);
+            REQUIRE(clips[0] == clipOfFile(*target(), sourceFile));
+            REQUIRE(clips[0]->getAbsolutePosition(audium::clocks) < clips[1]->getAbsolutePosition(audium::clocks));
+            REQUIRE(target()->getPlayListContainer()->sortedByPosition());
+        }
+    }
+
+    WHEN("channels that look alike are copied to a new track together") {
+        // a channel of the file beside a clip of the same file, at the same place
+        REQUIRE(tracks->addAudioFiles({ sourceFile.getFullPathName() }, 0.0, nullptr, false));
+        auto twin = [&] { return tracks->getAudioTrack(numTracks); };
+        REQUIRE(twin()->getNumAudioTrackChannels() == 1);
+        REQUIRE(tracks->moveChannelsToTrack({ source()->getChannel(0) }, twin(), 1).wasOk());
+        REQUIRE(twin()->getPlayListContainer()->getPlayListItems().size() == 2);
+
+        twin()->getChannel(0)->setSelected(true);
+        twin()->getChannel(1)->setSelected(true);
+        const auto tracksBefore = tracks->getNumItems();
+        REQUIRE(tracks->copySelectedChannelsToNewTrack());
+
+        THEN("each is a clip of its own there as well") {
+            REQUIRE(tracks->getNumItems() == tracksBefore + 1);
+            auto copy = tracks->getAudioTrack(tracksBefore);
+            REQUIRE(copy->getNumAudioTrackChannels() == 2);
+            auto clips = copy->getPlayListContainer()->getPlayListItems();
+            REQUIRE(clips.size() == 2);
+            REQUIRE(clips[0]->getRegion()->getResourceGroup() != clips[1]->getRegion()->getResourceGroup());
+            for (auto clip : clips)
+                REQUIRE(clip->getVoiceSources().size() == 1);
         }
     }
 
