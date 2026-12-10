@@ -87,6 +87,7 @@ public:
         if (lengthValue == nullptr) {
             lengthValue = std::make_unique<juce::Label>();
             lengthValue->setFont (AudiumLookAndFeel::withTabularFigures (juce::FontOptions (AudiumLookAndFeel::defaultFontSize)));
+            lengthValue->getProperties().set (AudiumLookAndFeel::valueLabelProperty, true);
             addAndMakeVisible (lengthValue.get());
 
             lengthLabel = std::make_unique<juce::Label> (String{}, TRANS ("Length:"));

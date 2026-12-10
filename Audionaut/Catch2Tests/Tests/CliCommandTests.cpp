@@ -1748,6 +1748,122 @@ SCENARIO ("cli track-pan", "[cli][track][pan]")
     workDir.deleteRecursively();
 }
 
+SCENARIO ("cli track-volume", "[cli][track][volume]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("volume.audium");
+    auto audioFile = juce::File (testFilesDir + "sine-0dB.wav");
+    REQUIRE (audioFile.existsAsFile());
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true; // info only hands its summary to the envelope sink in --json mode
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    // `create` makes an empty two-channel track 0; the import lands the mono clip on track 1
+    GIVEN ("a project with an empty two-strip track and a mono track, all at unity") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + project.getFullPathName() + " --channels 2"), context)
+                 == cli::exitOk);
+        REQUIRE (cli::runImport (makeArgs ("import " + project.getFullPathName() + " "
+                                           + audioFile.getFullPathName()),
+                                 context)
+                 == cli::exitOk);
+        const auto projectArg = project.getFullPathName();
+        const auto minus18 = std::pow (10.0, -18.0 / 20.0);
+
+        auto stripGain = [&] (int track, int channel)
+        {
+            REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+            return envelope["result"]["tracks"][static_cast<size_t> (track)]["channels"][static_cast<size_t> (channel)]["gain"].get<double>();
+        };
+
+        THEN ("the summary shows the strips at unity") {
+            REQUIRE (stripGain (0, 0) == Catch::Approx (1.0));
+            REQUIRE (stripGain (1, 0) == Catch::Approx (1.0));
+        }
+
+        WHEN ("all strips are turned down by 18 dB") {
+            REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --gain -18 --db --relative"), context)
+                     == cli::exitOk);
+
+            THEN ("the result names every track and every strip carries the gain") {
+                REQUIRE (envelope["result"]["tracks"].size() == 2);
+                REQUIRE (envelope["result"]["tracks"][0]["gains"].size() == 2);
+                REQUIRE (envelope["result"]["tracks"][1]["gains"][0].get<double>() == Catch::Approx (minus18));
+
+                REQUIRE (stripGain (0, 0) == Catch::Approx (minus18));
+                REQUIRE (stripGain (0, 1) == Catch::Approx (minus18));
+                REQUIRE (stripGain (1, 0) == Catch::Approx (minus18));
+            }
+
+            AND_WHEN ("they are turned down by 18 dB again") {
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --gain -18 --db --relative"), context)
+                         == cli::exitOk);
+
+                THEN ("that adds up") {
+                    REQUIRE (stripGain (1, 0) == Catch::Approx (minus18 * minus18));
+                }
+            }
+
+            THEN ("an export is quieter by that much") {
+                auto output = workDir.getChildFile ("quiet.wav");
+                REQUIRE (cli::runExport (makeArgs ("export " + projectArg + " -o " + output.getFullPathName()
+                                                   + " --channels 2"),
+                                         context)
+                         == cli::exitOk);
+
+                juce::AudioFormatManager formatManager;
+                formatManager.registerBasicFormats();
+                std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (output));
+                REQUIRE (reader != nullptr);
+                juce::AudioBuffer<float> buffer (2, static_cast<int> (reader->lengthInSamples));
+                reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, true);
+                const auto peak = buffer.getMagnitude (0, buffer.getNumSamples());
+                REQUIRE (peak > 0.0f);
+                REQUIRE (peak <= static_cast<float> (minus18) * 1.05f);
+            }
+        }
+
+        WHEN ("one track is set in decibels and one strip linearly") {
+            REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --track 1 --gain -6 --db"), context)
+                     == cli::exitOk);
+            REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --track 0 --channel 1 --gain 0.5"),
+                                          context)
+                     == cli::exitOk);
+
+            THEN ("only those strips move") {
+                REQUIRE (stripGain (1, 0) == Catch::Approx (std::pow (10.0, -6.0 / 20.0)));
+                REQUIRE (stripGain (0, 1) == Catch::Approx (0.5));
+                REQUIRE (stripGain (0, 0) == Catch::Approx (1.0));
+            }
+        }
+
+        WHEN ("the options are unusable") {
+            THEN ("each call fails without touching the project") {
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --track 0"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --gain loud"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --gain -1"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --gain 1 --channel 0"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --track 0 --gain 1 --channel 3"),
+                                              context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runTrackVolume (makeArgs ("track-volume " + projectArg + " --track 7 --gain 1"), context)
+                         == cli::exitFailure);
+                REQUIRE (envelope["error"]["code"] == "track_not_found");
+
+                REQUIRE (stripGain (1, 0) == Catch::Approx (1.0));
+            }
+        }
+    }
+
+    workDir.deleteRecursively();
+}
+
 SCENARIO ("cli insert effects", "[cli][effects][inserts]")
 {
     auto workDir = makeWorkDirectory();

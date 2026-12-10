@@ -1,7 +1,7 @@
 name: Windows Release
 
-# Builds the Release Windows binary, packages it as an NSIS installer, and
-# attaches it to a GitHub Release. Trigger by pushing a version tag:
+# Builds the Release Windows binary, packages it as an NSIS installer and as
+# a portable zip, and attaches both to a GitHub Release. Trigger by pushing a version tag:
 #   git tag v1.2.0 && git push origin v1.2.0
 # The tag must match the version in Audionaut.jucer (checked below).
 #
@@ -119,6 +119,27 @@ jobs:
         ls -l Audionaut-*-Setup.exe
         echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+    - name: Pack the portable zip
+      # The installer only copies the exe and the licence and registers an
+      # uninstaller, so the same two files in a zip run from any folder
+      # without installing. They sit in one versioned folder, so unpacking
+      # never scatters files into the folder the zip was saved to.
+      shell: bash
+      run: |
+        mkdir -p "portable/Audionaut-$VERSION"
+        cp Audionaut/Builds/VisualStudio2026/x64/Release/App/Audionaut.exe "portable/Audionaut-$VERSION/"
+        cp Audionaut/Installers/NSIS/License.txt "portable/Audionaut-$VERSION/"
+        (cd portable && 7z a -tzip "../Audionaut-$VERSION-windows-x64-portable.zip" "Audionaut-$VERSION")
+        ls -l Audionaut-*-portable.zip
+
+    - name: Upload the portable zip as a workflow artifact
+      # Lets a manual run hand out a test build without making a release.
+      uses: actions/upload-artifact@v4
+      with:
+        name: Audionaut-${{ env.VERSION }}-windows-x64-portable
+        path: Audionaut-*-windows-x64-portable.zip
+        if-no-files-found: error
+
     - name: Keep the PDB
       # The crash reporter (Source/Application/CrashReporter.cpp) writes
       # module+offset backtraces, and only the PDB of the exact build turns
@@ -149,6 +170,7 @@ jobs:
         # The Linux release workflow runs on the same tag; the `|| upload`
         # covers losing the race to its `gh release create`.
         ARTIFACTS=(Audionaut/Installers/NSIS/Audionaut-*-Setup.exe
+                   Audionaut-*-windows-x64-portable.zip
                    Audionaut-*-windows-x64-symbols.zip)
         if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
           gh release upload "$GITHUB_REF_NAME" "${ARTIFACTS[@]}" --clobber

@@ -227,6 +227,90 @@ void AudiumLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, 
 }
 
 
+void AudiumLookAndFeel::drawLabel (Graphics& g, Label& label)
+{
+    const Font font (getLabelFont (label));
+    const auto textArea = getLabelBorderSize (label).subtractedFrom (label.getLocalBounds());
+    const auto lines = (int) ((float) textArea.getHeight() / font.getHeight());
+
+    // text over several lines wraps, and the editor draws the text of a label being edited; an editable label is
+    // one line whatever its height, as it is while being edited (the track name in a tall channel strip header)
+    const auto wraps = (lines > 1 && ! label.isEditable()) || label.getText().containsAnyOf ("\r\n");
+
+    if (label.isBeingEdited() || wraps || label.getProperties().contains (valueLabelProperty))
+    {
+        LookAndFeel_V4::drawLabel (g, label);
+        return;
+    }
+
+    const auto alpha = label.isEnabled() ? 1.0f : 0.5f;
+
+    g.fillAll (label.findColour (Label::backgroundColourId));
+
+    g.setColour (label.findColour (Label::textColourId).withMultipliedAlpha (alpha));
+    g.setFont (font);
+    drawTextWithMiddleEllipsis (g, label.getText(), textArea, label.getJustificationType());
+
+    g.setColour (label.findColour (Label::outlineColourId).withMultipliedAlpha (alpha));
+    g.drawRect (label.getLocalBounds());
+}
+
+String AudiumLookAndFeel::withMiddleEllipsis (const String& text, const Font& font, float maxWidth)
+{
+    if (GlyphArrangement::getStringWidth (font, text) <= maxWidth)
+        return text;
+
+    const String ellipsis (CharPointer_UTF8 ("\xe2\x80\xa6"));
+
+    if (GlyphArrangement::getStringWidth (font, ellipsis) > maxWidth)
+        return {};
+
+    // the text with `kept` of its characters left, the spaces next to the ellipsis dropped
+    const auto shortened = [&] (int kept)
+    {
+        return text.substring (0, (kept + 1) / 2).trimEnd() + ellipsis + text.getLastCharacters (kept / 2).trimStart();
+    };
+
+    // the largest number of characters that fits
+    int fits = 0, tooMany = text.length();
+
+    while (tooMany - fits > 1)
+    {
+        const auto kept = (fits + tooMany) / 2;
+
+        if (GlyphArrangement::getStringWidth (font, shortened (kept)) <= maxWidth)
+            fits = kept;
+        else
+            tooMany = kept;
+    }
+
+    return shortened (fits);
+}
+
+void AudiumLookAndFeel::drawTextWithMiddleEllipsis (Graphics& g, const String& text,
+                                                    Rectangle<int> area, Justification justification)
+{
+    g.drawText (withMiddleEllipsis (text, g.getCurrentFont(), (float) area.getWidth()), area, justification, false);
+}
+
+void AudiumLookAndFeel::drawFileBrowserRow (Graphics& g, int width, int height,
+                                            const File& file, const String& filename, Image* icon,
+                                            const String& fileSizeDescription, const String& fileTimeDescription,
+                                            bool isDirectory, bool isItemSelected, int itemIndex,
+                                            DirectoryContentsDisplayComponent& component)
+{
+    // the name's place and font as the base class has them: right of the icon, up to the size and date
+    // columns that a wide row of a file has
+    const auto nameLeft = 32;
+    const auto nameRight = (width > 450 && ! isDirectory) ? roundToInt ((float) width * 0.7f) : width;
+    const Font nameFont (g.getCurrentFont().withHeight ((float) height * 0.7f));
+
+    LookAndFeel_V4::drawFileBrowserRow (g, width, height, file,
+                                        withMiddleEllipsis (filename, nameFont, (float) (nameRight - nameLeft)),
+                                        icon, fileSizeDescription, fileTimeDescription,
+                                        isDirectory, isItemSelected, itemIndex, component);
+}
+
 void AudiumLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
     
@@ -300,6 +384,7 @@ Label* AudiumLookAndFeel::createSliderTextBox (Slider& slider)
     // Slider text boxes are numeric by definition, and the transport ones update
     // during playback, so they all want tabular figures.
     l->setFont (withTabularFigures (juce::FontOptions ((float) fontSize)));
+    l->getProperties().set (valueLabelProperty, true);
     return l;
 }
 
@@ -482,7 +567,7 @@ void AudiumLookAndFeel::drawTableHeaderColumn (Graphics& g, TableHeaderComponent
 
     g.setColour (header.findColour (TableHeaderComponent::textColourId));
     g.setFont (withDefaultMetrics (getTableHeaderFontOptions()));
-    g.drawFittedText (columnName, area, Justification::centredLeft, 1, 1.f);
+    drawTextWithMiddleEllipsis (g, columnName, area, Justification::centredLeft);
 }
 
 int AudiumLookAndFeel::getAlertWindowButtonHeight()    { return 20; }

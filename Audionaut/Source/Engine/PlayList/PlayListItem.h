@@ -57,7 +57,12 @@ public:
     /// them). Called wherever the mode or the sources change.
     void updateStretcherAllocation();
     
-    void cleanup() override {}
+    /// The clip leaves its play list (deleted, or its track goes): its
+    /// voices stop now and their sources are retired. Whoever still holds
+    /// the item - a component, the selection, an undo step - would
+    /// otherwise keep it sounding to its end, with no clip left in the
+    /// scheduler's snapshot to stop the voice by.
+    void cleanup() override { deinit(); }
     
     std::shared_ptr<AudioRegion> getRegion() const { return audioRegion; }
 

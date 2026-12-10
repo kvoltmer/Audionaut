@@ -7,6 +7,7 @@
 
 #include "Interface/ColourIds.h"
 #include "Engine/Playback/AudioBusInterface.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -78,7 +79,7 @@ public:
         g.setColour (state == State::unavailable ? juce::Colours::red
                                                  : findColour (audium::defaultTextColourId).withAlpha (state == State::missing ? 0.4f : 0.85f));
         g.setFont (juce::FontOptions (9.0f));
-        g.drawText (text, getLocalBounds().reduced (3, 0), juce::Justification::centred, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, text, getLocalBounds().reduced (3, 0), juce::Justification::centred);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -287,6 +288,7 @@ void StripButtons::resized()
 StripLevelReadout::StripLevelReadout (juce::Slider& fader_) : fader (fader_)
 {
     setFont (AudiumLookAndFeel::withTabularFigures (juce::FontOptions (10.0f)));
+    getProperties().set (AudiumLookAndFeel::valueLabelProperty, true);
     setJustificationType (juce::Justification::centred);
     setEditable (true, false, false);
     setColour (juce::Label::textWhenEditingColourId, juce::Colours::white);
@@ -463,7 +465,7 @@ void StripName::paint (juce::Graphics& g)
 
     g.setColour (findColour (audium::defaultTextColourId));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText (name, bounds, juce::Justification::centred, true);
+    AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, name, bounds, juce::Justification::centred);
 }
 
 void StripName::mouseDown (const juce::MouseEvent& e)

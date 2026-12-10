@@ -118,6 +118,9 @@ int runSetSend (const juce::ArgumentList& args, CliContext& context);
 /** `remove-send <project> --track N [--channel C] --aux ID` - remove a channel's send. */
 int runRemoveSend (const juce::ArgumentList& args, CliContext& context);
 
+/** `track-volume <project> [--track N] [--channel C] --gain G [--db] [--relative]` - set the channel strips' volume. */
+int runTrackVolume (const juce::ArgumentList& args, CliContext& context);
+
 /** `clip-speed <project> (--at P | --region N) (--ratio R | --semitones N | --length L)` - re-pitch a clip. */
 int runClipSpeed (const juce::ArgumentList& args, CliContext& context);
 

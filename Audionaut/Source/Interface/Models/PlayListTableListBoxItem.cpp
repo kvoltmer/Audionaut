@@ -254,7 +254,7 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
 
         g.setColour (selected ? groupHighlightColour : groupColour);
         g.setFont (13.0f);
-        g.drawText (text, 4, 0, std::max(0, getWidth() - 6), getHeight(), juce::Justification::centredLeft, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, text, { 4, 0, std::max (0, getWidth() - 6), getHeight() }, juce::Justification::centredLeft);
         
         g.setColour(groupColour);
         if( insertAfter )

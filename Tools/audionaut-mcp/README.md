@@ -111,6 +111,7 @@ read or edit them.
 | `remove_track` | `remove-track` | Remove a whole track (channels, clips and regions) |
 | `remove_channel` | `remove-channel` | Remove one channel from a track |
 | `track_pan` | `track-pan` | Pan a track's channel strips, -1 left to 1 right (all strips or one) |
+| `track_volume` | `track-volume` | Set the volume of channel strips, linear or dB, absolute or relative (all tracks, one track or one strip) |
 | `list_effects` | `list-effects` | The effect types (Trim, EQ, Compressor, Delay) and their parameters |
 | `add_insert` | `add-insert` | Insert an effect into a track's, an aux bus's or the master's chain |
 | `remove_insert` | `remove-insert` | Remove an insert from a chain |

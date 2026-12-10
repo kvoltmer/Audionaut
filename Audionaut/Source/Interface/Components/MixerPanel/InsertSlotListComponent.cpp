@@ -9,6 +9,7 @@
 #include "Engine/Effects/Hosting/PluginHost.h"
 #include "Interface/ColourIds.h"
 #include "Interface/Controls/LevelMeter.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 using namespace audium;
 
@@ -166,7 +167,7 @@ public:
         }
         g.setColour (foreground.withAlpha (enabled ? 1.0f : 0.4f));
         g.setFont (juce::FontOptions (10.0f));
-        g.drawText (juce::String (slot->getEffect().getType().name), text, juce::Justification::centredLeft, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, juce::String (slot->getEffect().getType().name), text, juce::Justification::centredLeft);
     }
 
     void mouseEnter (const juce::MouseEvent& e) override { mouseMove (e); }
@@ -362,7 +363,7 @@ public:
             paintWarningMarker (g, getLocalBounds());
         g.setColour (findColour (audium::defaultTextColourId).withAlpha (0.4f));
         g.setFont (juce::FontOptions (10.0f, juce::Font::italic));
-        g.drawText (name, text, juce::Justification::centredLeft, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, name, text, juce::Justification::centredLeft);
     }
 
     void mouseEnter (const juce::MouseEvent& e) override { mouseMove (e); }

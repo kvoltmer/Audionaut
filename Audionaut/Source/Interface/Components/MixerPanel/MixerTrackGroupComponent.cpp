@@ -6,6 +6,7 @@
 #include "MixerTrackGroupComponent.h"
 
 #include "Interface/ColourIds.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -31,7 +32,7 @@ public:
         g.drawRect (getLocalBounds(), 1);
         g.setColour (colour);
         g.setFont (juce::FontOptions (12.0f));
-        g.drawText (audioTrack.getAudioTrackName(), getLocalBounds().reduced (4, 0), juce::Justification::centredLeft, true);
+        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, audioTrack.getAudioTrackName(), getLocalBounds().reduced (4, 0), juce::Justification::centredLeft);
     }
 
     void mouseDown (const juce::MouseEvent& e) override

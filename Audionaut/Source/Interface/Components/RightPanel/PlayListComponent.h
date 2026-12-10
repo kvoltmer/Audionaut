@@ -172,7 +172,7 @@ private:
             g.drawRect (getLocalBounds(), 1);
             g.setColour (colour);
             g.setFont (AudiumLookAndFeel::getTableHeaderFontOptions());   // as the region list's header under it
-            g.drawText (track.getAudioTrackName() + " - Playlist", getLocalBounds().reduced (4, 0), juce::Justification::centredLeft, true);
+            AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, track.getAudioTrackName() + " - Playlist", getLocalBounds().reduced (4, 0), juce::Justification::centredLeft);
         }
 
         void mouseDown (const juce::MouseEvent& e) override

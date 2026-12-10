@@ -12,6 +12,7 @@
 #include "Interface/Controls/RegionSelector.h"
 #include "Engine/Resource/AudioResource.h"
 #include "Interface/ColourIds.h"
+#include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Undo/UndoablePlayListItemAction.h"
@@ -55,11 +56,24 @@ public:
 
     static juce::Font getLabelFont() { return juce::Font (juce::FontOptions (labelFontHeight)); }
 
-    void paintLabel (juce::Graphics& g, const juce::String label, const juce::String suffix = {})
+    /// The label, with the ellipsis in the middle when the control is too narrow for it.
+    void paintLabel (juce::Graphics& g, const juce::String fullLabel, const juce::String suffix = {})
     {
         g.setFont (getLabelFont());
 
-        auto labelWidth = GlyphArrangement::getStringWidth (g.getCurrentFont(), label);
+        // shortening measures the text several times over, so it is done once per text and width and kept:
+        // a paint of the arrangement draws every clip in sight, most of them unchanged
+        if (shownLabel.fullLabel != fullLabel || shownLabel.controlWidth != getWidth())
+        {
+            shownLabel.fullLabel = fullLabel;
+            shownLabel.controlWidth = getWidth();
+            shownLabel.label = AudiumLookAndFeel::withMiddleEllipsis (fullLabel, g.getCurrentFont(),
+                                                                      (float) getWidth() - 2.0f * labelLeftInset);
+            shownLabel.labelWidth = GlyphArrangement::getStringWidth (g.getCurrentFont(), shownLabel.label);
+        }
+
+        const auto& label = shownLabel.label;
+        const auto labelWidth = shownLabel.labelWidth;
 
         juce::Rectangle<int> bonds((int) labelLeftInset,
                                    labelTopInset,
@@ -261,6 +275,15 @@ protected:
 
     // Result of the last afterPositionCommit() - names the undo step.
     bool crossfaded = false;
+
+    // The label as paintLabel() last drew it, for the text and the width of the control it was shortened to.
+    struct ShownLabel
+    {
+        juce::String fullLabel, label;
+        int controlWidth = -1;
+        float labelWidth = 0.0f;
+    };
+    ShownLabel shownLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DraggerControl)
 };

@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Engine/Factory/AudiumFactory.h"
+#include "Engine/Export/AudioExporter.h"
+#include "Engine/Export/ExportAudioConfig.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Resource/AudioResourceContainer.h"
@@ -1042,6 +1044,64 @@ SCENARIO("the colour of the next track can be looked at without taking it", "[en
                     }
                 }
             }
+        }
+    }
+}
+
+// A deleted clip is usually still held by someone - the component that drew
+// it, the selection, an undo step - so its voices cannot wait for the item
+// to be destroyed: with no clip left in the scheduler's snapshot, nothing
+// else would stop them before the clip's end.
+SCENARIO("a clip deleted while it plays falls silent at once", "[engine][playlist][delete]")
+{
+    TestEngine engine;
+    REQUIRE(engine.open(createSineAudioFile(440.0, 4.0)));
+
+    // the reference a clip component keeps past the delete
+    auto item = engine.track(0)->getPlayListContainer()->getPlayListItem(0);
+    REQUIRE(item != nullptr);
+
+    const auto bounceFile = testOutputDirectory().getChildFile("playlist-delete-while-playing.wav");
+    constexpr double bounceSeconds = 4.0;
+
+    auto config = std::make_shared<ExportAudioConfig>();
+    config->fileName = bounceFile;
+    config->sampleRate = 44100.0;
+    config->blockSize = 512;
+    config->numChannels = 1;
+    config->positionSeconds = 0.0;
+    config->lengthSeconds = bounceSeconds;
+
+    engine->getPlayListScheduler()->commitPlayListData();
+
+    WHEN("the selected clip is deleted one second into the render")
+    {
+        auto deleted = false;
+
+        AudioExporter(*engine, config).bounce([&] (double progress) {
+            if (! deleted && progress * bounceSeconds >= 1.0) {
+                item->setSelected(true);
+                engine->getAudioTrackContainer()->deleteSelectedObjects();
+                // what the container's change message does in the app
+                engine->getPlayListScheduler()->commitPlayListData();
+                deleted = true;
+            }
+            return true;
+        });
+
+        REQUIRE(deleted);
+        REQUIRE(engine.track(0)->getPlayListContainer()->getNumItems() == 0);
+
+        THEN("it sounds up to the delete and not after it")
+        {
+            const auto buffer = audioFileToAudioBuffer(bounceFile);
+            const auto rms = [&buffer] (double from, double to) {
+                return buffer.getRMSLevel(0, static_cast<int>(from * 44100.0),
+                                          static_cast<int>((to - from) * 44100.0));
+            };
+            REQUIRE(rms(0.2, 0.9) > 0.5);
+            REQUIRE(rms(1.2, 3.9) < 0.001);
+            REQUIRE(item->getVoiceSources().empty());
         }
     }
 }
