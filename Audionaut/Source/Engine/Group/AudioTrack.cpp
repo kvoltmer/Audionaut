@@ -23,10 +23,49 @@
 
 #include <map>
 #include <numeric>
+#include <optional>
 
 namespace audium {
 
 namespace {
+
+/// Whether the clips of `resourceGroup` on `track` lie where the written
+/// clips `jsonClips` do, one for one. Then, for each of `jsonClips`, the clip
+/// at its place. Length, fades, speed and stretch may differ: the clips of
+/// the track keep theirs. Groups without a clip are not the same.
+std::optional<std::vector<std::shared_ptr<PlayListItem>>> clipsAtSamePlaces (AudioTrack& track,
+                                                                            const std::shared_ptr<ResourceGroup>& resourceGroup,
+                                                                            const std::vector<json*>& jsonClips)
+{
+    if (jsonClips.empty())
+        return std::nullopt;
+
+    std::vector<std::shared_ptr<PlayListItem>> clips;
+    for (const auto& item : track.getPlayListContainer()->getPlayListItems())
+        if (item->getRegion() != nullptr && item->getRegion()->getResourceGroup() == resourceGroup)
+            clips.push_back(item);
+    if (clips.size() != jsonClips.size())
+        return std::nullopt;
+
+    std::vector<std::shared_ptr<PlayListItem>> clipsAtPlaces;
+    for (auto* jsonClip : jsonClips) {
+        if (!jsonClip->contains("position_clocks"))
+            return std::nullopt;
+        const auto position = (*jsonClip)["position_clocks"].get<double>();
+
+        // each clip of the group for one of the written ones
+        auto clipThere = std::find_if(clips.begin(), clips.end(), [position] (const auto& clip)
+        {
+            return clip != nullptr && clip->getAbsolutePosition(audium::clocks) == position;
+        });
+        if (clipThere == clips.end())
+            return std::nullopt;
+
+        clipsAtPlaces.push_back(*clipThere);
+        clipThere->reset();
+    }
+    return clipsAtPlaces;
+}
 
 // The track's resource groups; projects from before the rename call them "sub_groups".
 json resourceGroupsFromJson(const json& input)
@@ -168,6 +207,12 @@ void AudioTrack::mergeChannelFromJson(json& input,
     std::map<int, int> groupIds;
     auto sourceGroupId = -1;
 
+    // the clips of the channel's track, by the group they play
+    std::map<int, std::vector<json*>> jsonClipsOfGroup;
+    if (input.contains("play_list_vector"))
+        for (auto& jsonClip : input["play_list_vector"])
+            jsonClipsOfGroup[jsonClip.value("resource_group_id", 0)].push_back(&jsonClip);
+
     for (auto& jsonResourceGroup : jsonResourceGroups) {
         ++sourceGroupId;
 
@@ -175,32 +220,96 @@ void AudioTrack::mergeChannelFromJson(json& input,
         if (!jsonResourceGroup.contains("resources"))
             continue;
 
-        // The group an earlier channel of the same group got here, so the
-        // channels of one clip are one clip again. A group of this track
-        // that only looks the same - a clip of the same file, say - is not
-        // the channel's own: joining it would make the channel a part of
-        // that clip and drop its own.
         const auto sourceGroup = static_cast<std::size_t>(sourceGroupId) < sourceGroups.size()
                                      ? sourceGroups[static_cast<std::size_t>(sourceGroupId)]
                                      : nullptr;
         jassert(sourceGroup != nullptr);
 
+        const auto& jsonClips = jsonClipsOfGroup[sourceGroupId];
+
+        // The group an earlier channel of the same group went to, so the
+        // channels of one clip are one clip again.
         std::shared_ptr<ResourceGroup> resourceGroup;
         if (auto known = transferred.find(sourceGroup); sourceGroup != nullptr && known != transferred.end())
             resourceGroup = known->second;
-        if (resourceGroup == nullptr) {
+
+        // Or a group of this track whose clips lie where the channel's
+        // clips do: the channel becomes a part of them. Two groups of one
+        // track stay two groups here, so none of the ones its other groups
+        // went to.
+        std::optional<std::vector<std::shared_ptr<PlayListItem>>> clipsToJoin;
+        if (resourceGroup != nullptr) {
+            clipsToJoin = clipsAtSamePlaces(*this, resourceGroup, jsonClips);
+        }
+        else {
+            for (auto candidate : getResourceGroups()) {
+                const auto takenByTheTrack = std::any_of(transferred.begin(), transferred.end(), [&] (const auto& entry)
+                {
+                    return entry.second == candidate
+                        && (sourceGroup == nullptr || &entry.first->getAudioTrack() == &sourceGroup->getAudioTrack());
+                });
+                if (takenByTheTrack)
+                    continue;
+
+                clipsToJoin = clipsAtSamePlaces(*this, candidate, jsonClips);
+                if (clipsToJoin.has_value()) {
+                    resourceGroup = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (resourceGroup == nullptr)
             resourceGroup = createNewResourceGroup();
-            if (sourceGroup != nullptr)
-                transferred[sourceGroup] = resourceGroup;
+        if (sourceGroup != nullptr)
+            transferred[sourceGroup] = resourceGroup;
+
+        // A clip joined stays as it is on this track - its region, fades,
+        // speed and stretch - and only gets the channel's gain: the written
+        // clip becomes that clip, and its own region is not needed here.
+        std::vector<int> regionsOfClipsJoined;
+        if (clipsToJoin.has_value()) {
+            for (std::size_t i = 0; i < jsonClips.size(); ++i) {
+                auto& jsonClip = *jsonClips[i];
+                regionsOfClipsJoined.push_back(jsonClip.value("region_id", -1));
+
+                json jsonClipHere;
+                (*clipsToJoin)[i]->writeToJson(jsonClipHere);
+                jsonClipHere.erase("gain_vector");
+                if (jsonClip.contains("channel_clip_gain"))
+                    jsonClipHere["channel_clip_gain"] = jsonClip["channel_clip_gain"];
+                jsonClipHere["selected"] = false;
+                // still the group of its own track: turned into this track's below
+                jsonClipHere["resource_group_id"] = sourceGroupId;
+                jsonClip = jsonClipHere;
+            }
         }
 
         const auto groupId = resourceGroup->getId();
         groupIds[sourceGroupId] = groupId;
         if (jsonResourceGroup.contains("regions")) {
+            // A region the group has here already - by its range: the name
+            // is the other file's in a group joined - is not made again.
+            auto jsonRegions = json::array();
+            auto regionContainer = resourceGroup->getAudioRegionContainer();
+            auto regionId = -1;
             for (auto& jsonRegion : jsonResourceGroup["regions"]) {
+                ++regionId;
+                if (std::find(regionsOfClipsJoined.begin(), regionsOfClipsJoined.end(), regionId) != regionsOfClipsJoined.end())
+                    continue;
+
+                const AudioRegionData regionData = jsonRegion;
+                auto known = false;
+                for (auto i = 0; i < regionContainer->getNumRegions() && !known; ++i)
+                    known = regionContainer->getRegion(i)->getRegionData(audium::seconds) == regionData.range;
+                if (known)
+                    continue;
+
                 jsonRegion.erase("sub_group_id"); // legacy
                 jsonRegion["resource_group_id"] = groupId;
+                jsonRegions.push_back(jsonRegion);
             }
+            jsonResourceGroup["regions"] = jsonRegions;
         }
 
         resourceGroup->mergeFromJson(jsonResourceGroup, destChannel);

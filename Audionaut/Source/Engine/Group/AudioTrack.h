@@ -137,14 +137,23 @@ public:
         one. `sourceGroups` are the resource groups of the track it was
         written from, as they were then.
 
-        Each of them with a file on the channel gets a new group here, with
-        its regions and clips - unless `transferred` has it: an earlier
-        channel of the same group came the same way, and this one joins it,
-        so the channels of one clip arrive as one clip again. The groups
-        made are added to `transferred`. A group this track holds already is
-        never joined, however alike it looks: a clip of the same file is not
-        the channel's own. Clips of the channel's track that have no file on
-        the channel do not come along. */
+        Each of them with a file on the channel goes to a group here, with
+        its regions and clips, and `transferred` is told which:
+
+        - the one `transferred` has for it: an earlier channel of the same
+          group came the same way, so the channels of one clip arrive as one
+          clip again;
+        - or a group of this track whose clips lie where the group's clips
+          do, one for one: the channel becomes a part of those clips, its
+          file one more of the group's. They stay as they are - length,
+          fades, speed and stretch are theirs, whatever the channel's clips
+          had - and get the channel's clip gains. Two groups of one track
+          never go to the same group this way: clips that lay one on the
+          other there stay two clips;
+        - or else a new group, its clips beside the ones the track has.
+
+        Clips of the channel's track that have no file on the channel do not
+        come along. */
     void mergeChannelFromJson(json& input,
                               const std::vector<std::shared_ptr<ResourceGroup>>& sourceGroups,
                               TransferredGroups& transferred);

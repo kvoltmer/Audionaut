@@ -334,7 +334,10 @@ void AudioRegionContainer::mergeFromJson(json& input, int destinationChannel)
                 if (track->resourceGroupContainer->objectExistsAtIndex(data.resource_group_id)) {
                     auto resourceGroup = track->resourceGroupContainer->getObjects()[data.resource_group_id];
                     region = createRegion(track, resourceGroup);
+                    // its id is its place in this container, not the one it had
+                    const auto regionId = region->data.region_id;
                     region->data = data;
+                    region->data.region_id = regionId;
                 }
             }
         }

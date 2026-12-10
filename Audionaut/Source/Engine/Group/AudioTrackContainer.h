@@ -312,9 +312,12 @@ public:
      *        the first.
      *
      * Each channel takes its mixer state, its files and the clips made of
-     * them along. They arrive one behind the other, in the order they have
-     * in the project. Channels of the track itself stay where they are.
-     * All of it is one undo step.
+     * them along. Where the track has clips at the places of the channel's
+     * clips, one for one, the channel becomes a part of them, and they keep
+     * their length, fades and speed; otherwise its clips lie beside the
+     * track's (AudioTrack::mergeChannelFromJson()). They arrive one behind the
+     * other, in the order they have in the project. Channels of the track
+     * itself stay where they are. All of it is one undo step.
      *
      * Failed, with the reason for the user, and nothing changed: none of the
      * channels is on another track, one of their files cannot be opened or
@@ -332,8 +335,8 @@ private:
     /// Puts the channels onto the track `makeTargetTrack` gives, as its last
     /// ones or in front of its channel at `insertIndex`, as one undo step:
     /// what moveChannelsToTrack() and copySelectedChannelsToNewTrack() share.
-    /// Channels of one clip are one clip again there; no clip the track has
-    /// already takes any of them in (AudioTrack::mergeChannelFromJson()).
+    /// Channels of one clip are one clip again there, and a part of the
+    /// clips the track has at their places (AudioTrack::mergeChannelFromJson()).
     /// Failed, and nothing changed, as moveChannelsToTrack() says.
     juce::Result transferChannels(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
                                   const std::function<std::shared_ptr<AudioTrack>()>& makeTargetTrack,
