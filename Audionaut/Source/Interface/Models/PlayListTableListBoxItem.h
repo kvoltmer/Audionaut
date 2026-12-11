@@ -7,6 +7,7 @@
 
 #include <JuceHeader.h>
 #include "Interface/Controls/ClipExportMenu.h"
+#include "Engine/PlayList/PlayListLayout.h"
 
 class PlayListTableListBoxModel;
 
@@ -29,15 +30,10 @@ public:
     
     void paint(juce::Graphics& g) override;
     
-    void mouseDrag(const juce::MouseEvent& e) override
-    {
-        if( juce::DragAndDropContainer* container = juce::DragAndDropContainer::findParentDragContainerFor(this))
-        {
-            container->startDragging("PlayListTableListBoxItem", this);
-        }
-    }
+    void mouseDrag(const juce::MouseEvent& e) override;
     
     void mouseDown (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
     
     void mouseDoubleClick (const juce::MouseEvent&) override;
     
@@ -49,6 +45,7 @@ public:
     {
         insertBefore = false;
         insertAfter = false;
+        dropOnGap = false;
         
         repaint();
     }
@@ -65,6 +62,7 @@ public:
     void itemDragExit (const SourceDetails &dragSourceDetails) override
     {
         hideInsertLines();
+        clearDropPreview();
     }
     
     void itemDropped (const SourceDetails &dragSourceDetails) override;
@@ -78,24 +76,78 @@ public:
     
     void update(int columnId, int rowNumber, bool isSelected);
     
-    void drawLinearProgress (juce::Graphics& g, double progress);
+    /// The circle at the right of the row, filled as a pie by how far the
+    /// transport is through the row's clip or gap; nothing while the
+    /// transport is outside of it.
+    void drawPlayPosition (juce::Graphics& g, juce::Colour colour);
+
+    /// How much of the row the circle leaves for the text.
+    int getTextWidth() const;
     
     int rowNumber = 0;
     
     const PlayListTableListBoxModel* getPlayListModel() const { return playListModel; }
     
     std::shared_ptr<audium::PlayListItem> getPlayListItem() const;
+
+    /** True when this row shows a gap between clips rather than a clip. */
+    bool isGapRow() const;
+
+    /** The play list index of the clip this row shows, -1 for a gap row. */
+    int getItemIndex() const;
     
 private:
     
     bool insertAfter = false;
+    void paintGap (juce::Graphics& g);
+
+    /// Selects by a click on this row as the modifier keys say, through
+    /// the table; isMouseUp as for ListBox::selectRowsBasedOnModifierKeys.
+    void selectByClick (const juce::ModifierKeys& mods, bool isMouseUp);
+
+    /// What a drop of this drag at this point of the row is: the lines
+    /// drawn, the arrangement's preview and the drop itself all go by it.
+    struct Drop
+    {
+        enum class Kind { none, moveItem, insertRegions };
+        Kind kind = Kind::none;
+        int sourceIndex = -1;   // moveItem: the play list index of the dragged clip
+        audium::PlayListPlace place = audium::PlayListPlace::beforeItem;
+        int itemIndex = -1;     // the item the place is relative to
+
+        bool operator== (const Drop&) const = default;
+    };
+    Drop dropFor (const SourceDetails& dragSourceDetails) const;
+
+    // the arrangement's preview of the drop (PlayListDropPreview)
+    void showDropPreview (const Drop& drop);
+    /// The drop the preview was last asked for by this row: a drag asks
+    /// for the same with every move of the mouse.
+    std::optional<Drop> previewedDrop;
+    void clearDropPreview();
+    void finishDropPreview();
+
     bool insertBefore = false;
+    bool dropOnGap = false;   // a drag hovers over this gap row
     PlayListTableListBoxModel* playListModel;
     
     int columnNumber = 0;
     
     bool selected = false;
-    double progress = 0.0;
+
+    /// The row's text as it was last shortened to fit, and what it was shortened from.
+    struct ShownText
+    {
+        juce::String fullText;
+        int width = -1;
+        juce::String text;
+    };
+    ShownText shownText;
+
+    /// How far the transport is through the row's clip or gap, 0 to 1;
+    /// none while it is outside of it.
+    std::optional<double> progress;
+    std::optional<double> progressAtTransport() const;
     
     ClipExportMenu exportMenu;
 

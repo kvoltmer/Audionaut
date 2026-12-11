@@ -44,6 +44,31 @@ menu also holds the **Show Analysis** toggles (see
 
 Right-clicking a channel offers **Copy selected channel(s) to new track**.
 
+### Moving channels
+
+Drag a channel strip to give it another place:
+
+- **Within its track** — drop it between two channels to change the order.
+- **Onto another track** — the channel moves there, in front of the channel
+  you drop it on, with its mixer settings, its audio file and its clips.
+- **Below the last track** — the channel gets a new track of its own.
+
+Hold **Alt** while dropping onto another track or below the last one to copy
+the channel instead of moving it. A selected channel takes the other
+selected channels of its track along. Each drop is one undo step.
+
+What happens to the channel's clips depends on the track it arrives on:
+
+- Where that track has clips at the same positions as the channel's clips —
+  one for each — the channel becomes a part of them: each of those clips
+  simply has one channel more. They keep their own length, fades and speed;
+  the channel brings its clip gain.
+- Otherwise the channel's clips lie beside the clips the track already has,
+  as clips of their own.
+
+So two mono tracks recorded or edited alike become one two-channel track by
+dragging the channel of one onto the other.
+
 ### Audio routing
 
 The strip menu's **Routing** submenu offers **Input** and **Output**, each
@@ -89,7 +114,9 @@ Two stacked lists, divided by a draggable resizer:
 
 - **Regions** — every named region in the project. This is the pool of
   material you can place on the timeline.
-- **Playlists** — the sequence of clips per track.
+- **Playlists** — the sequence of clips per track, with an empty row for
+  every gap between them. See
+  [Arranging in the playlist](06-editing.md#arranging-in-the-playlist).
 
 ## File Browser
 

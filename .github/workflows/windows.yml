@@ -37,6 +37,21 @@ jobs:
 
     runs-on: windows-2025
 
+    # The test build is most of this job: the engine and JUCE once for the
+    # tests and once more for the CLI. ccache keeps the objects from one run
+    # to the next, so a run compiles only what its change reaches. The app
+    # build is left alone: its Release configuration writes one PDB for all
+    # objects (/Zi), which ccache does not cache, and the checked-in project
+    # is what that step is there to build.
+    env:
+      CCACHE_VERSION: 4.14.4
+      CCACHE_SHA256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
+      CCACHE_DIR: ${{ github.workspace }}\.ccache
+      CCACHE_MAXSIZE: 1G
+      # the compiler's content, not its mtime: a new runner image with the
+      # same MSVC keeps the cache
+      CCACHE_COMPILERCHECK: content
+
     steps:
     - uses: actions/checkout@v4
 
@@ -110,6 +125,47 @@ jobs:
         Write-Output $verdict
         if (-not $verdict.StartsWith("PASS")) { exit 1 }
 
+    # The Visual Studio generator has no compiler launcher, so ccache stands
+    # in for the compiler: a copy of it named cl.exe, which MSBuild runs in
+    # place of the real one (CLToolPath) and which finds the real one on the
+    # PATH. UseMultiToolTask starts one compiler per source file - ccache
+    # passes a command line with several sources through uncached, and that
+    # is what MSBuild's /MP batching hands it. A pinned release with its
+    # checksum rather than Chocolatey's package, whose ccache.exe is a shim
+    # that does not work under another name.
+    - name: Install ccache
+      shell: pwsh
+      run: |
+        $name = "ccache-$env:CCACHE_VERSION-windows-x86_64"
+        $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
+        Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$name.zip" -OutFile $zip
+        $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+        if ($hash -ne $env:CCACHE_SHA256) { throw "ccache download: sha256 is $hash" }
+        Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+        $shim = Join-Path $env:RUNNER_TEMP "ccache-shim"
+        New-Item -ItemType Directory -Force $shim | Out-Null
+        $ccache = Join-Path $env:RUNNER_TEMP "$name\ccache.exe"
+        Copy-Item $ccache (Join-Path $shim "cl.exe")
+        # forward slashes: the value goes through bash and CMake on its way
+        # into the project files
+        $globals = "CLToolExe=cl.exe;CLToolPath=$($shim -replace '\\', '/');UseMultiToolTask=true"
+        "CCACHE_EXE=$ccache" >> $env:GITHUB_ENV
+        "CCACHE_VS_GLOBALS=$globals" >> $env:GITHUB_ENV
+
+    # A cache entry cannot be overwritten, so every run saves under its own
+    # key and restores the newest one it may see: its own branch's, else the
+    # base branch's.
+    - name: Restore the compiler cache
+      uses: actions/cache/restore@v4
+      with:
+        path: .ccache
+        key: ccache-windows-tests-${{ github.sha }}
+        restore-keys: ccache-windows-tests-
+
+    - name: Reset the compiler cache statistics
+      shell: pwsh
+      run: '& $env:CCACHE_EXE --zero-stats'
+
     - name: Build and run the tests
       # No build-type: the Visual Studio generator is multi-config and
       # ignores CMAKE_BUILD_TYPE; the configuration is chosen at build time
@@ -119,3 +175,17 @@ jobs:
       uses: ./.github/actions/run-catch2-tests
       with:
         config: ${{ env.BUILD_TYPE }}
+        cmake-args: -DCMAKE_VS_GLOBALS=${{ env.CCACHE_VS_GLOBALS }}
+
+    - name: Compiler cache statistics
+      if: always()
+      shell: pwsh
+      run: 'if ($env:CCACHE_EXE) { & $env:CCACHE_EXE --show-stats }'
+
+    # Also after a failed build or test run: what did compile is still good.
+    - name: Save the compiler cache
+      if: always()
+      uses: actions/cache/save@v4
+      with:
+        path: .ccache
+        key: ccache-windows-tests-${{ github.sha }}

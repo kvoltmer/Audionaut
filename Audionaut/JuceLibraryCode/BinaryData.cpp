@@ -2666,12 +2666,21 @@ static const unsigned char temp_binary_data_2[] =
 "    <path\n"
 "       d=\"m 120.46,158.29 c -30.166,8.65 -61.631,-8.792 -70.281,-38.957 -8.65,-30.165 8.792,-61.63 38.957,-70.28 30.165,-8.65 61.63,8.792 70.28,38.957 4.417,15.403 -1.937,38.002 -9.347,50.872 -0.614,1.067 59.212,53.064 59.212,53.064 l -17.427,17.63 "
 "-53.514,-56.72 c 0,0 -10.233,3.241 -17.88,5.434 z M 104,144 c 22.091,0 40,-17.909 40,-40 0,-22.091 -17.909,-40 -40,-40 -22.091,0 -40,17.909 -40,40 0,22.091 17.909,40 40,40 z\"\n"
+"       id=\"outline1\"\n"
+"       style=\"fill:#ffffff;fill-opacity:1;stroke:#ffffff;stroke-width:23;stroke-linejoin:round;stroke-opacity:1\" />\n"
+"    <path\n"
+"       d=\"M 111.912,80.047 H 95.962 V 96.084 H 80 v 15.992 H 95.962 V 128 h 15.95 V 112.076 H 128 V 96.084 h -16.088 z\"\n"
+"       id=\"outline2\"\n"
+"       style=\"fill:#ffffff;fill-opacity:1;stroke:#ffffff;stroke-width:23;stroke-linejoin:round;stroke-opacity:1\" />\n"
+"    <path\n"
+"       d=\"m 120.46,158.29 c -30.166,8.65 -61.631,-8.792 -70.281,-38.957 -8.65,-30.165 8.792,-61.63 38.957,-70.28 30.165,-8.65 61.63,8.792 70.28,38.957 4.417,15.403 -1.937,38.002 -9.347,50.872 -0.614,1.067 59.212,53.064 59.212,53.064 l -17.427,17.63 "
+"-53.514,-56.72 c 0,0 -10.233,3.241 -17.88,5.434 z M 104,144 c 22.091,0 40,-17.909 40,-40 0,-22.091 -17.909,-40 -40,-40 -22.091,0 -40,17.909 -40,40 0,22.091 17.909,40 40,40 z\"\n"
 "       id=\"path1\"\n"
-"       style=\"display:inline;mix-blend-mode:color;fill:#ffffff;fill-opacity:1\" />\n"
+"       style=\"display:inline;mix-blend-mode:color;fill:#000000;fill-opacity:1\" />\n"
 "    <path\n"
 "       d=\"M 111.912,80.047 H 95.962 V 96.084 H 80 v 15.992 H 95.962 V 128 h 15.95 V 112.076 H 128 V 96.084 h -16.088 z\"\n"
 "       id=\"path2\"\n"
-"       style=\"display:inline;mix-blend-mode:color;fill:#ffffff;fill-opacity:1;opacity:1\" />\n"
+"       style=\"display:inline;mix-blend-mode:color;fill:#000000;fill-opacity:1;opacity:1\" />\n"
 "  </g>\n"
 "</svg>\n";
 
@@ -21310,7 +21319,7 @@ const char* getNamedResource (const char* resourceNameUTF8, int& numBytes)
     {
         case 0x4a961181:  numBytes = 54720; return audionaut_logo_512x512_png;
         case 0x6c164825:  numBytes = 134349; return audionaut_logo_1024x1024_png;
-        case 0x7a886dde:  numBytes = 1882; return zoomininv_svg;
+        case 0x7a886dde:  numBytes = 2720; return zoomininv_svg;
         case 0xfef40867:  numBytes = 411640; return InterRegular_ttf;
         case 0xa6a0be08:  numBytes = 420428; return InterBold_ttf;
         case 0x555e2933:  numBytes = 417388; return InterItalic_ttf;

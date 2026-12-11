@@ -9,6 +9,7 @@
 #include "Engine/AudiumEngine.h"
 #include "Interface/Controls/CollapsiblePanel.h"
 #include "Interface/Controls/PanelResizerBar.h"
+#include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 
 using namespace juce;
 
@@ -18,6 +19,7 @@ class HeaderComponent;
 
 class MainComponent :   public juce::Component,
                         public juce::DragAndDropContainer,
+                        public PlayListDropPreviewHost,
                         private juce::ActionListener,
                         private juce::ChangeListener
 {
@@ -69,6 +71,8 @@ public:
 
     void setRightPanelVisible (bool visible) { rightPanel.setOpen (visible); }
     bool isRightPanelVisible() const noexcept { return rightPanel.isOpen(); }
+
+    PlayListDropPreview& getPlayListDropPreview() override;
 
     void setMixerVisible (bool visible);
     bool isMixerVisible() const;

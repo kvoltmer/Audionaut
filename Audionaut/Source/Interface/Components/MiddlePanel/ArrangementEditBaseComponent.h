@@ -289,6 +289,16 @@ public:
         dragZoomControl->updateFromEngine();
     }
 
+    /** The component showing this track's lane, or nullptr while the track is scrolled out of view. */
+    juce::Component* getTrackComponent(const audium::AudioTrack& track) const
+    {
+        const auto& tracks = audiumEngine->getAudioTrackContainer()->getAudioTracks();
+        for (size_t i = 0; i < tracks.size(); ++i)
+            if (tracks[i].get() == &track)
+                return audioTrackListBox->getComponentForRowNumber(static_cast<int>(i));
+        return nullptr;
+    }
+
 protected:
     
     std::shared_ptr<audium::AudiumEngine>       audiumEngine;

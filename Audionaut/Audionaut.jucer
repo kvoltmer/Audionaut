@@ -2,7 +2,7 @@
 
 <JUCERPROJECT id="gxtGxr" name="Audionaut" projectType="guiapp" useAppConfig="0"
               addUsingNamespaceToJuceHeader="0" jucerFormatVersion="1" headerPath="../../../Submodules/json/include/&#10;../../../Submodules/link/include/&#10;../../../Submodules/link/modules/asio-standalone/include&#10;../../../Submodules/farbot/include/&#10;../../../Submodules/rubberband/&#10;../../../ThirdParty/lame/include"
-              bundleIdentifier="com.voltmer-systems.audionaut" version="1.8.1"
+              bundleIdentifier="com.voltmer-systems.audionaut" version="1.9.0"
               companyName="voltmer-systems" companyWebsite="audionaut.app"
               cppLanguageStandard="20" compilerFlagSchemes="demucs,rubberband,lame" defines="JUCE_MODAL_LOOPS_PERMITTED=1&#10;DEMUCS_ENABLED=1&#10;GA4_MEASUREMENT_ID=&quot;G-Q6904SZWWY&quot;">
   <MAINGROUP id="HQG80L" name="Audionaut">
@@ -504,6 +504,8 @@
                 file="Source/Engine/PlayList/PlayListContainer.cpp"/>
           <FILE id="l4Sshh" name="PlayListContainer.h" compile="0" resource="0"
                 file="Source/Engine/PlayList/PlayListContainer.h"/>
+          <FILE id="PlLayt" name="PlayListLayout.h" compile="0" resource="0"
+                file="Source/Engine/PlayList/PlayListLayout.h"/>
           <FILE id="Cdyn01" name="ClipDynamics.cpp" compile="1" resource="0"
                 file="Source/Engine/PlayList/ClipDynamics.cpp"/>
           <FILE id="Cdyn02" name="ClipDynamics.h" compile="0" resource="0" file="Source/Engine/PlayList/ClipDynamics.h"/>
@@ -776,6 +778,10 @@
                     file="Source/Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.cpp"/>
               <FILE id="AZJ9Ow" name="AudioTrackComponent.h" compile="0" resource="0"
                     file="Source/Interface/Components/MiddlePanel/ArrangementView/AudioTrackComponent.h"/>
+              <FILE id="PlDrPc" name="PlayListDropPreview.cpp" compile="1" resource="0"
+                    file="Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.cpp"/>
+              <FILE id="PlDrPh" name="PlayListDropPreview.h" compile="0" resource="0"
+                    file="Source/Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"/>
               <FILE id="k5fw3k" name="PlayListItemComponent.cpp" compile="1" resource="0"
                     file="Source/Interface/Components/MiddlePanel/ArrangementView/PlayListItemComponent.cpp"/>
               <FILE id="MSH6BQ" name="PlayListItemComponent.h" compile="0" resource="0"
@@ -827,6 +833,8 @@
                 file="Source/Interface/Models/AudioTrackListBoxModel.cpp"/>
           <FILE id="eYSeuv" name="AudioTrackListBoxModel.h" compile="0" resource="0"
                 file="Source/Interface/Models/AudioTrackListBoxModel.h"/>
+          <FILE id="PlRows" name="PlayListRows.h" compile="0" resource="0"
+                file="Source/Interface/Models/PlayListRows.h"/>
           <FILE id="eE3Tt0" name="PlayListTableListBoxItem.cpp" compile="1" resource="0"
                 file="Source/Interface/Models/PlayListTableListBoxItem.cpp"/>
           <FILE id="gXfKLs" name="PlayListTableListBoxItem.h" compile="0" resource="0"
@@ -964,12 +972,12 @@
                JUCE_PLUGINHOST_LV2="1"/>
   <EXPORTFORMATS>
     <XCODE_MAC targetFolder="Builds/MacOSX" rubberband="-O3 -w" lame="-O3 -w -include $(SRCROOT)/../../../ThirdParty/lame/audionaut/lame_config.h -I$(SRCROOT)/../../../ThirdParty/lame/libmp3lame" demucs="-O3 -w -I$(SRCROOT)/../../../Submodules/demucs.cpp/vendor/eigen -I$(SRCROOT)/../../../Submodules/demucs.cpp/src" applicationCategory="public.app-category.music"
-               extraDefs="LINK_PLATFORM_MACOSX=1" appSandbox="1" useLegacyBuildSystem="0"
+               extraDefs="LINK_PLATFORM_MACOSX=1&#10;JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1" appSandbox="1" useLegacyBuildSystem="0"
                smallIcon="qhU3Rr" bigIcon="gdiYPG" appSandboxInheritance="1"
                appSandboxOptions="com.apple.security.assets.music.read-write,com.apple.security.device.microphone,com.apple.security.files.user-selected.read-write,com.apple.security.network.client,com.apple.security.network.server"
                customPList="&lt;?xml version=&quot;1.0&quot; encoding=&quot;UTF-8&quot;?&gt;&#10;&lt;plist&gt;&#10;  &lt;dict&gt;&#10;&lt;key&gt;ITSAppUsesNonExemptEncryption&lt;/key&gt;&#10;&#9;&lt;false/&gt;&#10;&lt;key&gt;LSMinimumSystemVersion&lt;/key&gt;&#10;&#9;&lt;string&gt;13.0&lt;/string&gt;&#10;  &lt;/dict&gt;&#10;&lt;/plist&gt;"
                xcodeValidArchs="arm64,arm64e" documentExtensions="audium" documentTypeIsPackage="1"
-               iosDevelopmentTeamID="Q89CZBX79G" buildNumber="32" microphonePermissionNeeded="1"
+               iosDevelopmentTeamID="Q89CZBX79G" buildNumber="33" microphonePermissionNeeded="1"
                localNetworkPermissionNeeded="1" postbuildCommand="&quot;$SRCROOT/../../ScanHelper/embed-scan-helper.sh&quot;">
       <CONFIGURATIONS>
         <CONFIGURATION isDebug="1" name="Debug" targetName="Audionaut" headerPath="$(SRCROOT)/../../Source"

@@ -282,7 +282,7 @@ void HostedEffectEditorComponent::paint (juce::Graphics& g)
     auto area = getLocalBounds().reduced (margin);
     g.setColour (textColour);
     g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    g.drawText (hosted.getDescription().name, area.removeFromTop (20), juce::Justification::centred, true);
+    AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, hosted.getDescription().name, area.removeFromTop (20), juce::Justification::centred);
     g.setColour (textColour.withAlpha (0.8f));
     g.setFont (juce::FontOptions (11.0f));
     const auto text = hosted.getStatus() == audium::HostedEffect::Status::loading ? TRANS ("Loading the plugin...")

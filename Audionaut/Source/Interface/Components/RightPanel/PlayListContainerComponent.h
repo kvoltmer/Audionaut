@@ -24,6 +24,16 @@ public:
     void createComponents();
 
     void updateUI(UIContext context = RebuildContext);
+
+    /** The play lists follow a change on the timeline (see PlayListComponent::updateRows). */
+    void updateRows();
+
+    /**
+     * A gap was selected in one track's list by a plain click: the gaps
+     * selected in the others go, as clips selected elsewhere do. (A gap is
+     * no object of the project, so its selection manager cannot do that.)
+     */
+    void clearGapSelectionsExcept (const PlayListComponent* keep);
     
 private:
     

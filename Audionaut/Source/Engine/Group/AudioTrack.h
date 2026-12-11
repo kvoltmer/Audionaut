@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include <map>
+
 #include <JuceHeader.h>
 #include "Engine/Streamable.h"
 #include "Engine/TimeContext.h"
@@ -127,7 +129,34 @@ public:
         to one channel (its channel data, resources and clip gain); nullptr
         writes every channel. */
     bool writeChannelToJson (json& output, AudioChannel* audioChannel);
-    void mergeChannelFromJson(json& input);
+    /// For the resource groups channels were taken from, the group each got
+    /// on the track the channels went to: see mergeChannelFromJson().
+    using TransferredGroups = std::map<std::shared_ptr<ResourceGroup>, std::shared_ptr<ResourceGroup>>;
+
+    /** Adds the channel written by writeChannelToJson() as this track's last
+        one. `sourceGroups` are the resource groups of the track it was
+        written from, as they were then.
+
+        Each of them with a file on the channel goes to a group here, with
+        its regions and clips, and `transferred` is told which:
+
+        - the one `transferred` has for it: an earlier channel of the same
+          group came the same way, so the channels of one clip arrive as one
+          clip again;
+        - or a group of this track whose clips lie where the group's clips
+          do, one for one: the channel becomes a part of those clips, its
+          file one more of the group's. They stay as they are - length,
+          fades, speed and stretch are theirs, whatever the channel's clips
+          had - and get the channel's clip gains. Two groups of one track
+          never go to the same group this way: clips that lay one on the
+          other there stay two clips;
+        - or else a new group, its clips beside the ones the track has.
+
+        Clips of the channel's track that have no file on the channel do not
+        come along. */
+    void mergeChannelFromJson(json& input,
+                              const std::vector<std::shared_ptr<ResourceGroup>>& sourceGroups,
+                              TransferredGroups& transferred);
     
     // Selectable override:
     void setSelected(bool bSelected) override;
@@ -158,7 +187,14 @@ public:
     void onDragEnd(const juce::String& transactionName = "Set Channel Parameter");
     
     // drag & drop:
-    void dropSelectedAudioRegions(int insertIndex);
+    /// Places the selected regions in the play list, one behind the other,
+    /// the first at the given place (see PlayListPlace).
+    void dropSelectedAudioRegions(PlayListPlace place, int itemIndex);
+    /// The regions dropSelectedAudioRegions() would place, in its order.
+    std::vector<std::shared_ptr<AudioRegion>> getSelectedAudioRegions() const;
+    /// The same in the order the drop at a position places them, one
+    /// behind the other: by their id.
+    std::vector<std::shared_ptr<AudioRegion>> getSelectedAudioRegionsById() const;
     /// Places the selected regions at `pos`, one after the other; false
     /// (and nothing placed) when no region is selected.
     bool dropSelectedAudioRegions(double pos, TimeContextType context);
@@ -170,7 +206,12 @@ public:
     // resource groups:
     std::shared_ptr<ResourceGroup> createNewResourceGroup();
     std::shared_ptr<ResourceGroup> createNewResourceGroup(const std::shared_ptr<ResourceGroup> otherResourceGroup);
-    std::shared_ptr<ResourceGroup> findExistingResourceGroup(json jsonResourceGroup);
+    /// The region itself when it is this track's; for another track's, a
+    /// region of this track made of it, with its files (a new resource group).
+    std::shared_ptr<AudioRegion> regionOfThisTrack(std::shared_ptr<AudioRegion> region);
+    /// A group of this track like `otherResourceGroup`: the same regions
+    /// by name, start and end, and the same files on the same channels.
+    std::shared_ptr<ResourceGroup> findExistingResourceGroup(const std::shared_ptr<ResourceGroup>& otherResourceGroup);
     std::shared_ptr<ResourceGroup> getDefaultResourceGroup() const;
     std::vector<std::shared_ptr<ResourceGroup>> getResourceGroups() const { return resourceGroupContainer->getObjects(); }
     
@@ -189,13 +230,20 @@ public:
     std::shared_ptr<AudioChannel> addChannel();
     std::shared_ptr<AudioChannel> getChannel(int channelNumber) const;
     bool deleteChannel(AudioChannel* channel);
+    /// Moves the channel in front of the one at `insertIndex` - the channel
+    /// count puts it behind the last. Its files and clip gains go with it.
+    void moveChannel(int channelNumber, int insertIndex);
     void deleteEmptyResourceGroups();
     void deleteUnusedResourceGroups();
     
+    /// The files as one clip at the position, a channel for each channel of
+    /// each file. On a clip that is there already they become further
+    /// channels of it instead, unless `ontoClipAtPosition` is false.
     bool addAudioFiles(const juce::StringArray& filenames,
                        double positionClocks,
                        std::function<void (std::string)> callback,
-                       bool undo);
+                       bool undo,
+                       bool ontoClipAtPosition = true);
     
     std::vector<std::shared_ptr<AudioResource>> addAudioFile (std::shared_ptr<ResourceGroup> resourceGroup,
                                                               const juce::File filename,

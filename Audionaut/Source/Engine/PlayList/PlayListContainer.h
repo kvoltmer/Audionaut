@@ -13,6 +13,7 @@
 #include "Engine/Streamable.h"
 #include "Engine/Selection/SelectableObjectContainer.h"
 #include "Engine/PlayList/PlayListItem.h"
+#include "Engine/PlayList/PlayListLayout.h"
 
 
 namespace audium {
@@ -49,12 +50,66 @@ public:
     std::shared_ptr<PlayListItem> createPlayListItemAtPositionUI(std::shared_ptr<AudioRegion> audioRegion,
                                                                  double position,
                                                                  audium::TimeContextType context);
+    /// Places a new item of the region; see PlayListPlace.
     std::shared_ptr<PlayListItem> createPlayListItemUI(std::shared_ptr<AudioRegion> region,
-                                                       int indexOfItemToPlaceBefore);
+                                                       PlayListPlace place,
+                                                       int itemIndex);
+    /// Places a new item of each region: the first at the place given,
+    /// each further one following the one before it (see planInsert()).
+    std::vector<std::shared_ptr<PlayListItem>> createPlayListItemsUI(const std::vector<std::shared_ptr<AudioRegion>>& regions,
+                                                                     PlayListPlace place,
+                                                                     int itemIndex);
     
     std::shared_ptr<PlayListItem> clonePlayListItem(std::shared_ptr<PlayListItem> item);
     
-    void movePlayListItemBefore(int currentIndex, int indexOfItemToPlaceBefore);
+    /**
+     * @brief Moves an item to another place of the play list; see PlayListPlace.
+     *
+     * The item leaves no gap where it was: everything behind it moves left
+     * by its length first. Indices are those before the move.
+     * @return False when the item is where it was (a place relative to itself).
+     */
+    bool movePlayListItem(int currentIndex, PlayListPlace place, int itemIndex);
+
+    /**
+     * @brief Closes the gap in front of an item: the item and everything
+     *        behind it move left by the time no item covers in front of it
+     *        (from the begin of the timeline for the first item).
+     * @return False when there is no gap there.
+     */
+    bool closeGapBefore(int itemIndex);
+
+    /**
+     * @brief The furthest end of the items in front of an item (0 for the
+     *        first): where the gap in front of it begins, if there is one.
+     *
+     * Not simply the end of the item before it: an item in front may
+     * reach further than its successors (a short clip inside a long one).
+     */
+    double getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const;
+
+    /**
+     * @brief The gap in front of every item, in play list order: its start
+     *        less getFurthestEndBefore(). Zero or negative where an item
+     *        in front still covers the item's start.
+     */
+    std::vector<double> getGapsBefore(audium::TimeContextType context) const;
+
+    /**
+     * @brief Where the items would start after movePlayListItem() with
+     *        these arguments, without moving anything.
+     * @return The start of every item in clocks, by its index now.
+     */
+    std::vector<double> previewMove(int currentIndex, PlayListPlace place, int itemIndex) const;
+
+    /**
+     * @brief Where the items would start after new items of these lengths
+     *        (clocks) were placed as createPlayListItemsUI() places them,
+     *        without placing anything.
+     * @return Where the items there are and the new ones would start, in
+     *         clocks, and their order; see PlayListInsert.
+     */
+    PlayListInsert previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const;
     
     void deletePlayListItem(int atIndex);
     bool deletePlayListItem(PlayListItem* playListItem, bool deleteRegion);
@@ -95,8 +150,8 @@ public:
     
     double findNextFreePosition(double position, audium::TimeContextType context) const;
     
-    // move all playlist items at start index
-    void movePlayListItemsPosition(int startIndex);
+    /// The time each item covers; see PlayListLayout.h.
+    std::vector<PlayListSlot> getSlots(audium::TimeContextType context = audium::clocks) const;
 
     // Gives each of selectedItemsIn a symmetric crossfade with the neighbour
     // it partially overlaps on either side: the left clip fades out and the

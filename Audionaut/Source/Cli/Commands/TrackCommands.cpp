@@ -147,5 +147,82 @@ int runTrackPan (const juce::ArgumentList& args, CliContext& context)
     });
 }
 
+int runTrackVolume (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    auto trackValue = takeOptionValue (working, "--track");
+    auto channelValue = takeOptionValue (working, "--channel");
+    auto gainValue = takeOptionValue (working, "--gain");
+    const auto inDecibels = working.removeOptionIfFound ("--db");
+    const auto relative = working.removeOptionIfFound ("--relative");
+
+    if (gainValue.isEmpty())
+        return context.fail (exitUsage, "usage", "track-volume requires --gain <value>");
+    if (channelValue.isNotEmpty() && trackValue.isEmpty())
+        return context.fail (exitUsage, "usage", "--channel needs --track <id>");
+
+    const auto gain = gainValue.getDoubleValue();
+    if (! gainValue.containsAnyOf ("0123456789") || ! std::isfinite (gain))
+        return context.fail (exitUsage, "usage", "--gain must be a number");
+    if (! inDecibels && gain < 0.0)
+        return context.fail (exitUsage, "usage", "--gain must be a linear gain from 0 (1 = unity), or decibels with --db");
+
+    // linear in the project: what a strip is set to, or what it is multiplied by
+    const auto linear = static_cast<float> (inDecibels ? std::pow (10.0, gain / 20.0) : gain);
+
+    return runProjectEdit (working, context, "track-volume", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto& trackContainer = *session->getAudioTrackContainer();
+
+        // one track, or all of them
+        std::vector<std::shared_ptr<AudioTrack>> tracks;
+        if (trackValue.isNotEmpty()) {
+            auto track = findTrackById (trackContainer, trackValue.getIntValue());
+            if (track == nullptr)
+                return context.fail (exitFailure, "track_not_found",
+                                     "no track with id " + trackValue.toStdString());
+            if (track->audioChannelContainer->objects.empty())
+                return context.fail (exitFailure, "no_channels",
+                                     "track " + trackValue.toStdString() + " has no audio channels");
+            tracks.push_back (track);
+        }
+        else {
+            for (int index = 0; index < trackContainer.getNumItems(); ++index)
+                tracks.push_back (trackContainer.getAudioTrack (index));
+        }
+
+        // one channel strip of the track, or every strip
+        auto onlyChannel = -1;
+        if (channelValue.isNotEmpty()) {
+            const auto numChannels = static_cast<int> (tracks.front()->audioChannelContainer->objects.size());
+            onlyChannel = channelValue.getIntValue();
+            if (onlyChannel < 0 || onlyChannel >= numChannels)
+                return context.fail (exitUsage, "usage",
+                                     "--channel must be 0.." + std::to_string (numChannels - 1));
+        }
+
+        auto numStrips = 0;
+        auto changed = nlohmann::json::array();
+        for (auto& track : tracks) {
+            const auto numChannels = static_cast<int> (track->audioChannelContainer->objects.size());
+
+            auto gains = nlohmann::json::array();
+            for (int channel = 0; channel < numChannels; ++channel) {
+                if (onlyChannel < 0 || channel == onlyChannel) {
+                    track->setGain (relative ? track->getGain (channel) * linear : linear, channel);
+                    ++numStrips;
+                }
+                gains.push_back (track->getGain (channel));
+            }
+            changed.push_back ({ { "track", track->getId() },
+                                 { "gains", gains } });
+        }
+
+        outcome.log = "volume set on " + juce::String (numStrips) + " channel strip(s)";
+        outcome.result = { { "tracks", changed } };
+        return exitOk;
+    });
+}
+
 } // namespace cli
 } // namespace audium

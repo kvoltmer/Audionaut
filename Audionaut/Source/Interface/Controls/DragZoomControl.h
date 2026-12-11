@@ -28,11 +28,55 @@ public:
 
         // load svg and apply zoom cursor
         drawable = juce::Drawable::createFromImageData (BinaryData::zoomininv_svg, BinaryData::zoomininv_svgSize);
-        juce::Rectangle<int> rect(0, 0, 17, 17);
-        cursorImage = juce::Image(Image::PixelFormat::ARGB, rect.getWidth(), rect.getHeight(), true);
-        auto g = juce::Graphics(cursorImage);
-        drawable->drawWithin(g, rect.toFloat(), RectanglePlacement::centred | RectanglePlacement::onlyReduceInSize, 1.f);
-        zoomCursor = juce::MouseCursor(cursorImage, rect.getWidth()/2, rect.getHeight()/2);
+        juce::Rectangle<int> rect(0, 0, 18, 18);
+
+        // The picture is drawn at twice the cursor's size and passed on with
+        // that factor. On Windows JUCE resizes it to the monitor's cursor
+        // size, 1.5 times as large at 150 % display scaling, and enlarging an
+        // 18 pixel picture leaves it blurred; this way it is only ever
+        // reduced up to 200 %. macOS uses the extra pixels on a Retina
+        // display. On Linux JUCE reduces the picture back to 18 pixels
+        // before it reaches Xcursor, which gains nothing and would blend
+        // the edge pixels after the correction below instead of before it,
+        // so there the picture is drawn at its final size.
+       #if JUCE_LINUX || JUCE_BSD
+        const auto pixelsPerPoint = 1;
+       #else
+        const auto pixelsPerPoint = 2;
+       #endif
+
+        const auto pixelRect = rect * pixelsPerPoint;
+        cursorImage = juce::Image(Image::PixelFormat::ARGB, pixelRect.getWidth(), pixelRect.getHeight(), true);
+        {
+            auto g = juce::Graphics(cursorImage);
+            drawable->drawWithin(g, pixelRect.toFloat(), RectanglePlacement::centred, 1.f);
+        }
+
+       #if JUCE_LINUX || JUCE_BSD
+        // Xcursor expects premultiplied ARGB, but JUCE hands it the straight
+        // colour of each pixel, which turns every antialiased edge pixel into
+        // a much too bright one. Scaling the colour by its alpha here makes
+        // the values JUCE passes on the premultiplied ones.
+        for (int y = 0; y < cursorImage.getHeight(); ++y)
+        {
+            for (int x = 0; x < cursorImage.getWidth(); ++x)
+            {
+                const auto c = cursorImage.getPixelAt (x, y);
+                const auto a = c.getFloatAlpha();
+                cursorImage.setPixelAt (x, y, juce::Colour ((juce::uint8) juce::roundToInt (c.getRed()   * a),
+                                                            (juce::uint8) juce::roundToInt (c.getGreen() * a),
+                                                            (juce::uint8) juce::roundToInt (c.getBlue()  * a),
+                                                            c.getAlpha()));
+            }
+        }
+       #endif
+
+        // The hotspot is the top left corner of the magnifier, the place the
+        // arrow has its tip, so the picture stays where the arrow was when
+        // one cursor replaces the other. The glyph and its outline start
+        // 36.5 units into the svg's 256.
+        const auto hotspot = juce::roundToInt (rect.getWidth() * 36.5f / 256.0f);
+        zoomCursor = juce::MouseCursor(cursorImage, hotspot, hotspot, (float) pixelsPerPoint);
         
     }
 

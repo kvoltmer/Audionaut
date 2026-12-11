@@ -203,13 +203,13 @@ try {
   const { tools } = await client.listTools();
   const names = tools.map((tool) => tool.name).sort();
   check(
-    "all thirty-two tools listed",
+    "all thirty-three tools listed",
     JSON.stringify(names) ===
       JSON.stringify(["add_aux", "add_insert", "analyze", "assemble", "auto_edit", "cleanup_regions", "clip_fades",
                       "clip_gain", "clip_speed", "create_project", "create_region", "export_audio",
                       "get_project_info", "import_audio", "list_effects", "move_clip", "place_clip",
                       "remove_aux", "remove_channel", "remove_clip", "remove_insert", "remove_send", "remove_track", "report_bug",
-                      "request_feature", "separate_stems", "set_aux", "set_insert", "set_region", "set_send", "split", "track_pan"]),
+                      "request_feature", "separate_stems", "set_aux", "set_insert", "set_region", "set_send", "split", "track_pan", "track_volume"]),
     names.join(",")
   );
 
@@ -405,6 +405,12 @@ try {
     arguments: { project, track: 0, pan: -0.5 },
   });
   check("track_pan", !panned.isError && panned.content[0].text.includes("pans"), panned.content?.[0]?.text);
+
+  const quieter = await client.callTool({
+    name: "track_volume",
+    arguments: { project, gain: -18, db: true, relative: true },
+  });
+  check("track_volume", !quieter.isError && quieter.content[0].text.includes("gains"), quieter.content?.[0]?.text);
 
   // Insert effects: the types, then a trim on track 0's first strip, set, listed, removed.
   const effects = await client.callTool({ name: "list_effects", arguments: {} });

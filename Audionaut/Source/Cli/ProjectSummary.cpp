@@ -127,7 +127,8 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
             auto sends = nlohmann::json::array();
             for (const auto& send : track->getChannel (channel)->sends.getEntries())
                 sends.push_back (describeSend (send.auxId, *send.state));
-            channels.push_back ({ { "pan", track->getPan (channel) },
+            channels.push_back ({ { "gain", track->getGain (channel) },
+                                  { "pan", track->getPan (channel) },
                                   { "sends", sends } });
         }
         trackJson["channels"] = channels;
