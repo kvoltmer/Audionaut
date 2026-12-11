@@ -20,7 +20,7 @@ namespace audium {
  * (DistributionChannel.h): a Mac App Store install asks Apple's lookup API
  * and the update dialog opens the store page; the GitHub Releases builds
  * (Windows, Linux, the macOS DMG - and dev builds) ask the latest-release
- * API and open the release page. Either way it is one small anonymous
+ * API and open audionaut.app/download. Either way it is one small anonymous
  * HTTPS GET - no telemetry.
  *
  * Two entry points: checkOnStartupIfDue() is the automatic path (honours
@@ -62,7 +62,7 @@ private:
     {
         bool fetched = false;         // transport + parse succeeded
         juce::String latestVersion;   // e.g. "1.4.0" (tag's 'v' stripped by the compare)
-        juce::String pageUrl;         // store page / release page
+        juce::String pageUrl;         // store page / download page
         juce::String error;           // set when fetched is false
     };
 

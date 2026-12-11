@@ -30,7 +30,7 @@ Endpoints endpointsFor (DistributionChannel channel)
                  "https://apps.apple.com/app/id6743627933" };
 
     return { "https://api.github.com/repos/kvoltmer/Audionaut/releases/latest",
-             "https://github.com/kvoltmer/Audionaut/releases/latest" };
+             "https://audionaut.app/download" };
 }
 
 juce::String openButtonText (DistributionChannel channel)
@@ -130,8 +130,9 @@ UpdateChecker::Result UpdateChecker::fetchLatest (DistributionChannel channel)
     }
     else
     {
+        // the version comes from GitHub, the download from our own page:
+        // pageUrl stays empty here and takes the fallback below
         result.latestVersion = parsed.getProperty ("tag_name", {}).toString();
-        result.pageUrl = parsed.getProperty ("html_url", {}).toString();
     }
 
     if (result.latestVersion.isEmpty())
