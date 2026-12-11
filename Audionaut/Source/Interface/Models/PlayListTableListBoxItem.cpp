@@ -267,7 +267,18 @@ void PlayListTableListBoxItem::paint(juce::Graphics& g)
 
         g.setColour (selected ? groupHighlightColour : groupColour);
         g.setFont (13.0f);
-        AudiumLookAndFeel::drawTextWithMiddleEllipsis (g, text, { 4, 0, getTextWidth(), getHeight() }, juce::Justification::centredLeft);
+
+        // shortening measures the text several times over, so it is done once per text and width and kept:
+        // the row is painted with every step of its play position
+        const auto textWidth = getTextWidth();
+        if (shownText.fullText != text || shownText.width != textWidth)
+        {
+            shownText.fullText = text;
+            shownText.width = textWidth;
+            shownText.text = AudiumLookAndFeel::withMiddleEllipsis (text, g.getCurrentFont(), (float) textWidth);
+        }
+
+        g.drawText (shownText.text, juce::Rectangle<int> { 4, 0, textWidth, getHeight() }, juce::Justification::centredLeft, false);
 
         drawPlayPosition (g, selected ? groupHighlightColour : groupColour);
         

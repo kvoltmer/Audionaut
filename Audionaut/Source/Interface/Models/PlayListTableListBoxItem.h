@@ -134,6 +134,16 @@ private:
     int columnNumber = 0;
     
     bool selected = false;
+
+    /// The row's text as it was last shortened to fit, and what it was shortened from.
+    struct ShownText
+    {
+        juce::String fullText;
+        int width = -1;
+        juce::String text;
+    };
+    ShownText shownText;
+
     /// How far the transport is through the row's clip or gap, 0 to 1;
     /// none while it is outside of it.
     std::optional<double> progress;
