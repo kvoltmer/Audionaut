@@ -28,7 +28,7 @@ public:
 
         // load svg and apply zoom cursor
         drawable = juce::Drawable::createFromImageData (BinaryData::zoomininv_svg, BinaryData::zoomininv_svgSize);
-        juce::Rectangle<int> rect(0, 0, 19, 19);
+        juce::Rectangle<int> rect(0, 0, 18, 18);
         cursorImage = juce::Image(Image::PixelFormat::ARGB, rect.getWidth(), rect.getHeight(), true);
         {
             auto g = juce::Graphics(cursorImage);
