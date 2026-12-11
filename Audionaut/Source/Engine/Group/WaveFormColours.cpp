@@ -35,6 +35,11 @@ juce::Colour WaveFormColours::getNewWaveFormColour()
     return result;
 }
 
+juce::Colour WaveFormColours::peekWaveFormColour(int ahead)
+{
+    return waveFormColour ((currentWaveFormColour + std::max (0, ahead)) % numWaveFormColours);
+}
+
 std::array<std::vector<juce::Colour>, 2> WaveFormColours::getPalettes()
 {
     std::array<std::vector<juce::Colour>, 2> palettes;

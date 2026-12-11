@@ -212,9 +212,9 @@ std::vector<double> PlayListContainer::previewMove(int currentIndex, PlayListPla
     return starts;
 }
 
-std::vector<double> PlayListContainer::previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const
+PlayListInsert PlayListContainer::previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const
 {
-    return planInsert(getSlots(), lengths, place, itemIndex).starts;
+    return planInsert(getSlots(), lengths, place, itemIndex);
 }
 
 double PlayListContainer::getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const
@@ -435,7 +435,9 @@ void PlayListContainer::mergeFromJson(json& input, int destinationChannel)
             }
         }
     }
-    jassert(sortedByPosition());
+
+    // the clips that came in go among the ones there were, by their place
+    sortByPosition();
 }
 
 

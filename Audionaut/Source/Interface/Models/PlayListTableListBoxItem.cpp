@@ -103,7 +103,7 @@ void PlayListTableListBoxItem::showDropPreview(const Drop& drop)
             preview.showMove(track, drop.sourceIndex, drop.place, drop.itemIndex);
             break;
         case Drop::Kind::insertRegions:
-            preview.showInsert(track, track->getSelectedAudioRegionLengths(), drop.place, drop.itemIndex);
+            preview.showInsert(track, track->getSelectedAudioRegions(), drop.place, drop.itemIndex);
             break;
         case Drop::Kind::none:
             preview.clear();

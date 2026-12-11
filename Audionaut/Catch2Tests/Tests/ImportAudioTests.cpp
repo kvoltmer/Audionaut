@@ -162,12 +162,87 @@ SCENARIO("importing audio files into an existing track", "[engine][import][track
         }
     }
 
+    WHEN("two files are imported back to back so that the second comes to lie on the existing clip") {
+        // the first one ends where the existing clip starts
+        target->getPlayListContainer()->getPlayListItems()[0]->setAbsolutePosition(existingEnd, audium::clocks);
+        REQUIRE(tracks->importAudioFiles(files, 0.0, Placement::backToBack, nullptr, target, false) == 2);
+
+        THEN("it is a clip of its own and the existing clip gets no channels") {
+            auto items = target->getPlayListContainer()->getPlayListItems();
+            REQUIRE(items.size() == 3);
+            REQUIRE(target->getNumAudioTrackChannels() == jmax(channelsBefore, numChannelsOf(*engine, second)));
+        }
+    }
+
     WHEN("separate tracks are asked for") {
         REQUIRE(tracks->importAudioFiles(files, position, Placement::separateTracks, nullptr, target) == 2);
 
-        THEN("the files are stacked on the track instead") {
-            REQUIRE(tracks->getNumItems() == numTracks);
-            REQUIRE(targetNow()->getPlayListContainer()->getPlayListItems().size() == 2);
+        THEN("the track takes the first file and the second gets a track of its own") {
+            REQUIRE(tracks->getNumItems() == numTracks + 1);
+
+            auto items = targetNow()->getPlayListContainer()->getPlayListItems();
+            REQUIRE(items.size() == 2);
+            REQUIRE(items[1]->getAbsolutePosition(audium::clocks) == Catch::Approx(position));
+            REQUIRE(targetNow()->getNumAudioTrackChannels() == channelsBefore);
+
+            auto newItems = tracks->getAudioTrack(numTracks)->getPlayListContainer()->getPlayListItems();
+            REQUIRE(newItems.size() == 1);
+            REQUIRE(newItems[0]->getAbsolutePosition(audium::clocks) == Catch::Approx(position));
+
+            AND_THEN("one undo takes all of it back") {
+                REQUIRE(engine->getUndoManager()->undo());
+                REQUIRE(tracks->getNumItems() == numTracks);
+                REQUIRE(targetNow()->getPlayListContainer()->getPlayListItems().size() == 1);
+            }
+        }
+    }
+
+    WHEN("separate tracks are asked for and there is a track below") {
+        // a second track, below the target, with a clip at 0 as well
+        REQUIRE(tracks->addAudioFiles({ first.getFullPathName() }, 0.0, nullptr, false));
+        auto below = tracks->getAudioTrack(numTracks);
+        const auto belowChannels = below->getNumAudioTrackChannels();
+
+        const StringArray three { first.getFullPathName(), second.getFullPathName(), first.getFullPathName() };
+        REQUIRE(tracks->importAudioFiles(three, position, Placement::separateTracks, nullptr, target, false) == 3);
+
+        THEN("the track below takes the second file and the third gets a new track") {
+            REQUIRE(tracks->getNumItems() == numTracks + 2);
+            REQUIRE(target->getPlayListContainer()->getPlayListItems().size() == 2);
+
+            auto belowItems = below->getPlayListContainer()->getPlayListItems();
+            REQUIRE(belowItems.size() == 2);
+            REQUIRE(belowItems[1]->getAbsolutePosition(audium::clocks) == Catch::Approx(position));
+            REQUIRE(below->getNumAudioTrackChannels() == jmax(belowChannels, numChannelsOf(*engine, second)));
+
+            auto newItems = tracks->getAudioTrack(numTracks + 1)->getPlayListContainer()->getPlayListItems();
+            REQUIRE(newItems.size() == 1);
+            REQUIRE(newItems[0]->getAbsolutePosition(audium::clocks) == Catch::Approx(position));
+        }
+    }
+
+    WHEN("a file that cannot be read is among those for separate tracks") {
+        REQUIRE(tracks->addAudioFiles({ first.getFullPathName() }, 0.0, nullptr, false));
+        auto below = tracks->getAudioTrack(numTracks);
+
+        const StringArray withMissing { importTestFilesDirectory + "does-not-exist.wav", first.getFullPathName(), second.getFullPathName() };
+        REQUIRE(tracks->importAudioFiles(withMissing, position, Placement::separateTracks, nullptr, target, false) == 2);
+
+        THEN("it takes no track: the target and the one below get the other two") {
+            REQUIRE(tracks->getNumItems() == numTracks + 1);
+            REQUIRE(target->getPlayListContainer()->getPlayListItems().size() == 2);
+            REQUIRE(below->getPlayListContainer()->getPlayListItems().size() == 2);
+        }
+    }
+
+    WHEN("separate tracks are asked for on the existing clip") {
+        REQUIRE(tracks->importAudioFiles(files, 0.0, Placement::separateTracks, nullptr, target, false) == 2);
+
+        THEN("the clip gets the first file's channels and the second gets a track of its own") {
+            REQUIRE(tracks->getNumItems() == numTracks + 1);
+            REQUIRE(target->getPlayListContainer()->getPlayListItems().size() == 1);
+            REQUIRE(target->getNumAudioTrackChannels() == channelsBefore + numChannelsOf(*engine, first));
+            REQUIRE(tracks->getAudioTrack(numTracks)->getPlayListContainer()->getPlayListItems().size() == 1);
         }
     }
 

@@ -5,6 +5,9 @@
 
 #pragma once
 
+#include <functional>
+#include <optional>
+
 #include <JuceHeader.h>
 #include "Engine/Streamable.h"
 #include "Engine/Effects/InsertChain.h"
@@ -18,6 +21,7 @@
 namespace audium {
 
 class AudioTrack;
+class AudioChannel;
 class AudioResourceContainer;
 class AudioRegionContainer;
 class AudiumEngine;
@@ -284,12 +288,62 @@ public:
      * @return The new color for the audio track.
      */
     juce::Colour getNewAudioTrackColour() const;
+    /// The colours the next `count` calls of getNewAudioTrackColour() give
+    /// to as many new tracks, without taking them: for showing tracks
+    /// before they are made.
+    std::vector<juce::Colour> peekNewAudioTrackColours(int count) const;
+private:
+    /// The colour the next track gets and how many steps of the rotation
+    /// it takes - with the rotation `ahead` steps further than it is, and
+    /// tracks of the colours `taken` beside the ones there are.
+    std::pair<juce::Colour, int> nextAudioTrackColour(int ahead = 0, const std::vector<juce::Colour>& taken = {}) const;
+public:
 
     /**
      * @brief Copies selected channels to a new track.
      * @param copyChannels Whether to copy the channels.
      */
     bool copySelectedChannelsToNewTrack(bool copyChannels = true);
+
+    /**
+     * @brief Moves channels to another track, in front of that track's
+     *        channel at `insertIndex`. Its channel count, or anything past
+     *        it, puts them behind the last; anything below 0 in front of
+     *        the first.
+     *
+     * Each channel takes its mixer state, its files and the clips made of
+     * them along. Where the track has clips at the places of the channel's
+     * clips, one for one, the channel becomes a part of them, and they keep
+     * their length, fades and speed; otherwise its clips lie beside the
+     * track's (AudioTrack::mergeChannelFromJson()). They arrive one behind the
+     * other, in the order they have in the project. Channels of the track
+     * itself stay where they are. All of it is one undo step.
+     *
+     * Failed, with the reason for the user, and nothing changed: none of the
+     * channels is on another track, one of their files cannot be opened or
+     * is still being recorded, or - for a copy - the project has not that
+     * many audio channels left. A move needs none: it takes each channel
+     * off its track before the other track gets it when the project is full.
+     *
+     * @param copyChannels Leaves the channels on their own tracks as well.
+     */
+    juce::Result moveChannelsToTrack(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
+                                     std::shared_ptr<AudioTrack> targetTrack,
+                                     int insertIndex,
+                                     bool copyChannels = false);
+private:
+    /// Puts the channels onto the track `makeTargetTrack` gives, as its last
+    /// ones or in front of its channel at `insertIndex`, as one undo step:
+    /// what moveChannelsToTrack() and copySelectedChannelsToNewTrack() share.
+    /// Channels of one clip are one clip again there, and a part of the
+    /// clips the track has at their places (AudioTrack::mergeChannelFromJson()).
+    /// Failed, and nothing changed, as moveChannelsToTrack() says.
+    juce::Result transferChannels(const std::vector<std::shared_ptr<AudioChannel>>& audioChannels,
+                                  const std::function<std::shared_ptr<AudioTrack>()>& makeTargetTrack,
+                                  std::optional<int> insertIndex,
+                                  bool copyChannels,
+                                  const juce::String& transactionName);
+public:
 
     /**
      * @brief Adds audio files to the container.
@@ -306,9 +360,9 @@ public:
     /** How importAudioFiles() lays out more than one file. */
     enum class ImportPlacement
     {
-        separateTracks,     ///< one new track per file, all starting at the position
+        separateTracks,     ///< one track per file, all starting at the position
         stackedChannels,    ///< one new track, the files become channels of one clip
-        backToBack          ///< one new track, the files follow each other
+        backToBack          ///< one new track, the files follow each other, each a clip of its own
     };
 
     /**
@@ -317,15 +371,19 @@ public:
      * @param positionClocks Where the (first) clip starts, in transport clocks.
      * @param placement How several files are laid out; ignored for a single file.
      * @param callback Receives the files that could not be imported, if any.
-     * @param targetTrack An existing track to import into instead of new tracks;
-     *        separateTracks then falls back to stackedChannels.
+     * @param targetTrack An existing track to import into instead of new tracks.
+     *        With separateTracks it takes the first file, as it takes a single
+     *        one, and the tracks below it one each of the further files; files
+     *        there is no track for get a new one each.
+     * @param undo False when the caller makes the undo step itself.
      * @return The number of files imported.
      */
     int importAudioFiles(const juce::StringArray& filenames,
                          double positionClocks,
                          ImportPlacement placement,
                          std::function<void (std::string)> callback,
-                         std::shared_ptr<AudioTrack> targetTrack = nullptr);
+                         std::shared_ptr<AudioTrack> targetTrack = nullptr,
+                         bool undo = true);
     
     std::shared_ptr<AudioBusInterface> audioBusInterface; ///< Shared pointer to the audio bus interface.
     std::shared_ptr<ClipOverlayTarget> clipOverlayTarget = std::make_shared<ClipOverlayTarget>();

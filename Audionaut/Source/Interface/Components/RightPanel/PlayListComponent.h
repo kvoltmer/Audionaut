@@ -81,6 +81,7 @@ public:
     void itemDragExit (const SourceDetails &dragSourceDetails) override
     {
         itemDrag = false;
+        clearDropPreview();
         repaint();
     }
     
@@ -197,6 +198,17 @@ private:
     std::unique_ptr<PlayListTableListBoxModel> playListTableListBoxModel;
     
     bool itemDrag = false;
+
+    // the arrangement's preview of a drop behind the last row (PlayListDropPreview)
+    bool isBelowRows (const SourceDetails& dragSourceDetails) const;
+    int rowsBottom() const;          // the y where the rows end
+    // the preview asked for by this drag, and of what, to ask again only for another
+    bool dropPreviewShown = false;
+    std::vector<std::shared_ptr<audium::AudioRegion>> previewedRegions;
+    std::vector<const audium::PlayListItem*> previewedClips;
+    void forgetDropPreview();
+    void showDropPreview();
+    void clearDropPreview();
     
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PlayListComponent)
 };
