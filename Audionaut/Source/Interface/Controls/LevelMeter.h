@@ -27,12 +27,25 @@ public:
     void paint(Graphics& g) override;
     void resized() override;
     void redrawLevels();
+    /// Takes the level and the peak over from the meter and repaints where they changed.
+    void updateLevels();
     void setGrayscale(bool bGrayscale);
 private:
     
-    void drawLevels(Graphics& g);
+    /// The colour zones over the whole bar, as strong as alpha.
+    void drawLevels(Graphics& g, float alpha);
     
-    Image mImage; // image with all levels
+    /// The level and the peak as drawn, in pixels from the bar's zero end; no peak is -1.
+    struct Levels
+    {
+        int level = 0;
+        int peak = -1;
+    };
+    Levels shown;
+    Levels levelsOfParent() const;
+    
+    /// The part of the bar between two distances from its zero end.
+    juce::Rectangle<int> span (int from, int to) const;
     
     bool m_bGrayscale = false;
     
@@ -49,8 +62,8 @@ public:
     void paintOverChildren (Graphics& g) override;
     void resized() override;
     
-    float getDisplayLevel();
-    float getDisplayPeak();
+    float getDisplayLevel() const;
+    float getDisplayPeak() const;
     
     void setLevel (float level);
     
@@ -62,7 +75,7 @@ public:
     bool getVertical() const { return m_bVertical; }
     void setVertical(bool bVertical);
     
-    const float getDecibelScaled(const float db);
+    const float getDecibelScaled(const float db) const;
     
     const int getPeakHold() const { return m_iPeakHold; }
     
