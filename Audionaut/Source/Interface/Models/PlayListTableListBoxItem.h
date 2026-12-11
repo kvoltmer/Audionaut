@@ -76,7 +76,13 @@ public:
     
     void update(int columnId, int rowNumber, bool isSelected);
     
-    void drawLinearProgress (juce::Graphics& g, double progress);
+    /// The circle at the right of the row, filled as a pie by how far the
+    /// transport is through the row's clip or gap; nothing while the
+    /// transport is outside of it.
+    void drawPlayPosition (juce::Graphics& g, juce::Colour colour);
+
+    /// How much of the row the circle leaves for the text.
+    int getTextWidth() const;
     
     int rowNumber = 0;
     
@@ -128,7 +134,10 @@ private:
     int columnNumber = 0;
     
     bool selected = false;
-    double progress = 0.0;
+    /// How far the transport is through the row's clip or gap, 0 to 1;
+    /// none while it is outside of it.
+    std::optional<double> progress;
+    std::optional<double> progressAtTransport() const;
     
     ClipExportMenu exportMenu;
 
