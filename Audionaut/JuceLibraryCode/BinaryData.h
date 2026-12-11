@@ -15,7 +15,7 @@ namespace BinaryData
     const int            audionaut_logo_1024x1024_pngSize = 134349;
 
     extern const char*   zoomininv_svg;
-    const int            zoomininv_svgSize = 1882;
+    const int            zoomininv_svgSize = 2720;
 
     extern const char*   InterRegular_ttf;
     const int            InterRegular_ttfSize = 411640;
