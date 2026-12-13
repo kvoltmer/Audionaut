@@ -19,6 +19,7 @@
 #if JUCE_WINDOWS
  #include <windows.h>
 #else
+ #include <csignal>
  #include <unistd.h>
 #endif
 
@@ -199,6 +200,12 @@ private:
             context.json = true;
             context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
 
+            // A client that went away has given up on the verb: an agent's
+            // aborted tool call ends its client, and a separation would
+            // otherwise run on for minutes and land on the document.
+            clientGone = false;
+            context.cancelCheck = [this] { return hasClientGone(); };
+
             if (stream) {
                 // A separation runs for minutes; the client hears about it
                 // as it goes rather than all at once at the end.
@@ -226,9 +233,20 @@ private:
             juce::ArgumentList arguments ("audionaut", argv);
             exitCode = performCliCommand (arguments, context);
 
-            if (exitCode == exitOk && HostedSessionScope::hasStagedState())
-                applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
-                             exitCode, envelope);
+            if (exitCode == exitOk && HostedSessionScope::hasStagedState()) {
+                // Whatever the verb, and however far it got: a change is not
+                // put on the document for a client that is no longer there
+                // to hear of it. Most verbs have no point to stop at, and one
+                // that has may have passed its last before the client left.
+                if (hasClientGone()) {
+                    exitCode = exitFailure;
+                    envelope = errorEnvelope (CliContext::cancelledCode, CliContext::cancelledMessage);
+                }
+                else {
+                    applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
+                                 exitCode, envelope);
+                }
+            }
         });
 
         if (! refusal.message.empty()) {
@@ -241,6 +259,25 @@ private:
 
         reply (exitCode, envelope, log);
     }
+
+    /**
+     * Whether the client closed the connection while its verb runs.
+     *
+     * The connection's thread waits in messageReceived for the verb, so
+     * nothing reads the socket meanwhile, and a client sends nothing after
+     * its command: a socket with something to read - the end of the stream -
+     * or one in error is a client that is gone. Once seen, it stays.
+     */
+    bool hasClientGone()
+    {
+        if (! clientGone)
+            if (auto* socket = getSocket())
+                clientGone = socket->waitUntilReady (true, 0) != 0;
+
+        return clientGone;
+    }
+
+    std::atomic<bool> clientGone { false };
 
     /** Message thread. Puts the verb's result on the live document, in the
         undo step of the task it belongs to - unless the user changed the
@@ -325,6 +362,14 @@ AgentHost::AgentHost (std::shared_ptr<AudiumEngine> engine_,
     engine (std::move (engine_)),
     messageThreadExecutor (std::move (messageThreadExecutor_))
 {
+   #if ! JUCE_WINDOWS
+    // A client may be gone by the time we answer it - one that gave up on its
+    // verb always is. Writing to its closed socket raises SIGPIPE, which ends
+    // the process unless it is ignored; the write then fails instead, and a
+    // failed send is nothing to us.
+    std::signal (SIGPIPE, SIG_IGN);
+   #endif
+
     if (! messageThreadExecutor)
         messageThreadExecutor = [] (std::function<void()> task) {
             if (juce::MessageManager::getInstance()->isThisTheMessageThread())

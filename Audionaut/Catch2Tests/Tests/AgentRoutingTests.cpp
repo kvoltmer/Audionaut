@@ -892,3 +892,205 @@ SCENARIO("a hosted verb that waits for a plugin does not run over what the user 
     DeletedAtShutdown::deleteAll();
     MessageManager::deleteInstance();
 }
+
+// An agent that aborts its tool call ends its client. The host has to notice:
+// a separation runs for minutes, would land on the document all the same and
+// keeps every other command out meanwhile.
+SCENARIO("a hosted verb stops when its client goes away",
+         "[cli][agent][routing][cancel]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto package = workDir.getChildFile ("cancel.audium");
+    auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+
+    CliContext setup;
+    setup.quiet = true;
+
+    REQUIRE (runCreate (argsFor ("create " + package.getFullPathName() + " --channels 1"), setup) == exitOk);
+    const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/sine-0dB.wav";
+    REQUIRE (runImport (argsFor ("import " + package.getFullPathName() + " " + sourceAudio), setup) == exitOk);
+
+    const auto separate = "separate " + package.getFullPathName() + " --track 1 --backend fake --threads 1";
+
+    GIVEN("a verb whose caller has given up") {
+        CliContext context;
+        context.quiet = true;
+        context.json = true;
+
+        json envelope;
+        context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+        context.cancelCheck = [] { return true; };
+
+        // by content: a file's time of change is too coarse to tell a write
+        // within the same second
+        const auto savedProject = projectJson.loadFileAsString();
+
+        WHEN("it separates a clip") {
+            const auto exitCode = runSeparate (argsFor (separate), context);
+
+            THEN("it ends as cancelled and the project is not written") {
+                REQUIRE (exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "cancelled");
+                REQUIRE (projectJson.loadFileAsString() == savedProject);
+            }
+        }
+
+        WHEN("it exports the project") {
+            const auto output = workDir.getChildFile ("cancelled.wav");
+            const auto exitCode = runExport (argsFor ("export " + package.getFullPathName()
+                                                      + " -o " + output.getFullPathName()), context);
+
+            THEN("it ends as cancelled and leaves no file") {
+                REQUIRE (exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "cancelled");
+                REQUIRE_FALSE (output.existsAsFile());
+            }
+        }
+
+        WHEN("it analyzes the project") {
+            const auto exitCode = runAnalyze (argsFor ("analyze " + package.getFullPathName()), context);
+
+            THEN("it ends as cancelled") {
+                REQUIRE (exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "cancelled");
+            }
+        }
+    }
+
+    GIVEN("a verb that fails of itself, and a caller who gives up only then") {
+        CliContext context;
+        context.quiet = true;
+        context.json = true;
+
+        json envelope;
+        context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+        // nobody has given up while the verb looks; whoever asks afterwards
+        // would hear otherwise
+        auto asked = 0;
+        context.cancelCheck = [&asked] { ++asked; return false; };
+
+        WHEN("an export cannot open its output") {
+            const auto output = workDir.getChildFile ("no-such-directory").getChildFile ("out.wav");
+            const auto exitCode = runExport (argsFor ("export " + package.getFullPathName()
+                                                      + " -o " + output.getFullPathName()), context);
+            const auto askedByTheVerb = asked;
+            context.cancelCheck = [] { return true; };
+
+            THEN("the real error is reported, not a cancel") {
+                INFO (envelope.dump());
+                REQUIRE (exitCode != exitOk);
+                REQUIRE (envelope["error"]["code"] != "cancelled");
+                REQUIRE_FALSE (context.wasCancelled());
+                REQUIRE (asked == askedByTheVerb);
+            }
+        }
+    }
+
+    GIVEN("the app hosting the project, and a client that leaves as its verb starts") {
+        auto engine = AudiumFactory::createAudiumEngine();
+        REQUIRE (engine->getProjectFileStore()->open (projectJson, nullptr));
+        const auto tracksBefore = engine->getAudioTrackContainer()->getNumItems();
+
+        struct LeavingClient final : juce::InterprocessConnection
+        {
+            LeavingClient() : juce::InterprocessConnection (false) {}
+            ~LeavingClient() override { disconnect(); }
+            void connectionMade() override {}
+            void connectionLost() override {}
+            void messageReceived (const juce::MemoryBlock&) override {}
+        };
+
+        LeavingClient client;
+
+        // The host's second trip to the message thread runs the verb: the
+        // client is gone by then, so the verb finds out at its first report.
+        int trips = 0;
+        juce::WaitableEvent verbDone;
+        agent::AgentHost host (engine, [&] (std::function<void()> task) {
+            if (++trips == 2) {
+                client.disconnect();
+
+                // The close has to reach the host's socket, which nothing
+                // here can watch. Should it be late for the verb's reports,
+                // the host still looks once more before it applies anything.
+                juce::Thread::sleep (250);
+            }
+
+            task();
+
+            if (trips == 2)
+                verbDone.signal();
+        });
+
+        auto mutated = false;
+        host.onProjectMutated = [&mutated] { mutated = true; };
+        host.setProject (projectJson);
+        REQUIRE (host.isHosting());
+
+        REQUIRE (client.connectToSocket ("127.0.0.1", host.boundPort(), 2000));
+
+        auto runAndLeave = [&] (const juce::String& commandLine) {
+            juce::StringArray argv;
+            for (auto& argument : argsFor (commandLine).arguments)
+                argv.add (argument.text);
+
+            REQUIRE (client.sendMessage (agent::toBlock (
+                agent::makeCommand (projectJson, juce::File::getCurrentWorkingDirectory(), argv))));
+            REQUIRE (verbDone.wait (30000));
+        };
+
+        WHEN("an agent sets a clip gain, a verb with no point to stop at") {
+            runAndLeave ("clip-gain " + package.getFullPathName() + " --at 1 --gain 0.5");
+
+            THEN("it runs to its end and still nothing lands on the document") {
+                REQUIRE_FALSE (engine->getUndoManager()->canUndo());
+                REQUIRE_FALSE (mutated);
+            }
+        }
+
+        WHEN("an agent separates a clip") {
+            runAndLeave (separate);
+
+            THEN("nothing lands on the document") {
+                REQUIRE (engine->getAudioTrackContainer()->getNumItems() == tracksBefore);
+                REQUIRE_FALSE (engine->getUndoManager()->canUndo());
+                REQUIRE_FALSE (mutated);
+            }
+
+            THEN("the host takes the next command") {
+                CliContext context;
+                context.quiet = true;
+                context.json = true;
+
+                json envelope;
+                context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+                // the host is free a moment after the verb returned: it
+                // still answers the client that left
+                agent::RouteOutcome outcome;
+                for (auto attempt = 0; attempt < 50; ++attempt) {
+                    outcome = agent::routeCommand (argsFor ("info " + package.getFullPathName()),
+                                                   "info", true, context);
+                    if (outcome.exitCode == exitOk)
+                        break;
+                    juce::Thread::sleep (100);
+                }
+
+                INFO (envelope.dump());
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+            }
+        }
+
+        host.setProject (juce::File());
+        engine = nullptr;
+    }
+
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
