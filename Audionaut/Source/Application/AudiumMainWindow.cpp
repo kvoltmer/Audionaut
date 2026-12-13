@@ -28,6 +28,7 @@
 #include "Engine/Separation/DemucsConfig.h"
 #include "Interface/Dialogs/AnalysisSettingsComponent.h"
 #include "Interface/Handlers/SnapToGridHandler.h"
+#include "Interface/Components/MixerPanel/MixerContext.h"
 
 using namespace audium;
 

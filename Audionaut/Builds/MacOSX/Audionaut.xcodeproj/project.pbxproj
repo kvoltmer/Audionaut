@@ -272,6 +272,7 @@
 		08D15EC77B29FD7238398DD7 /* VersionCompare.h */ /* VersionCompare.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = VersionCompare.h; path = ../../Source/Util/VersionCompare.h; sourceTree = SOURCE_ROOT; };
 		09200639918EB49CFF3382BE /* PlayListItem.h */ /* PlayListItem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListItem.h; path = ../../Source/Engine/PlayList/PlayListItem.h; sourceTree = SOURCE_ROOT; };
 		0A9CA21236C025FF0F391B2E /* AudioTrackViewState.h */ /* AudioTrackViewState.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudioTrackViewState.h; path = ../../Source/Engine/Group/AudioTrackViewState.h; sourceTree = SOURCE_ROOT; };
+		0AB262BF175231F17A42325D /* RowNames.h */ /* RowNames.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = RowNames.h; path = ../../Source/Interface/Models/RowNames.h; sourceTree = SOURCE_ROOT; };
 		0C2871C7A8AF0B9971AFED86 /* RecordingActionHandler.cpp */ /* RecordingActionHandler.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RecordingActionHandler.cpp; path = ../../Source/Engine/Recording/RecordingActionHandler.cpp; sourceTree = SOURCE_ROOT; };
 		0CDA913D361373B7AC9537C3 /* include_juce_events.mm */ /* include_juce_events.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = include_juce_events.mm; path = ../../JuceLibraryCode/include_juce_events.mm; sourceTree = SOURCE_ROOT; };
 		0D1CB76F68824962A22C954B /* audionaut_logo_512x512.png */ /* audionaut_logo_512x512.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = audionaut_logo_512x512.png; path = ../../Resources/audionaut_logo_512x512.png; sourceTree = SOURCE_ROOT; };
@@ -400,10 +401,12 @@
 		4D22B059F2C6FAA939B73627 /* InsertSlotListComponent.h */ /* InsertSlotListComponent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = InsertSlotListComponent.h; path = ../../Source/Interface/Components/MixerPanel/InsertSlotListComponent.h; sourceTree = SOURCE_ROOT; };
 		4DF301F0CAEBC41ABA382935 /* PlayListItemDraggerControl.h */ /* PlayListItemDraggerControl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListItemDraggerControl.h; path = ../../Source/Interface/Controls/PlayListItemDraggerControl.h; sourceTree = SOURCE_ROOT; };
 		4E1357C80C7DBE729D905B0D /* AuxBus.cpp */ /* AuxBus.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AuxBus.cpp; path = ../../Source/Engine/Effects/AuxBus.cpp; sourceTree = SOURCE_ROOT; };
+		4E50C59A30BADAC9CDE2021B /* AltKeyTap.h */ /* AltKeyTap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AltKeyTap.h; path = ../../Source/Application/AltKeyTap.h; sourceTree = SOURCE_ROOT; };
 		5021A59AD0929868402BFD6B /* Accelerate.framework */ /* Accelerate.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Accelerate.framework; path = System/Library/Frameworks/Accelerate.framework; sourceTree = SDKROOT; };
 		50AC9F067763DEE7CC59875C /* PanelResizerBar.h */ /* PanelResizerBar.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PanelResizerBar.h; path = ../../Source/Interface/Controls/PanelResizerBar.h; sourceTree = SOURCE_ROOT; };
 		50C896BBD8A7000977D65951 /* include_juce_gui_basics_5.cpp */ /* include_juce_gui_basics_5.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = include_juce_gui_basics_5.cpp; path = ../../JuceLibraryCode/include_juce_gui_basics_5.cpp; sourceTree = SOURCE_ROOT; };
 		51102FD0ADB1F5E991BEABC5 /* AudioExportThread.cpp */ /* AudioExportThread.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AudioExportThread.cpp; path = ../../Source/Engine/Export/AudioExportThread.cpp; sourceTree = SOURCE_ROOT; };
+		513A9AD86922E0DB05BD7B8F /* AccessibleTitles.h */ /* AccessibleTitles.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AccessibleTitles.h; path = ../../Source/Interface/Accessibility/AccessibleTitles.h; sourceTree = SOURCE_ROOT; };
 		51A9292E8F72CB69DDEC3999 /* audium_ListBox.h */ /* audium_ListBox.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = audium_ListBox.h; path = ../../Source/Interface/Widgets/audium_ListBox.h; sourceTree = SOURCE_ROOT; };
 		520C98797347327596290F8B /* ClipOverlayBase.cpp */ /* ClipOverlayBase.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ClipOverlayBase.cpp; path = ../../Source/Interface/Controls/ClipOverlayBase.cpp; sourceTree = SOURCE_ROOT; };
 		520E7150F3B0BE3B50B1C93A /* AudiumEngine.cpp */ /* AudiumEngine.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AudiumEngine.cpp; path = ../../Source/Engine/AudiumEngine.cpp; sourceTree = SOURCE_ROOT; };
@@ -961,6 +964,14 @@
 			name = PlayList;
 			sourceTree = "<group>";
 		};
+		1DBCFA395207CD1AD29285D2 /* Accessibility */ = {
+			isa = PBXGroup;
+			children = (
+				513A9AD86922E0DB05BD7B8F,
+			);
+			name = Accessibility;
+			sourceTree = "<group>";
+		};
 		250FF628270F1F3666D93A55 /* ArrangementView */ = {
 			isa = PBXGroup;
 			children = (
@@ -985,6 +996,7 @@
 				08733DF44C724B9C6381E13C,
 				F4CCD042003BA1D9CE67C800,
 				5897BD48F1D06CB672461DCC,
+				0AB262BF175231F17A42325D,
 				7E44DB630C41B875C940DDCD,
 				BA5C39ABAF055C323410DE14,
 				2939FFF512D6CAC49E48AE7D,
@@ -1386,6 +1398,7 @@
 				6281C6C7B678AEFB2F47C339,
 				2E146D46199124CB4DC74349,
 				65FA0FE104D1D2422632E136,
+				4E50C59A30BADAC9CDE2021B,
 				462481D51BD3607FCD44651D,
 				87121392AC06CCE30AB209C5,
 				99CF1EA9B471BEDBBEEAACCB,
@@ -1826,6 +1839,7 @@
 				2C5C1EAFF66023F86D50E2F0,
 				9BE2411EEC9E2E92208463DB,
 				D983C7A6E23DC948014EE2B0,
+				1DBCFA395207CD1AD29285D2,
 				1397994DC312F9449DB97082,
 				39BA290D074F3377CDFD6338,
 				C5B7D745189C4E7C39DE95A8,
