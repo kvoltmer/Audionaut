@@ -1,16 +1,7 @@
 # TODO
 
-## Stem separation (feature/source-separation)
+## Stem separation
 
-- [x] **Confirm the licence of the htdemucs model weights.** Checked
-  2026-09-02, and the answer is bad: they are **not MIT and research-only**.
-  facebookresearch/demucs issue #327, answered by the maintainer
-  (adefossez, 2022-05-23): "The model weights are not covered by the MIT
-  license, and are provided only for scientific purposes." The LICENSE is
-  MIT over the code only; htdemucs was trained on MUSDB HQ (research-only
-  dataset) + 800 internal Meta songs; the repo is archived (Jan 2025), so
-  no relicensing is coming. The Hugging Face re-upload we download from
-  labels the weights MIT, which the uploader had no authority to do.
 - [ ] **Decide what to do about the research-only weights** before a
   release ships the feature:
   - The audionaut.app mirror redistributed the weights - taken down
@@ -29,45 +20,11 @@
     Training our own htdemucs on licensed data is the clean long-term fix.
   - Adds to the LICENSE.md commercial-licensing blockers alongside
     Ableton Link (GPL).
-- [x] Mirror the weights on audionaut.app as a fallback download. Done
-  2026-09-02: the app tries
-  `https://audionaut.app/models/ggml-model-htdemucs-4s-f16.bin` when
-  Hugging Face fails (same SHA-256 check), the file is uploaded to the
-  Space and verified end to end - the hidden `[download-mirror]` test
-  fetches it through the app's fallback path with the primary disabled.
-  A copy is also staged in the web repo's `docs/models/`.
-- [ ] Windows/Linux pass: check MSVC compile time for the transformer units.
-  (The Eigen clash this item also covered went with Essentia: the demucs
-  translation units are the only ones that see an Eigen now.)
 - [ ] Long clips: the separator holds the whole clip and all stems in
   memory, so clips are capped at 10 minutes. Stream longer clips through
   the segmenter in windows.
 
 ## Build / tooling
-
-- [x] **Wire code coverage in properly.** Done — `AUDIONAUT_ENABLE_COVERAGE`
-  (default `OFF`) in `Audionaut/Catch2Tests/CMakeLists.txt`, plus a
-  `Code coverage` workflow in `.github/workflows/coverage.yml`, run by hand
-  since 2026-10-22 (the Linux tests on every push/PR are `linux-tests.yml`).
-
-  Locally:
-
-  ```
-  pipx install gcovr                       # once; gcovr is optional but gives the report
-  cmake -B build-coverage -S Audionaut/Catch2Tests \
-        -DCMAKE_BUILD_TYPE=Debug -DAUDIONAUT_ENABLE_COVERAGE=ON
-  cmake --build build-coverage -j8 --target coverage
-  ```
-
-  Writes `build-coverage/coverage.xml` and a browsable
-  `build-coverage/coverage-html/index.html`. `Debug` is required, not
-  incidental: the coverage flags are attached to the target, and JUCE's
-  recommended config flags inject `-O3` for other build types through
-  INTERFACE options that land later on the command line.
-
-  Baseline measured 2026-08-09 (all 62 test cases passing, Essentia still linked then):
-  **35.8% lines overall** (4,421/12,358) — Engine **66.8%** (4,209/6,300),
-  Interface **3.5%** (212/6,025).
 
 - [ ] **One static library for the CMake tests and the CLI.** With
   `AUDIONAUT_BUILD_CLI=ON` (the default) `Audionaut/Catch2Tests/CMakeLists.txt`
@@ -82,183 +39,43 @@
   never create an analytics destination). Those have to stay on the
   executables and must not move into the library.
 
-## Agent access — follow-ups (feature/headless-cli, PR #66)
-
-- [x] **Build the MCP wrapper as a follow-up branch.** Done — `Tools/audionaut-mcp/`
-  (Node, `@modelcontextprotocol/sdk`): seven tools (`create_project`,
-  `import_audio`, `get_project_info`, `analyze`, `auto_edit`, `assemble`,
-  `export_audio`) each shell out to `audionaut-cli --json` and relay the
-  `{ok, result|error}` envelope; CLI errors surface as tool errors with the
-  CLI's own code/message. `npm test` drives the server end-to-end through the
-  SDK's stdio client; registration instructions in its README.
-  - [x] **Live-session control** (2026-09-24, the "fancier variant" that was
-    deferred here): the app hosts agent commands for the project it holds, so
-    they act on the open document - unsaved changes included - and arrive as
-    one undo step instead of writing the project file. Discovery is a
-    `Host.json` marker beside `Project.json`; a host that cannot be reached
-    makes the command fail rather than fall back to the stale file.
-    `AUDIONAUT_AGENT_ROUTING=0` opts out. See
-    `docs/manual/11-cli-and-agents.md`.
-
-- [x] **Agents can transmit feature requests** (2026-09-13): MCP tool
-  `request_feature` files a GitHub issue (`enhancement`) with
-  title/description/agent context; server instructions steer agents to it
-  whenever a task hits a missing verb/option. Transports: relay
-  (`AUDIONAUT_FEATURE_REQUEST_URL` → `Tools/feature-request-relay`, a
-  Cloudflare Worker holding a GitHub token) → `gh issue create` on
-  developer machines → prefilled new-issue URL. Web3Forms (the website's
-  contact form) was the first idea and rejects server-side posts on the free
-  plan. Smoke test uses a local stand-in relay.
-  - [x] **Relay deployed and default** (2026-09-13) at
-    `https://audionaut-feature-requests.feature-request-relay.workers.dev`;
-    `GET` on it is a health check (`githubStatus` 200 = token works). Token
-    = fine-grained `audionaut-cli-request` (Issues read/write on the repo);
-    rotate with `pbpaste | npx wrangler secret put GITHUB_TOKEN` from
-    `Tools/feature-request-relay` - fine-grained tokens show their value
-    only once, right after (re)generation.
-  - [x] Mention the tool in the manual's CLI-and-agents chapter (web repo
-    PR #3, 2026-09-13).
-  - [x] **`report_bug`** (2026-09-14): same transport chain, `kind: "bug"`
-    → labels `bug` + `agent-report` (relay reads `LABELS_FEATURE` /
-    `LABELS_BUG`); inputs add steps / expected / context.
-
-- [x] **`split` + `create-region` verbs** (2026-08-27): musical positions
-  (`--unit bars|beats|seconds|clocks`, bars/beats 1-based, 96 clocks/bar),
-  wrapping `AudioRegionAdapter::splitRegions`/`createRegionsFromSelection`;
-  MCP tools `split`/`create_region`.
+## Agent access — follow-ups
 
 - [ ] **Commands still needing CLI/MCP exposure** (collected 2026-08-27, in
   rough priority order; engine APIs exist unless noted):
 
   *Clip / arrangement editing*
-  - [x] `remove-clip`, `move-clip`, `place-clip`, `set-region` — done
-    2026-08-27 (`Source/Cli/Commands/ClipCommands.cpp` + `RegionCommands.cpp`,
-    MCP tools `remove_clip`/`move_clip`/`place_clip`/`set_region`).
-    `--delete-region` refuses while other clips still use the region (the
-    engine itself does not check). Retrimming a region retrims every clip
-    using it — clips have no length of their own; per-clip trim = `split`
-    first, then `set-region` on the new region.
   - `duplicate-clip` — GUI's Duplicate (Cmd+D) lives in `MainComponent::duplicate()`;
     engine equivalent needs a look.
-  - [x] `clip-gain`, `clip-fades` — done 2026-08-27 (MCP tools
-    `clip_gain`/`clip_fades`). Fades are stored as fractions of the region
-    length; the CLI converts from bars/beats/seconds/clocks. Also fixed
-    `takeOptionValue` swallowing negative values (`--gain -6`).
-  - [x] `cleanup-regions` — done 2026-08-27 (MCP tool `cleanup_regions`).
 
   *Track operations*
   - `create-track` — GUI's Create Audio Track dialog; verb takes `--channels`,
-    `--name`.
-  - `remove-track` — engine path needs a look.
-  - `set-track` — mute/solo/pan/gain per channel, rename, colour (all
-    persisted per-channel state).
-  - `copy-channels-to-new-track` — GUI command `copyChansToNewTrackId`.
+    `--name`. `move-clip --to-track new` already makes a track for the clip
+    it moves; what is missing is an empty track of a given width and name.
+  - `set-track` — mute/solo per channel, rename, colour (pan and gain exist
+    as `track-pan` / `track-volume`).
+  - `copy-channels-to-new-track` —
+    `AudioTrackContainer::copySelectedChannelsToNewTrack`, which the channel
+    view calls for the selected channels.
 
   *Project-level*
   - `set-tempo` — `TempoProvider::setTempo` + save.
   - `set-master-gain`.
-  - [x] region-addressed export — done 2026-08-27: `export --region NAME
-    [--track N]` bounces one region, always dry (no clip gains/fades —
-    dynamics belong to timeline placements, the region is raw material).
 
   Deliberately excluded: transport/view/window commands (play, loop, zoom,
-  snap, fullscreen, browsers — meaningless headless) and undo (history is not
-  persisted across CLI invocations; every verb saves immediately).
+  snap, fullscreen, browsers — meaningless headless) and undo: on a project
+  file there is no history between invocations (every verb saves at once),
+  and on a document open in the app a verb's edit is an undo step the user
+  takes back there.
 
 ## Follow-ups surfaced by the coverage work
 
-- [ ] **The test suite writes into its own fixture directory.** Running
-  `AudionautTests` leaves `_export_TRK-18.wav` (17MB), `dc-offset.wav` and
-  `slow-saw.wav` behind in
-  `Audionaut/Catch2Tests/TestFiles/Sessions/move-channels.audium/Media/Audio/`,
-  next to the tracked `4-bars-120-sr.wav` fixture. Outputs should go to a temp
-  dir — some tests already do this correctly (they create under `/tmp`).
-
-- [ ] **Dead globs in `Audionaut/Catch2Tests/CMakeLists.txt`.**
-  `Interface/Dialogs/*.cpp` and
-  `Interface/Components/MiddlePanel/EditView/*.cpp` match nothing — both
-  directories are gone since the Auto Edit dialog moved into the arrangement
-  (commit `69aec9f`).
-
-- [ ] **`Engine/Selection/SelectionManager.cpp` has 0% coverage** (141 lines).
-  Pure state logic with no external dependency — the most testable uncovered
-  thing in the engine.
-
-- [ ] **`Engine/Group` (56%) and `Engine/Region` (53%)** carry ~1,100
-  uncovered lines between them and are the multitrack model core.
-
-## Clip crossfades — follow-ups (feature/clip-xfades)
-
-The plumbing is complete: fades have adjustable start/end offsets, negative
-offsets extend the audible material outside the region window (UI ghost
-waveform + lane overlay ramps), and playback/export render them (equal-power
-sqrt curves, overlapping clips sum as independent voices). What is missing is
-the one-gesture crossfade UX on top:
-
-- [x] **Auto-create symmetric fades when clips overlap.** Done 2026-10-15
-  (feature/overlap-crossfade) as a **Shift-drag** gesture: while Shift is
-  held during a horizontal clip drag (move/trim/stretch), every partial
-  overlap of the dragged clips gets left fade-out = right fade-in = overlap
-  (offsets reset to the edges), live per drag step from the drag-start fades
-  (`PlayListContainer::crossfadeOverlappingNeighbours`,
-  `PlayListItemDraggerControl::afterPositionCommit`); the undo step covers
-  the whole playlist. Fades stay when clips separate later; no preference.
-  Snap bypass replaced by *Options → Snap to Grid* (Cmd+G). Drops, paste and CLI verbs don't
-  crossfade. Original notes: When a clip is
-  dragged/trimmed so it overlaps its neighbour on the same playlist, create
-  the crossfade automatically: the left clip gets a fade-out over the overlap
-  (`setFadeOut`), the right clip a fade-in (`setFadeIn`), each clamped to the
-  overlap range. Detection hooks exist —
-  `PlayListContainer::itemIntersectingRange` / `itemsAtAbsoluteRange` — and
-  the natural commit points are `DraggerControl::mouseUp` (after
-  `validateData`) and `AudioTrack::dropPlayListItem`. Decide: recompute on
-  every overlap change vs. only on first contact (protect user-edited fades),
-  and whether a preference toggles the behavior.
-
-## Arrangement editing
-
-- [x] **Trimming a clip whose region is used elsewhere should edit a copy,
-  not the shared region.** Done 2026-10-15 (feature/trim-shared-region,
-  stacked on feature/overlap-crossfade): clip edge trims (not stretch, not
-  moves) call `PlayListContainer::detachSharedRegion` in
-  `PlayListItemDraggerControl::beforeFirstCommit`, right after the drag's
-  undo snapshot; `UndoablePlayListItemAction` now records the clip's region,
-  undo re-points the clip and removes the copy, redo re-adds it
-  (`AudioRegionContainer::addAudioRegion`). No voice rebuild: the copy has
-  the same resources. CLI `set-region` still retrims every clip, by design.
-  Original notes: A `PlayListItem` holds a
-  `std::shared_ptr<AudioRegion>`, so changing a clip's start/end/length on
-  the timeline mutates the region every other clip referencing it plays —
-  trimming one instance silently reshapes the others. When a trim gesture
-  begins **on drag start** (`DraggerControl::mouseDown` /
-  `DraggingHandle`), check whether the item's region is referenced by any
-  other `PlayListItem` on the arrangement; if so, clone it first
-  (`AudioRegionContainer::createRegion`) and point this item at the copy,
-  so the whole gesture — including live preview while dragging — edits
-  the private copy. On drag start specifically, not on mouse-up: the
-  shared region must never be touched mid-gesture. The clone wants to be
-  part of the same undo transaction as the trim (one gesture = one undo
-  step), and naming should follow the existing duplicate convention in
-  the Regions list.
-
-- [ ] **Audio files dragged from outside onto an existing clip should
-  replace the clip, not add channels to it.** Asked for 2026-12-05 (found
-  in PR #307), as the more intuitive result. Today a file dropped on a clip
-  is layered: its channels are added to the clip's region
-  (`AudioTrackComponent::filesDropped`), and the drag shows the clip
-  outlined with a "+ N channels: name" label. Instead the drop should put
-  the dropped file in the clip's place, keeping the clip's start and length
-  where possible (a file shorter than the clip cannot fill it). The preview
-  of the drag has to follow: the clip to come in place of the old one,
-  with the new file's waveform. Open: what several files dropped at once
-  do, and whether the layering stays reachable (a modifier key).
-
-- [ ] **Tracks made by one drop of several files should become a group.**
-  Decided 2026-12-06 (PR #307): several files dragged in with the Command
-  key get a track each (`ImportPlacement::separateTracks`; on a lane the
-  files go onto that track and the ones below it, new tracks for the
-  rest). The tracks are independent for now;
-  grouping them is to be handled later.
+- [ ] **Re-measure the engine coverage and fill the gaps in the model
+  core.** The figures are from the 2026-08-09 baseline and have not been
+  measured again: `Engine/Selection/SelectionManager.cpp` 0% (141 lines,
+  pure state logic with no external dependency; `SelectionTests.cpp` has
+  been added since), `Engine/Group` 56% and `Engine/Region` 53% (~1,100
+  uncovered lines between them, the multitrack model core).
 
 ## Playback / time stretch — follow-ups (found 2026-09-21 in PR #105)
 
@@ -286,55 +103,19 @@ the one-gesture crossfade UX on top:
     apart ~17 samples over 0.75 s - compare short windows in tests), and its
     start alignment after a prime is off by 20-35 samples at 128-sample
     blocks (the in-block restart is worse than the standby one).
-- [ ] **One profiling and optimisation round before publishing the playback
-  benchmark.** The hidden `[playback][bench]` scenario (PR #173, re-run
-  2026-10-20 on an M5) gives, in % of the callback budget at 128 samples:
-  plain stereo tracks 8 → 1.1, 16 → 3.5, 32 → 11.4, 64 → 22.2 (mean, no
-  overruns); time-stretched (R3, ×0.9) ≈ 8 % per track at every buffer
-  size, bursty (p99 ≈ 4× mean at ≤ 128 samples), 4 tracks overrun at
-  128, 8 even at 512, 16 over budget on average. A "Performance" page
-  with charts and tables is drafted in the website repo
-  (`Audionaut-Web/docs/performance.md`, uncommitted) but should go live
-  only after at least one round of work on the two findings:
-  - [x] the plain-track cost grows superlinearly (8 → 32 tracks ≈ 10× the
-    load for 4× the tracks). Fixed 2026-10-22 (perf/voice-channel-width):
-    every voice processed the whole bus width, so a block cost
-    voices × bus channels - quadratic in the track count.
-    `VoiceSource::applyChannelMapping` gave the project's channel count to
-    `ChannelRemappingAudioSource::setNumberOfChannelsToProduce`, which sizes
-    the buffer the remapper asks of the source *below* it: every voice
-    resampled, gained and faded all 2N channels (and reallocated that
-    buffer on the audio thread when the project grew). `Playback::process`
-    then added all 2N channels per voice into the bus. Now the remapper
-    asks for the file's channels and `Playback` adds only the voice's
-    destination channel. Also `MAX_VOICES` was 64, so a 64-stereo-track
-    project played only half its voices (`getAvailableVoice` returns
-    nullptr, jassert only) - now `MAX_AUDIO_CHANNELS * 2`.
-    Bench, 128 samples, mean % before → after: 8 tracks 0.8 → 0.7,
-    16 → 2.4 → 1.5, 32 → 8.8 → 3.3, 64 → 18.3 (64 voices) → 8.3 (all 128).
-    Then the voice renders into a one-channel buffer (`Playback` and the
-    bounce add it to `VoiceSource::getDestinationChannel()`), which ends the
-    two bus-wide clears per voice and block, and
-    `juce::ChannelRemappingAudioSource` went: it took its CriticalSection
-    per block and per channel lookup and sized its buffer on the audio
-    thread; `VoiceSource::renderChannel` copies the mapped file channel out
-    of a buffer sized in prepareToPlay. Left, all linear: each mono voice decodes and
+- [ ] **Publish the playback benchmark page.** The "Performance" page is
+  drafted in the website repo (`Audionaut-Web/docs/performance.md`,
+  uncommitted) with the numbers of the 1.7.0 release build (M5,
+  2026-10-25, hidden `[playback][bench]` scenario): plain stereo tracks at
+  128 samples 8 → 0.4, 16 → 0.7, 32 → 1.5, 64 → 3.0 % of the callback
+  budget, linear, no overruns at any buffer size. Decision 2026-10-25: not
+  published while eight time-stretched stereo tracks hit 100 % of the
+  callback - gated on the next item. After it, re-run the bench, refresh
+  the page's numbers and "Last run" line, and publish.
+  - Left on the plain-track path, all linear: each mono voice decodes and
     resamples every channel of its file and keeps one (O(ch²) for
     multichannel recordings); `ClipResamplingSource` interpolates even at
-    ratio 1.0; gain and fade-in still multiply once steady;
-  - stretched clips: render ahead on a worker thread (the clip positions
-    are known) so the hops stop landing in the callback, or find a
-    cheaper per-track configuration of the stretcher.
-  Then re-run the bench, refresh the page's numbers and "Last run" line,
-  and publish.
-  Re-run 2026-10-25 on the 1.7.0 release build (M5, idle): plain stereo
-  tracks at 128 samples 8 → 0.4, 16 → 0.7, 32 → 1.5, 64 → 3.0 % (linear,
-  no overruns at any buffer size); time-stretched 7–8 % per track, same
-  bursty shape (4 tracks: 264 overruns at 128 samples; 8 tracks: 7 at
-  512). The page is refreshed with these numbers (still uncommitted).
-  Decision 2026-10-25: not published - eight time-stretched stereo tracks
-  hitting 100 % of the callback is not a result to publish. Gated on the
-  next item.
+    ratio 1.0; gain and fade-in still multiply once steady.
 - [ ] **Profiling and optimisation round on time-stretched playback.**
   Goal: eight stretched stereo tracks (Rubber Band R3, ×0.9) stay under
   budget at 128 samples, including the 99th percentile, so the Performance
@@ -468,22 +249,11 @@ the one-gesture crossfade UX on top:
   feature/effects-pdc), which both touch the same passes: one of the three
   first, the others on top, not interleaved.
 
-- [ ] **Save the effect editor windows with the project: which are open,
-  where they sit on the screen, and their z-order.** Today the editors are
-  session-only: `MixerComponent::editorWindows` keys them by `EffectSlot*`,
-  a `FloatingPanel` opens centred and nothing is written down, so reopening
-  a project starts with every editor closed. Store per project (not in the
-  preferences - the layout belongs to the arrangement) a list of the open
-  editors, each as the slot's address (`InsertChainAddress` + slot index,
-  since the pointer does not survive a reload), the window frame in screen
-  coordinates, and its position in the stacking order; on open, restore
-  the frames (clamped to the screens present, like the main window) and
-  bring the panels to front in saved order so the topmost one ends up on
-  top. `FloatingPanel` needs to expose and accept the native frame and
-  report moves/closes so the model stays current without polling; the
-  closed state is simply absence from the list. Not part of the undo
-  history, and the layout does not dirty the document on its own - it is
-  written along with the next save.
+- [ ] **Effect editor windows: restore size and z-order too.** A slot's
+  "editor" block saves the window's top left corner and whether it is open
+  (PR #273), and `MixerComponent::openEditorsLeftOpen` reopens the windows
+  there. Not saved: the size of a resized editor, and the stacking order -
+  the windows come back in track, aux, master order.
 
 ## Export
 
@@ -538,26 +308,6 @@ the one-gesture crossfade UX on top:
   is still on its way shows "Loading the plugin..." and takes the editor when
   it comes, but stays non-resizable (the panel's flag is set at creation):
   let `FloatingPanel` switch resizability on, or reopen the window on arrival.
-- [x] **Tell hosted plugins when a render is offline.** Done: for a project
-  bounce the exporter tells the mixer planner before it prepares for the
-  bounce and again after it (`MixerPlanner::setOfflineRendering`), the
-  planner tells the effects in that prepare, and a `HostedEffect` passes it
-  on as the plugin's non-realtime flag - plus, for an Audio Unit, the
-  unit's offline render property, which JUCE's wrapper does not set (few
-  units have it: of Apple's effects only AURoundTripAAC; the others refuse
-  it and render as ever). Only a VST3 is prepared again for it. A clip
-  bounce (one clip's export, a stem separation's render) runs no insert
-  and leaves the plugins alone. Not tried by ear with a plugin that
-  computes differently offline.
-- [x] **Give hosted plugins a playhead.** Done: the scheduler publishes
-  where the transport is for each block (`RenderTransport`, one per engine:
-  playing, position in samples, seconds and quarter notes, tempo, loop)
-  before the renderer runs it, in the device callback and in a bounce
-  alike, and a `HostedEffect` answers the plugin's playhead from it. Left
-  out: a time signature and bars (the project has none), the recording
-  flag, and the latency in front of a plugin - the position is the
-  transport's, a plugin behind latent inserts hears the signal that much
-  later.
 - [ ] **Export Audio while a plugin is still loading.** The CLI and MCP
   verbs wait for pending loads before they render
   (`ProjectSession::settlePlugins`); the Export Audio dialog
@@ -566,14 +316,6 @@ the one-gesture crossfade UX on top:
   that is on its way (a loading slot passes its audio through). To decide:
   wait with a progress note, or refuse with a message until the slots are
   loaded.
-- [x] **Scan cost: one process per plugin file.** Done: one worker serves
-  file after file over a named pipe (`scan-plugin --serve`), one file on its
-  way at a time, so the worker that dies died of that file and the next file
-  gets a new worker; a process per file remains as the fallback where the
-  pipe does not work. 40 Audio Units: 6.7 s before, about 2 s after.
-  On macOS the worker is `audionaut-scan-helper` in the bundle
-  (`Audionaut/ScanHelper`): the sandboxed app's own binary dies as its child
-  (`forbidden-sandbox-reinit`).
 - [ ] **Plugin state blobs in every undo snapshot.** A structural edit's
   container snapshot carries every hosted insert's base64 state; effect
   plugins are a few KB, samplers can be megabytes. Measure with a heavy
@@ -630,33 +372,3 @@ the one-gesture crossfade UX on top:
   the quirks `EventMerger::Parameters` already names; changing them changes
   every user's cuts, so it wants a listening session on the demo material,
   not only the harness.
-
-## Funding (explored 2026-11-25)
-
-- [ ] **Think the funding approach through before shipping any of it.**
-  GitHub Sponsors has had no sponsor since August. What exists so far:
-  - Sponsors tiers changed 2026-11-25: one-time $5/$10/$25 added, the $500
-    and $1,000 monthly tiers retired, the $25 and $100 perks rewritten
-    (README / website name or logo, no software access).
-  - A pay-what-you-want dialog for the website download page, built but
-    uncommitted on `feature/pay-what-you-want` in `../Audionaut-Web`
-    (`docs/javascripts/pay-what-you-want.js`). It is switched off until
-    payment links are filled in, and `site/` is not rebuilt.
-
-  Open questions:
-  - Is it worth it at all? At about 135 website download clicks a month the
-    estimate is around $10 a month ($0-40), and that rests on assumed
-    conversion rates, not measured ones.
-  - Payment provider: Stripe payment links (no platform fee, we are the
-    merchant) or a merchant of record (handles sales tax, 5-10%).
-  - Tax: a payment tied to a download may count as a sale, not a gift -
-    ask the tax adviser before going live.
-  - The $10 preselection, and whether an extra click on every download
-    costs more in growth than it earns.
-  - Whether "Check for Updates" should lead through the website step.
-  - An in-app "Support Audionaut" item (Help menu / About) was started and
-    cancelled: the Mac App Store may reject links to outside payment, so it
-    would have to be hidden there via `Util/DistributionChannel.h`.
-  - Mac App Store: a price or a tip-jar in-app purchase instead.
-  - Many recent download clicks come from China, India and Iran, where
-    card payment is unlikely.
