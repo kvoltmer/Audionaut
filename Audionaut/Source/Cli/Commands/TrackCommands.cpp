@@ -308,11 +308,14 @@ int runSetTempo (const juce::ArgumentList& args, CliContext& context)
 int runCreateTrack (const juce::ArgumentList& args, CliContext& context)
 {
     auto working = args;
+    const auto hasName = working.containsOption ("--name");
     auto channelsValue = takeOptionValue (working, "--channels", "2");
     auto name = takeOptionValue (working, "--name").trim();
 
     if (! isIndexValue (channelsValue) || channelsValue.getIntValue() < 1)
         return context.fail (exitUsage, "usage", "--channels must be at least 1");
+    if (hasName && name.isEmpty())
+        return context.fail (exitUsage, "usage", "--name must not be empty");
 
     const auto numChannels = channelsValue.getIntValue();
 
@@ -328,7 +331,7 @@ int runCreateTrack (const juce::ArgumentList& args, CliContext& context)
                                      + " channels and " + std::to_string (juce::jmax (0, free))
                                      + " are free");
 
-        // what the Create Audio Track dialog does; an empty name becomes "Track N"
+        // what the Create Audio Track dialog does; without a name the track becomes "Track N"
         auto track = trackContainer.createNewAudioTrack (name);
         track->getViewState().setColour (trackContainer.getNewAudioTrackColour());
         track->ensureNumChannels (numChannels);

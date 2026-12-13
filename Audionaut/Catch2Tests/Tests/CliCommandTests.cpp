@@ -2461,6 +2461,8 @@ SCENARIO ("cli create-track and set-track", "[cli][track][create-track][set-trac
                          == cli::exitUsage);
                 REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels -2"), context)
                          == cli::exitUsage);
+                REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --name \"  \""), context)
+                         == cli::exitUsage);
                 REQUIRE (summary()["tracks"].size() == 1);
             }
         }
