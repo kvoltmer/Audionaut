@@ -296,26 +296,62 @@ const std::vector<CliCommandSpec>& getCliCommands()
           "--channel C (0-based). Playback and export both follow it.",
           runTrackVolume },
 
+        { "create-track",
+          "create-track <project.audium> [--channels N] [--name NAME] [--json]",
+          "Adds a new, empty track.",
+          "Adds an empty track with N channel strips (default 2) behind the existing ones, like "
+          "Create Audio Track in the app; named NAME, or \"Track <number>\" without --name. The "
+          "strips start centred at unity gain. The result gives the new track's id. Clips come onto "
+          "it with place-clip or move-clip --to-track.",
+          runCreateTrack },
+
+        { "set-track",
+          "set-track <project.audium> --track N [--name NAME] [--colour RRGGBB] [--mute on|off] "
+          "[--solo on|off] [--channel C] [--json]",
+          "Renames, colours, mutes or solos a track.",
+          "Sets any of track N's name, its colour (RRGGBB hex, with or without #) and the mute and "
+          "solo switches of its channel strips - every strip of the track by default, one with "
+          "--channel C (0-based). Solo works across the whole project: while any strip is soloed, "
+          "only soloed strips play. Playback and export both follow mute and solo.",
+          runSetTrack },
+
+        { "set-tempo",
+          "set-tempo <project.audium> --bpm B [--json]",
+          "Sets the project's tempo.",
+          "Sets the tempo to B beats per minute (30 to 999). Clips are placed in bars and beats, so "
+          "they keep their musical position and move in time; a clip keeps its length in seconds "
+          "unless it is locked to the tempo (clip-speed --tempo), then it follows. With Ableton "
+          "Link on in the app, Link sets the tempo and this is refused.",
+          runSetTempo },
+
+        { "set-main-gain",
+          "set-main-gain <project.audium> --gain G [--db] [--relative] [--json]",
+          "Sets the gain of the main mix.",
+          "Sets the gain of the main mix - the main fader of the mixer. Gain G is linear (1 = unity) "
+          "by default, decibels with --db, up to +12 dB. With --relative the gain changes by G from "
+          "where it is (linear: times G; with --db: plus G dB). Playback and export both follow it.",
+          runSetMainGain },
+
         { "add-insert",
-          "add-insert <project.audium> (--track N | --aux A | --master) --type T [--at I] [--json]",
-          "Adds an insert effect to a track, an aux bus or the master.",
+          "add-insert <project.audium> (--track N | --aux A | --main) --type T [--at I] [--json]",
+          "Adds an insert effect to a track, an aux bus or the main mix.",
           "Inserts an effect of type T (an id from list-effects, e.g. builtin:eq3) at the end of a "
           "chain, or at position I with --at. --track N is the track's chain (it processes all the "
-          "track's channels together, before their faders), --aux A an aux bus's chain, --master "
-          "the main mix's chain before master gain. Parameters start at their defaults - on an aux "
+          "track's channels together, before their faders), --aux A an aux bus's chain, --main "
+          "the main mix's chain before its gain. Parameters start at their defaults - on an aux "
           "bus a dry/wet mix (the delay's) at fully wet instead, the return carrying no dry signal: "
           "set them with set-insert. Playback and export both run the inserts.",
           runAddInsert },
 
         { "remove-insert",
-          "remove-insert <project.audium> (--track N | --aux A | --master) --index I [--json]",
+          "remove-insert <project.audium> (--track N | --aux A | --main) --index I [--json]",
           "Removes an insert effect from a chain.",
           "Removes the insert at index I (0-based, as info and add-insert list them) from the "
           "chain named like add-insert names it. The inserts after it move up.",
           runRemoveInsert },
 
         { "set-insert",
-          "set-insert <project.audium> (--track N | --aux A | --master) --index I\n"
+          "set-insert <project.audium> (--track N | --aux A | --main) --index I\n"
           "                            [--param ID --value V] [--enabled on|off] [--json]",
           "Sets an insert's parameter, or enables / disables it.",
           "Sets parameter ID (an id from list-effects, e.g. gain_db) of the insert at index I to V, "

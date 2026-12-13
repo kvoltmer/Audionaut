@@ -112,8 +112,12 @@ read or edit them.
 | `remove_channel` | `remove-channel` | Remove one channel from a track |
 | `track_pan` | `track-pan` | Pan a track's channel strips, -1 left to 1 right (all strips or one) |
 | `track_volume` | `track-volume` | Set the volume of channel strips, linear or dB, absolute or relative (all tracks, one track or one strip) |
+| `create_track` | `create-track` | Add a new, empty track with a number of channel strips and a name |
+| `set_track` | `set-track` | Set a track's name or colour, or mute / solo its channel strips (all strips or one) |
+| `set_tempo` | `set-tempo` | Set the project's tempo in beats per minute |
+| `set_main_gain` | `set-main-gain` | Set the gain of the main mix, linear or dB, absolute or relative |
 | `list_effects` | `list-effects` | The effect types (Trim, EQ, Compressor, Delay) and their parameters |
-| `add_insert` | `add-insert` | Insert an effect into a track's, an aux bus's or the master's chain |
+| `add_insert` | `add-insert` | Insert an effect into a track's, an aux bus's or the main mix's chain |
 | `remove_insert` | `remove-insert` | Remove an insert from a chain |
 | `set_insert` | `set-insert` | Set an insert's parameter, or enable / disable it |
 | `add_aux` | `add-aux` | Add a stereo aux bus (every project starts with Aux 1 and Aux 2) |

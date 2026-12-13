@@ -100,7 +100,12 @@ remove-channel  remove one channel from a track
 track-pan       pan a track's channel strips (-1 left .. 1 right)
 track-volume    set the volume of channel strips (--gain G, --db, --relative;
                 all tracks, one with --track, one strip with --channel)
-add-insert      put an effect on a track, an aux bus or the master
+create-track    add a new, empty track (--channels N, --name NAME)
+set-track       rename or colour a track (--name, --colour RRGGBB), mute or
+                solo its channel strips (--mute/--solo on|off, --channel C)
+set-tempo       set the project's tempo (--bpm B, 30 to 999)
+set-main-gain   set the gain of the main mix (--gain G, --db, --relative)
+add-insert      put an effect on a track, an aux bus or the main mix
 remove-insert   take an insert off a chain
 set-insert      set an insert's parameter, or bypass it
 list-effects    the effect types: built-ins and this machine's plugins

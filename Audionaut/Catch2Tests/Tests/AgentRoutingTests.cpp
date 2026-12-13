@@ -20,8 +20,10 @@
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Group/AudioTrack.h"
+#include "Engine/Link/LinkAudioDevice.h"
 #include "Engine/PlayList/PlayListContainer.h"
 #include "Engine/PlayList/PlayListScheduler.h"
+#include "Engine/Provider/TempoProvider.h"
 #include "TestPluginInstance.h"
 
 using namespace audium;
@@ -404,6 +406,89 @@ SCENARIO("the hosted verbs of one agent task become one undo step",
                     REQUIRE (undoManager->getUndoDescriptions().size() == 2);
                     REQUIRE (undoManager->getUndoDescription() == "Agent edits");
                 }
+            }
+        }
+
+        host.setProject (juce::File());
+    }
+
+    engine = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// The tempo is not part of the track container, which is what most edits
+// change: it has to travel in the applied state like the rest. And while Link
+// is on, an applied state leaves the tempo to the Link session - a set-tempo
+// that went through would report a tempo the document never got.
+SCENARIO("a hosted set-tempo changes the open document's tempo, unless Link has it",
+         "[cli][agent][routing][set-tempo]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto package = workDir.getChildFile ("tempo.audium");
+    auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+
+    CliContext setup;
+    setup.quiet = true;
+    REQUIRE (runCreate (argsFor ("create " + package.getFullPathName()), setup) == exitOk);
+
+    auto engine = AudiumFactory::createAudiumEngine();
+    REQUIRE (engine->getProjectFileStore()->open (projectJson, nullptr));
+    auto undoManager = engine->getUndoManager();
+    auto tempoProvider = engine->getAudioTrackContainer()->getTempoProvider();
+    REQUIRE (tempoProvider->getTempo() == Catch::Approx (120.0));
+    const auto savedAt = projectJson.getLastModificationTime();
+
+    CliContext context;
+    context.quiet = true;
+    context.json = true;
+    json envelope;
+    context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+    const auto setTempo = argsFor ("set-tempo " + package.getFullPathName() + " --bpm 90");
+
+    GIVEN("the app hosting it") {
+        agent::AgentHost host (engine, inlineExecutor());
+        host.setProject (projectJson);
+        REQUIRE (host.isHosting());
+
+        WHEN("an agent sets the tempo") {
+            auto outcome = agent::routeCommand (setTempo, "set-tempo", agent::isHostableVerb ("set-tempo"), context);
+
+            THEN("the document has it as one undo step, and the file is untouched") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["tempoBpm"].get<double>() == Catch::Approx (90.0));
+                REQUIRE (envelope["result"]["previousTempoBpm"].get<double>() == Catch::Approx (120.0));
+                REQUIRE (tempoProvider->getTempo() == Catch::Approx (90.0));
+                REQUIRE (undoManager->getUndoDescriptions().size() == 1);
+                REQUIRE (projectJson.getLastModificationTime() == savedAt);
+
+                AND_THEN("undo brings the old tempo back") {
+                    REQUIRE (undoManager->undo());
+                    REQUIRE (tempoProvider->getTempo() == Catch::Approx (120.0));
+                }
+            }
+        }
+
+        WHEN("Link is on and an agent sets the tempo") {
+            auto* link = engine->getLinkAudioDevice()->getLinkEngine();
+            link->enableLink (true);
+            REQUIRE (link->isEnabled());
+
+            auto outcome = agent::routeCommand (setTempo, "set-tempo", agent::isHostableVerb ("set-tempo"), context);
+            link->enableLink (false);
+
+            THEN("it is refused, and the tempo stays") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "link_enabled");
+                REQUIRE (tempoProvider->getTempo() == Catch::Approx (120.0));
+                REQUIRE_FALSE (undoManager->canUndo());
             }
         }
 
