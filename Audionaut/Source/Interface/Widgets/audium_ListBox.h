@@ -452,6 +452,13 @@ public:
     */
     int getAllRowsHeight() const noexcept;
 
+    /** kvo: Room below the last row beyond the model's
+        getExtraSpaceAtBottom(), for something shown there for a while
+        that needs more. 0 by default.
+    */
+    void setAdditionalSpaceAtBottom (int newSpace);
+    int getAdditionalSpaceAtBottom() const noexcept     { return additionalSpaceAtBottom; }
+
     /** Returns the height of a row in the list.
         @see setRowHeight
     */
@@ -599,6 +606,7 @@ private:
     std::unique_ptr<MouseListener> mouseMoveSelector;
     SparseSet<int> selected;
     int totalItems = 0, rowHeight = 22, minimumRowWidth = 0;
+    int additionalSpaceAtBottom = 0;
     int outlineThickness = 0;
     int lastRowSelected = -1;
     bool multipleSelection = false, alwaysFlipSelection = false, hasDoneInitialUpdate = false, selectOnMouseDown = true;

@@ -7,104 +7,96 @@
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 
+juce::Rectangle<int> LevelComponent::span (int from, int to) const
+{
+    const auto* parent = dynamic_cast<LevelMeter*> (getParentComponent());
+    if (parent == nullptr)
+        return {};
+
+    const auto inverted = parent->getInverted();
+    const auto length = to - from;
+
+    if (parent->getVertical())
+        return { 0, inverted ? from : getHeight() - to, getWidth(), length };
+
+    return { inverted ? getWidth() - to : from, 0, length, getHeight() };
+}
+
 void LevelComponent::paint(Graphics& g)
 {
-    LevelMeter* parent = dynamic_cast<LevelMeter*>(getParentComponent());
-    jassert(parent);
-    if (parent == nullptr) return;
-    
-    const float level = parent->getDisplayLevel();
-    const bool bVertical = parent->getVertical();
-    const bool bInverted = parent->getInverted();
-    
-    const int h = roundToInt(static_cast<float>(getHeight()) * level);
-    const int w = roundToInt(static_cast<float>(getWidth()) * level);
-    
     // the unlit part: the colour zones shine through faintly
-    g.setOpacity (0.16f);
-    g.drawImageAt (mImage, 0, 0);
-    g.setOpacity (1.0f);
-    
-    // get clipped image area, also see: drawLevels
-    Rectangle<int> area = mImage.getBounds();
-    
-    if(bVertical)
-    {
-        area.setHeight(h);
-        area.setY(bInverted ? 0 : getHeight() - h);
-    }
-    else
-    {
-        area.setWidth(w);
-        area.setX(bInverted ? getWidth() - w : 0);
-    }
-    
-    Image clippedImage = mImage.getClippedImage(area);
-    
-    if(bVertical)
-    {
-        g.drawImageAt(clippedImage, 0, bInverted ? 0 : getHeight() - h);
-    }
-    else
-    {
-        g.drawImageAt(clippedImage, bInverted ? getWidth() - w : 0, 0);
-    }
-    
-    // draw peak
-    if(parent->getPeakHold() > 0)
-    {
-        const float peak = parent->getDisplayPeak();
-        const int ph = roundToInt(static_cast<float>(getHeight()) * peak);
-        const int pw = roundToInt(static_cast<float>(getWidth()) * peak);
+    drawLevels (g, 0.16f);
 
-        Rectangle<int> areaPeak = mImage.getBounds();
-        if(bVertical)
-        {
-            areaPeak.setHeight(1);
-            areaPeak.setY(bInverted ? ph - 1 : getHeight() - ph);
-        }
-        else
-        {
-            areaPeak.setWidth(1);
-            areaPeak.setX(bInverted ? getWidth() - pw : pw - 1);
-        }
-        
-        Image peakImage = mImage.getClippedImage(areaPeak);
-        
-        if(bVertical)
-        {
-            g.drawImageAt(peakImage, 0, bInverted ? ph - 1 : getHeight() - ph);
-        }
-        else
-        {
-            g.drawImageAt(peakImage, bInverted ? getWidth() - pw : pw - 1, 0);
-        }
-    }
+    // the colour zones again, at full strength, where the level and the peak are
+    const auto drawLit = [&] (juce::Rectangle<int> area)
+    {
+        if (area.isEmpty() || ! g.getClipBounds().intersects (area))
+            return;
+
+        juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (area);
+        drawLevels (g, 1.0f);
+    };
+
+    drawLit (span (0, shown.level));
+
+    if (shown.peak >= 0)
+        drawLit (span (shown.peak - 1, shown.peak));
 }
 
 void LevelComponent::resized()
 {
-    redrawLevels();
+    shown = levelsOfParent();
 }
 
 void LevelComponent::redrawLevels()
 {
-    if (getWidth() <= 0 || getHeight() <= 0)   // not laid out yet
-        return;
-    mImage = Image(Image::ARGB, getWidth(), getHeight(), true);
-    Graphics g(mImage);
-    drawLevels(g);
+    shown = levelsOfParent();
+    repaint();
+}
+
+LevelComponent::Levels LevelComponent::levelsOfParent() const
+{
+    const auto* parent = dynamic_cast<LevelMeter*> (getParentComponent());
+    if (parent == nullptr)
+        return {};
+
+    const auto length = static_cast<float> (parent->getVertical() ? getHeight() : getWidth());
+
+    Levels levels;
+    levels.level = roundToInt (length * parent->getDisplayLevel());
+    levels.peak = parent->getPeakHold() > 0 ? roundToInt (length * parent->getDisplayPeak()) : -1;
+    return levels;
+}
+
+void LevelComponent::updateLevels()
+{
+    const auto levels = levelsOfParent();
+
+    // only what changes is painted: the stretch the level moved over, and the peak's line where it was and is
+    if (levels.level != shown.level)
+        repaint (span (jmin (levels.level, shown.level), jmax (levels.level, shown.level)));
+
+    if (levels.peak != shown.peak)
+    {
+        if (shown.peak >= 0)
+            repaint (span (shown.peak - 1, shown.peak));
+        if (levels.peak >= 0)
+            repaint (span (levels.peak - 1, levels.peak));
+    }
+
+    shown = levels;
 }
 
 void LevelComponent::setGrayscale(bool bGrayscale)
 {
     if (m_bGrayscale != bGrayscale) {
         m_bGrayscale = bGrayscale;
-        redrawLevels();
+        repaint();
     }
 }
 
-void LevelComponent::drawLevels(Graphics& g)
+void LevelComponent::drawLevels(Graphics& g, float alpha)
 {
     LevelMeter* parent = dynamic_cast<LevelMeter*>(getParentComponent());
     jassert(parent);
@@ -126,10 +118,10 @@ void LevelComponent::drawLevels(Graphics& g)
     const int width0Db = roundToInt(static_cast<float>(getWidth()) * db0);
     
     auto grey = juce::Colours::grey;
-    auto greenLevel = m_bGrayscale ? grey : MeterColours::green;
-    auto greenLightLevel = m_bGrayscale ? grey.brighter() : MeterColours::greenLight;
-    auto orangeLevel = m_bGrayscale ? grey.brighter().brighter() : MeterColours::orange;
-    auto redLevel = MeterColours::red;
+    auto greenLevel = (m_bGrayscale ? grey : MeterColours::green).withMultipliedAlpha (alpha);
+    auto greenLightLevel = (m_bGrayscale ? grey.brighter() : MeterColours::greenLight).withMultipliedAlpha (alpha);
+    auto orangeLevel = (m_bGrayscale ? grey.brighter().brighter() : MeterColours::orange).withMultipliedAlpha (alpha);
+    auto redLevel = MeterColours::red.withMultipliedAlpha (alpha);
     
     if(bVertical)
     {
@@ -217,7 +209,7 @@ LevelMeter::~LevelMeter()
 {
 }
 
-const float LevelMeter::getDecibelScaled(const float db)
+const float LevelMeter::getDecibelScaled(const float db) const
 {
     return powf(reverse_linear(db, m_fMindB, m_fMaxdB), 2.f);
 }
@@ -243,7 +235,8 @@ void LevelMeter::paint(Graphics& g)
     g.setColour (Colours::white.withAlpha (0.08f));
     g.drawRoundedRectangle (bar.expanded (0.5f), 2.5f, 1.0f);
     
-    if (m_bScale && m_bVertical)
+    // not for a paint of the bar alone, as the level's are
+    if (m_bScale && m_bVertical && g.getClipBounds().getX() < m_barArea.getX())
         drawScale (g);
 }
 
@@ -311,23 +304,12 @@ void LevelMeter::setScaleShown (bool shown)
     repaint();
 }
 
-float LevelMeter::getDisplayLevel()
+float LevelMeter::getDisplayLevel() const
 {
-    float level = m_fLeveldB;
-    level = jlimit(m_fMindB, m_fMaxdB, level);
-    
-    if (level > m_fLastLeveldB) {
-        m_fLastLeveldB = level;
-    }
-    else {
-        m_fLastLeveldB -= m_fDecrementdB; // decrement
-        level = m_fLastLeveldB;
-    }
-    
-    return getDecibelScaled(level);
+    return getDecibelScaled(m_fLastLeveldB);
 }
 
-float LevelMeter::getDisplayPeak()
+float LevelMeter::getDisplayPeak() const
 {
     float peak = getDecibelScaled(m_fPeakLeveldB);
     return jlimit(0.f, 1.f, peak);
@@ -358,7 +340,11 @@ void LevelMeter::setLevel(float level)
         m_fPeakLeveldB = m_fMindB;
     }
     
-    repaint();
+    // the shown level rises at once and falls a step with every level set
+    const auto leveldB = jlimit(m_fMindB, m_fMaxdB, m_fLeveldB);
+    m_fLastLeveldB = leveldB > m_fLastLeveldB ? leveldB : jmax(m_fMindB, m_fLastLeveldB - m_fDecrementdB);
+    
+    m_pLevelComponent->updateLevels();
 }
 
 void LevelMeter::setInverted(bool bInverted)

@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Engine/Factory/AudiumFactory.h"
+#include "Engine/Export/AudioExporter.h"
+#include "Engine/Export/ExportAudioConfig.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Resource/AudioResourceContainer.h"
@@ -966,7 +968,8 @@ SCENARIO("a preview of a play list drop says what the drop does", "[engine][play
                             CAPTURE(drop.size(), static_cast<int>(firstPlace), target);
 
                             const auto preview = playList->previewInsert(lengths, firstPlace, target);
-                            REQUIRE(preview.size() == clips.size());
+                            REQUIRE(preview.starts.size() == clips.size());
+                            REQUIRE(preview.newStarts.size() == drop.size());
                             REQUIRE(playList->getPlayListItems().size() == clips.size());
 
                             // as AudioTrack::dropSelectedAudioRegions() places them
@@ -975,7 +978,11 @@ SCENARIO("a preview of a play list drop says what the drop does", "[engine][play
                             REQUIRE(playList->sortedByPosition());
 
                             for (size_t i = 0; i < clips.size(); ++i)
-                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == Catch::Approx(preview[i]).margin(1.0e-9));
+                                REQUIRE(clips[i]->getAbsolutePosition(clocks) == Catch::Approx(preview.starts[i]).margin(1.0e-9));
+
+                            // and the new ones, which the preview shows as well
+                            for (size_t k = 0; k < added.size(); ++k)
+                                REQUIRE(added[k]->getAbsolutePosition(clocks) == Catch::Approx(preview.newStarts[k]).margin(1.0e-9));
 
                             for (const auto& item : added)
                                 REQUIRE(playList->deletePlayListItem(item.get(), false));
@@ -984,6 +991,117 @@ SCENARIO("a preview of a play list drop says what the drop does", "[engine][play
                     }
                 }
             }
+        }
+    }
+}
+
+// A track shown before a drop makes it (the track list's preview of a drop
+// below the last track) is drawn in the colour it will get. Asking for that
+// must not take the colour: the track made next would get another.
+SCENARIO("the colour of the next track can be looked at without taking it", "[engine][track][colour]")
+{
+    TestEngine engine;
+
+    auto inFile = File(String(CURRENT_SOURCE_DIR) + String("/TestFiles/120-funk-1-sec.wav"));
+    REQUIRE(inFile.existsAsFile());
+
+    GIVEN("a project with a track") {
+        engine->getProjectSerializer()->createNewProject();
+        auto tracks = engine->getAudioTrackContainer();
+
+        WHEN("the colour of the next track is looked at twice") {
+            const auto first = tracks->peekNewAudioTrackColours(1).front();
+            const auto second = tracks->peekNewAudioTrackColours(1).front();
+
+            THEN("it is the same, and the one the next track gets") {
+                REQUIRE(first == second);
+                REQUIRE(tracks->getNewAudioTrackColour() == first);
+            }
+        }
+
+        WHEN("tracks are made one after the other") {
+            THEN("each gets the colour that was looked at before it was made") {
+                for (auto i = 0; i < 20; ++i) {
+                    const auto expected = tracks->peekNewAudioTrackColours(1).front();
+                    REQUIRE(tracks->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+                    const auto made = tracks->getAudioTrack(tracks->getNumItems() - 1);
+                    REQUIRE(made->getViewState().getColour() == expected);
+                }
+            }
+        }
+
+        WHEN("the colours of the next tracks are looked at") {
+            THEN("the tracks get them in that order, also once the rotation comes round") {
+                for (auto round = 0; round < 8; ++round) {
+                    const auto expected = tracks->peekNewAudioTrackColours(3);
+                    REQUIRE(expected.size() == 3);
+                    REQUIRE(tracks->peekNewAudioTrackColours(3) == expected);
+
+                    for (const auto& colour : expected) {
+                        REQUIRE(tracks->addAudioFiles({ inFile.getFullPathName() }, 0.0, nullptr, false));
+                        const auto made = tracks->getAudioTrack(tracks->getNumItems() - 1);
+                        REQUIRE(made->getViewState().getColour() == colour);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A deleted clip is usually still held by someone - the component that drew
+// it, the selection, an undo step - so its voices cannot wait for the item
+// to be destroyed: with no clip left in the scheduler's snapshot, nothing
+// else would stop them before the clip's end.
+SCENARIO("a clip deleted while it plays falls silent at once", "[engine][playlist][delete]")
+{
+    TestEngine engine;
+    REQUIRE(engine.open(createSineAudioFile(440.0, 4.0)));
+
+    // the reference a clip component keeps past the delete
+    auto item = engine.track(0)->getPlayListContainer()->getPlayListItem(0);
+    REQUIRE(item != nullptr);
+
+    const auto bounceFile = testOutputDirectory().getChildFile("playlist-delete-while-playing.wav");
+    constexpr double bounceSeconds = 4.0;
+
+    auto config = std::make_shared<ExportAudioConfig>();
+    config->fileName = bounceFile;
+    config->sampleRate = 44100.0;
+    config->blockSize = 512;
+    config->numChannels = 1;
+    config->positionSeconds = 0.0;
+    config->lengthSeconds = bounceSeconds;
+
+    engine->getPlayListScheduler()->commitPlayListData();
+
+    WHEN("the selected clip is deleted one second into the render")
+    {
+        auto deleted = false;
+
+        AudioExporter(*engine, config).bounce([&] (double progress) {
+            if (! deleted && progress * bounceSeconds >= 1.0) {
+                item->setSelected(true);
+                engine->getAudioTrackContainer()->deleteSelectedObjects();
+                // what the container's change message does in the app
+                engine->getPlayListScheduler()->commitPlayListData();
+                deleted = true;
+            }
+            return true;
+        });
+
+        REQUIRE(deleted);
+        REQUIRE(engine.track(0)->getPlayListContainer()->getNumItems() == 0);
+
+        THEN("it sounds up to the delete and not after it")
+        {
+            const auto buffer = audioFileToAudioBuffer(bounceFile);
+            const auto rms = [&buffer] (double from, double to) {
+                return buffer.getRMSLevel(0, static_cast<int>(from * 44100.0),
+                                          static_cast<int>((to - from) * 44100.0));
+            };
+            REQUIRE(rms(0.2, 0.9) > 0.5);
+            REQUIRE(rms(1.2, 3.9) < 0.001);
+            REQUIRE(item->getVoiceSources().empty());
         }
     }
 }
