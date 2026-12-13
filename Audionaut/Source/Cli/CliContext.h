@@ -94,10 +94,14 @@ public:
      */
     bool wasCancelled() const { return cancelled; }
 
+    /** The error of a cancelled verb, whoever stops it: the verb itself or its host. */
+    static constexpr const char* cancelledCode = "cancelled";
+    static constexpr const char* cancelledMessage = "the command was cancelled; nothing was applied";
+
     /** Emits the "cancelled" error; what a verb returns once isCancelled() stopped its work. */
     int failCancelled()
     {
-        return fail (exitFailure, "cancelled", "the command was cancelled; nothing was applied");
+        return fail (exitFailure, cancelledCode, cancelledMessage);
     }
 
     /** Emits a success envelope (or nothing in human mode) and returns exitOk. */

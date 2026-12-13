@@ -240,7 +240,7 @@ private:
                 // that has may have passed its last before the client left.
                 if (hasClientGone()) {
                     exitCode = exitFailure;
-                    envelope = errorEnvelope ("cancelled", "the command was cancelled; nothing was applied");
+                    envelope = errorEnvelope (CliContext::cancelledCode, CliContext::cancelledMessage);
                 }
                 else {
                     applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
