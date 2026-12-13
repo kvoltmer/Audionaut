@@ -276,12 +276,16 @@ void ChannelComponent::mouseDown (const juce::MouseEvent& e)
     }
     
     /// pass on mouse events. unless row is not selected
+    // the list may refresh its rows under this call and delete this component, when the channel is
+    // already gone from the track but the list has not caught up yet
+    const auto track = audioTrack;
+    const Component::SafePointer<ChannelComponent> safeThis (this);
     getParentComponent()->mouseDown(e);
-    
-    if (e.mods.isPopupMenu()) {
+
+    if (safeThis != nullptr && e.mods.isPopupMenu()) {
     
         PopupMenu m;
-        m.addItem (TRANS ("Copy selected channel(s) to new track"), [safeThis = Component::SafePointer<ChannelComponent> (this)]
+        m.addItem (TRANS ("Copy selected channel(s) to new track"), [safeThis]
         {
             if (safeThis == nullptr)
                 return;
@@ -297,7 +301,7 @@ void ChannelComponent::mouseDown (const juce::MouseEvent& e)
     
     // updateAll, as a track header click: selecting a channel deselected the track, and the right panel's
     // selected-track header and the mixer follow that, not only this view and the arrangement
-    audioTrack->getAudioTrackContainer().sendActionMessage(audium::updateAll);
+    track->getAudioTrackContainer().sendActionMessage(audium::updateAll);
 }
 
 void ChannelComponent::mouseUp (const juce::MouseEvent& e)
