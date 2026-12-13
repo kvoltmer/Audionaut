@@ -3653,6 +3653,7 @@
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableChannelAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableEffectParameterAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableSendAction.h"/>
+    <ClInclude Include="..\..\Source\Engine\Undo\UndoableTempoAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableEdit.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoablePlayListItemAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Project\ProjectDirectories.h"/>
