@@ -233,9 +233,20 @@ private:
             juce::ArgumentList arguments ("audionaut", argv);
             exitCode = performCliCommand (arguments, context);
 
-            if (exitCode == exitOk && HostedSessionScope::hasStagedState())
-                applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
-                             exitCode, envelope);
+            if (exitCode == exitOk && HostedSessionScope::hasStagedState()) {
+                // Whatever the verb, and however far it got: a change is not
+                // put on the document for a client that is no longer there
+                // to hear of it. Most verbs have no point to stop at, and one
+                // that has may have passed its last before the client left.
+                if (hasClientGone()) {
+                    exitCode = exitFailure;
+                    envelope = errorEnvelope ("cancelled", "the command was cancelled; nothing was applied");
+                }
+                else {
+                    applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
+                                 exitCode, envelope);
+                }
+            }
         });
 
         if (! refusal.message.empty()) {

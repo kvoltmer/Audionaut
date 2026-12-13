@@ -155,7 +155,7 @@ int runExport (const juce::ArgumentList& args, CliContext& context)
     });
 
     if (! written) {
-        if (context.isCancelled())
+        if (context.wasCancelled())
             return context.failCancelled();
 
         using Failure = ExportAudioConfig::Failure;

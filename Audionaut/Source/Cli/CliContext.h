@@ -61,13 +61,38 @@ public:
 
     /**
      * Set by a host: whether whoever asked for the verb has given up on it.
-     * A long verb asks between its work units (isCancelled) and stops with
-     * the error "cancelled". Unset in a local run, where ending the process
-     * is the cancel.
+     * Unset in a local run, where ending the process is the cancel.
      */
     std::function<bool()> cancelCheck;
 
-    bool isCancelled() const { return cancelCheck && cancelCheck(); }
+    /**
+     * Asked by a long verb between its work units; once true, the verb stops
+     * and returns failCancelled().
+     *
+     * Cheap enough for a callback that runs per rendered block: the host is
+     * asked at most every 100 ms, and never again once it said yes.
+     */
+    bool isCancelled()
+    {
+        if (cancelled || ! cancelCheck)
+            return cancelled;
+
+        const auto now = juce::Time::getMillisecondCounter();
+        if (cancelAsked && now - cancelAskedAt < 100)
+            return false;
+
+        cancelAsked = true;
+        cancelAskedAt = now;
+        cancelled = cancelCheck();
+        return cancelled;
+    }
+
+    /**
+     * Whether isCancelled() has said yes - what tells a verb that its work
+     * stopped for that reason. Does not ask the host again: a caller that
+     * leaves after the work failed of itself must not hide the real error.
+     */
+    bool wasCancelled() const { return cancelled; }
 
     /** Emits the "cancelled" error; what a verb returns once isCancelled() stopped its work. */
     int failCancelled()
@@ -153,6 +178,10 @@ private:
      * the result.
      */
     std::ostream& resultStream() { return resultOut; }
+
+    bool cancelled = false;
+    bool cancelAsked = false;
+    juce::uint32 cancelAskedAt = 0;
 
     std::ostream resultOut { std::cout.rdbuf() };
 };

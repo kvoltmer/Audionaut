@@ -116,7 +116,7 @@ int runAnalyze (const juce::ArgumentList& args, CliContext& context)
                 abandoned = true;
         });
 
-        if (abandoned || context.isCancelled())
+        if (abandoned)
             return context.failCancelled();
 
         ++finishedFiles;

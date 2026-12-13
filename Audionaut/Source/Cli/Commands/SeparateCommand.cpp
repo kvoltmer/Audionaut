@@ -89,7 +89,7 @@ int runSeparate (const juce::ArgumentList& args, CliContext& context)
 
     if (! separator.separate (config, progress, newTrackIds, separationError))
     {
-        if (context.isCancelled())
+        if (context.wasCancelled())
             return context.failCancelled();
 
         return context.fail (exitFailure, "separation_failed",
