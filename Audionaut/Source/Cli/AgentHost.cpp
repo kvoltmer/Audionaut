@@ -13,6 +13,7 @@
 #include "Engine/AudiumEngine.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
+#include "Engine/Link/LinkAudioDevice.h"
 #include "Engine/Playback/AudioBusInterface.h"
 #include "Engine/PlayList/PlayListScheduler.h"
 
@@ -459,6 +460,12 @@ AgentHost::Refusal AgentHost::documentRefusalFor (const juce::String& verb) cons
     if (engine->getPlayListScheduler()->isOfflineRendering())
         return { "render_in_progress",
                  "Audionaut is exporting; wait for it to finish, then run the command again" };
+
+    // While Link is on, the tempo is the Link session's: an applied state
+    // leaves it alone, so the verb would report a tempo the document never got.
+    if (verb == "set-tempo" && engine->getLinkAudioDevice()->getLinkEngine()->isEnabled())
+        return { "link_enabled",
+                 "Ableton Link sets the tempo; turn Link off in Audionaut to set it here" };
 
     // RenderTiming's offline flag is process-wide: a bounce would stretch the
     // live engine's read-ahead timeout from milliseconds to seconds while the

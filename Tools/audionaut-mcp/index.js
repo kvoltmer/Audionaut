@@ -909,20 +909,138 @@ server.registerTool(
     ]))
 );
 
+const onOff = (value) => (value ? "on" : "off");
+
+server.registerTool(
+  "create_track",
+  {
+    title: "Create a track",
+    description:
+      "Adds a new, empty track behind the existing ones, like Create Audio Track in the app. It has " +
+      "channels channel strips (default 2), centred at unity gain, and is named name, or " +
+      "\"Track <number>\" without one. The result gives the new track's id; clips come onto it with " +
+      "place_clip or move_clip.",
+    inputSchema: {
+      project: projectParam,
+      channels: z.number().int().min(1).optional().describe("Number of channel strips (default 2)"),
+      name: z.string().optional().describe("The track's name (default: \"Track <number>\")"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, channels, name }) =>
+    runCli([
+      "create-track",
+      project,
+      ...(channels !== undefined ? ["--channels", String(channels)] : []),
+      ...(name !== undefined ? ["--name", name] : []),
+    ]))
+);
+
+server.registerTool(
+  "set_track",
+  {
+    title: "Rename, colour, mute or solo a track",
+    description:
+      "Sets any of a track's name, its colour and the mute and solo switches of its channel strips - " +
+      "every strip of the track by default, one with channel. Solo works across the whole project: " +
+      "while any strip is soloed, only soloed strips play. Playback and export_audio both follow mute " +
+      "and solo; get_project_info shows name and colour per track and mute and solo per strip.",
+    inputSchema: {
+      project: projectParam,
+      track: z.number().int().min(0).describe("Track id"),
+      name: z.string().optional().describe("A new name"),
+      colour: z
+        .string()
+        .regex(/^#?[0-9a-fA-F]{6}$/)
+        .optional()
+        .describe("Track colour as RRGGBB hex, e.g. ff8800"),
+      mute: z.boolean().optional(),
+      solo: z.boolean().optional(),
+      channel: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe("One channel strip for mute / solo (0-based; default: all strips of the track)"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, track, name, colour, mute, solo, channel }) =>
+    runCli([
+      "set-track",
+      project,
+      "--track",
+      String(track),
+      ...(name !== undefined ? ["--name", name] : []),
+      ...(colour !== undefined ? ["--colour", colour] : []),
+      ...(mute !== undefined ? ["--mute", onOff(mute)] : []),
+      ...(solo !== undefined ? ["--solo", onOff(solo)] : []),
+      ...(channel !== undefined ? ["--channel", String(channel)] : []),
+    ]))
+);
+
+server.registerTool(
+  "set_tempo",
+  {
+    title: "Set the project tempo",
+    description:
+      "Sets the project's tempo in beats per minute (30 to 999). Clips are placed in bars and beats, so " +
+      "they keep their musical position and move in time; a clip keeps its length in seconds unless it " +
+      "is locked to the tempo (clip_speed), then it follows. If the project is open in Audionaut with " +
+      "Ableton Link on, Link sets the tempo and this fails with link_enabled. get_project_info shows " +
+      "the tempo as tempoBpm.",
+    inputSchema: {
+      project: projectParam,
+      bpm: z.number().min(30).max(999).describe("Tempo in beats per minute"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, bpm }) => runCli(["set-tempo", project, "--bpm", String(bpm)]))
+);
+
+server.registerTool(
+  "set_main_gain",
+  {
+    title: "Set the main mix's gain",
+    description:
+      "Sets the gain of the main mix - the main fader of the mixer. The gain is linear (1 = unity) by " +
+      "default, decibels with db=true, up to +12 dB. With relative=true the gain changes from where it " +
+      "is (linear: times gain; db: plus gain dB), e.g. gain=-3, db=true, relative=true turns the mix " +
+      "down by 3 dB. Playback and export_audio both follow it; get_project_info shows it, linear, as " +
+      "mainGain.",
+    inputSchema: {
+      project: projectParam,
+      gain: z.number().describe("Gain value (linear unless db=true; linear must be >= 0)"),
+      db: z.boolean().optional().describe("Interpret gain as decibels"),
+      relative: z.boolean().optional().describe("Change by the gain instead of setting it"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, gain, db, relative }) =>
+    runCli([
+      "set-main-gain",
+      project,
+      "--gain",
+      String(gain),
+      ...(db ? ["--db"] : []),
+      ...(relative ? ["--relative"] : []),
+    ]))
+);
+
 // Insert effects. A chain is a track's (it processes all the track's channels
-// together), an aux bus's or the master's (master: true); the CLI verbs take
-// the same three forms.
+// together), an aux bus's or the main mix's (main: true); the CLI verbs take
+// the same three forms. The main mix goes to the CLI under the flag's former
+// name, --master, which an app older than this server knows too.
 const chainParams = {
   track: z.number().int().min(0).optional().describe("Track id: the track's chain, over all its channels"),
   aux: z.number().int().min(1).optional().describe("An aux bus's chain (its id, as get_project_info lists it)"),
-  master: z.boolean().optional().describe("The master chain, before master gain"),
+  main: z.boolean().optional().describe("The main mix's chain, before its gain"),
 };
-const chainArgs = ({ track, aux, master }) => [
+const chainArgs = ({ track, aux, main }) => [
   ...(track !== undefined ? ["--track", String(track)] : []),
   ...(aux !== undefined ? ["--aux", String(aux)] : []),
-  ...(master ? ["--master"] : []),
+  ...(main ? ["--master"] : []),
 ];
-const onOff = (value) => (value ? "on" : "off");
 
 server.registerTool(
   "list_effects",
@@ -953,7 +1071,7 @@ server.registerTool(
     description:
       "Inserts an effect (a type id from list_effects: a built-in like builtin:eq3, or a plugin like " +
       "au:1a2b3c4d) into a chain: a track's (track; it processes all the track's channels together), an aux " +
-      "bus's (aux) or the master's (master). Appends by default, or at position at. Parameters start at " +
+      "bus's (aux) or the main mix's (main). Appends by default, or at position at. Parameters start at " +
       "their defaults - on an aux bus a dry/wet mix (builtin:delay's mix) at fully wet instead, as the return " +
       "carries no dry signal: set them with set_insert. Playback and export_audio both run the inserts; " +
       "get_project_info lists them (a plugin with its plugin block and loaded state, no parameter values).",

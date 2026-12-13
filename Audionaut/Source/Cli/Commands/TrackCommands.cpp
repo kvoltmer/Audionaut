@@ -11,6 +11,8 @@
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Channel/AudioChannel.h"
 #include "Engine/PlayList/PlayListContainer.h"
+#include "Engine/Playback/PlaybackDefines.h"
+#include "Engine/Provider/TempoProvider.h"
 
 namespace audium {
 namespace cli {
@@ -147,6 +149,23 @@ int runTrackPan (const juce::ArgumentList& args, CliContext& context)
     });
 }
 
+/** Reads a --gain value, linear or (with --db) decibels, into a linear gain. */
+static bool parseGain (const juce::String& gainValue, bool inDecibels, float& linear, std::string& error)
+{
+    const auto gain = gainValue.getDoubleValue();
+    if (! gainValue.containsAnyOf ("0123456789") || ! std::isfinite (gain)) {
+        error = "--gain must be a number";
+        return false;
+    }
+    if (! inDecibels && gain < 0.0) {
+        error = "--gain must be a linear gain from 0 (1 = unity), or decibels with --db";
+        return false;
+    }
+
+    linear = static_cast<float> (inDecibels ? std::pow (10.0, gain / 20.0) : gain);
+    return true;
+}
+
 int runTrackVolume (const juce::ArgumentList& args, CliContext& context)
 {
     auto working = args;
@@ -161,14 +180,11 @@ int runTrackVolume (const juce::ArgumentList& args, CliContext& context)
     if (channelValue.isNotEmpty() && trackValue.isEmpty())
         return context.fail (exitUsage, "usage", "--channel needs --track <id>");
 
-    const auto gain = gainValue.getDoubleValue();
-    if (! gainValue.containsAnyOf ("0123456789") || ! std::isfinite (gain))
-        return context.fail (exitUsage, "usage", "--gain must be a number");
-    if (! inDecibels && gain < 0.0)
-        return context.fail (exitUsage, "usage", "--gain must be a linear gain from 0 (1 = unity), or decibels with --db");
-
     // linear in the project: what a strip is set to, or what it is multiplied by
-    const auto linear = static_cast<float> (inDecibels ? std::pow (10.0, gain / 20.0) : gain);
+    auto linear = 0.0f;
+    std::string gainError;
+    if (! parseGain (gainValue, inDecibels, linear, gainError))
+        return context.fail (exitUsage, "usage", gainError);
 
     return runProjectEdit (working, context, "track-volume", [&] (ProjectSession& session, EditOutcome& outcome)
     {
@@ -220,6 +236,195 @@ int runTrackVolume (const juce::ArgumentList& args, CliContext& context)
 
         outcome.log = "volume set on " + juce::String (numStrips) + " channel strip(s)";
         outcome.result = { { "tracks", changed } };
+        return exitOk;
+    });
+}
+
+int runSetMainGain (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    auto gainValue = takeOptionValue (working, "--gain");
+    const auto inDecibels = working.removeOptionIfFound ("--db");
+    const auto relative = working.removeOptionIfFound ("--relative");
+
+    if (gainValue.isEmpty())
+        return context.fail (exitUsage, "usage", "set-main-gain requires --gain <value>");
+
+    auto linear = 0.0f;
+    std::string gainError;
+    if (! parseGain (gainValue, inDecibels, linear, gainError))
+        return context.fail (exitUsage, "usage", gainError);
+
+    return runProjectEdit (working, context, "set-main-gain", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto& trackContainer = *session->getAudioTrackContainer();
+
+        // the top of the main fader; a hair above it is the rounding of a value given in decibels
+        constexpr auto maxDecibels = 12.0f;
+        const auto maxGain = juce::Decibels::decibelsToGain (maxDecibels);
+
+        const auto gain = relative ? trackContainer.getMasterGain() * linear : linear;
+        if (! std::isfinite (gain) || gain > maxGain * 1.0001f)
+            return context.fail (exitUsage, "usage",
+                                 "the main mix's gain goes up to +12 dB (linear "
+                                     + juce::String (maxGain, 2).toStdString() + ")");
+
+        trackContainer.setMasterGain (juce::jmin (gain, maxGain));
+
+        outcome.log = "main gain set";
+        outcome.result = { { "mainGain", trackContainer.getMasterGain() } };
+        return exitOk;
+    });
+}
+
+int runSetTempo (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    auto bpmValue = takeOptionValue (working, "--bpm");
+
+    if (bpmValue.isEmpty())
+        return context.fail (exitUsage, "usage", "set-tempo requires --bpm <30..999>");
+
+    // the range of the tempo field in the app's header
+    auto bpm = 0.0;
+    std::string error;
+    if (! parseNumericOption ("--bpm", bpmValue, 30.0, false, bpm, error) || bpm > 999.0)
+        return context.fail (exitUsage, "usage", "--bpm must be between 30 and 999");
+
+    return runProjectEdit (working, context, "set-tempo", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto tempoProvider = session->getAudioTrackContainer()->getTempoProvider();
+
+        const auto previous = tempoProvider->getTempo();
+        tempoProvider->setTempo (bpm);
+
+        outcome.log = "tempo set to " + juce::String (tempoProvider->getTempo(), 2) + " bpm";
+        outcome.result = { { "tempoBpm", tempoProvider->getTempo() },
+                           { "previousTempoBpm", previous } };
+        return exitOk;
+    });
+}
+
+int runCreateTrack (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    const auto hasName = working.containsOption ("--name");
+    auto channelsValue = takeOptionValue (working, "--channels", "2");
+    auto name = takeOptionValue (working, "--name").trim();
+
+    if (! isIndexValue (channelsValue) || channelsValue.getIntValue() < 1)
+        return context.fail (exitUsage, "usage", "--channels must be at least 1");
+    if (hasName && name.isEmpty())
+        return context.fail (exitUsage, "usage", "--name must not be empty");
+
+    const auto numChannels = channelsValue.getIntValue();
+
+    return runProjectEdit (working, context, "create-track", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto& trackContainer = *session->getAudioTrackContainer();
+
+        // asked first: a track that hits the limit would stop short of its channels without a word
+        const auto free = MAX_AUDIO_CHANNELS - trackContainer.getNumAudioTrackChannels();
+        if (numChannels > free)
+            return context.fail (exitFailure, "too_many_channels",
+                                 "a project holds " + std::to_string (MAX_AUDIO_CHANNELS)
+                                     + " channels and " + std::to_string (juce::jmax (0, free))
+                                     + " are free");
+
+        // what the Create Audio Track dialog does; without a name the track becomes "Track N"
+        auto track = trackContainer.createNewAudioTrack (name);
+        track->getViewState().setColour (trackContainer.getNewAudioTrackColour());
+        track->ensureNumChannels (numChannels);
+
+        outcome.log = "created track " + juce::String (track->getId()) + " (\"" + track->getAudioTrackName() + "\")";
+        outcome.result = { { "track", track->getId() },
+                           { "name", track->getAudioTrackName().toStdString() },
+                           { "numChannels", track->getNumAudioTrackChannels() } };
+        return exitOk;
+    });
+}
+
+int runSetTrack (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    const auto hasName = working.containsOption ("--name");
+    auto trackValue = takeOptionValue (working, "--track");
+    auto channelValue = takeOptionValue (working, "--channel");
+    auto name = takeOptionValue (working, "--name").trim();
+    auto colourValue = takeOptionValue (working, "--colour").trim();
+    auto muteValue = takeOptionValue (working, "--mute");
+    auto soloValue = takeOptionValue (working, "--solo");
+
+    if (! isIndexValue (trackValue))
+        return context.fail (exitUsage, "usage", "set-track requires --track <id>");
+    if (! hasName && colourValue.isEmpty() && muteValue.isEmpty() && soloValue.isEmpty())
+        return context.fail (exitUsage, "usage",
+                             "set-track requires at least one of --name, --colour, --mute, --solo");
+    if (hasName && name.isEmpty())
+        return context.fail (exitUsage, "usage", "--name must not be empty");
+    if (! isSwitchValue (muteValue) || ! isSwitchValue (soloValue))
+        return context.fail (exitUsage, "usage", "--mute and --solo take on or off");
+    if (channelValue.isNotEmpty() && muteValue.isEmpty() && soloValue.isEmpty())
+        return context.fail (exitUsage, "usage", "--channel picks the strip for --mute or --solo");
+    if (channelValue.isNotEmpty() && ! isIndexValue (channelValue))
+        return context.fail (exitUsage, "usage", "--channel must be a channel index (0-based)");
+
+    // RRGGBB, with or without the leading #
+    const auto colourDigits = colourValue.trimCharactersAtStart ("#");
+    if (colourValue.isNotEmpty()
+        && (colourDigits.length() != 6 || ! colourDigits.containsOnly ("0123456789abcdefABCDEF")))
+        return context.fail (exitUsage, "usage", "--colour must be RRGGBB (hex), e.g. ff8800");
+
+    return runProjectEdit (working, context, "set-track", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto& trackContainer = *session->getAudioTrackContainer();
+
+        auto track = findTrackById (trackContainer, trackValue.getIntValue());
+        if (track == nullptr)
+            return context.fail (exitFailure, "track_not_found",
+                                 "no track with id " + trackValue.toStdString());
+
+        const auto numChannels = track->getNumAudioTrackChannels();
+
+        // mute and solo belong to the channel strips: one of them, or every strip of the track
+        if (muteValue.isNotEmpty() || soloValue.isNotEmpty()) {
+            if (numChannels == 0)
+                return context.fail (exitFailure, "no_channels",
+                                     "track " + trackValue.toStdString() + " has no audio channels");
+
+            auto onlyChannel = -1;
+            if (channelValue.isNotEmpty()) {
+                onlyChannel = channelValue.getIntValue();
+                if (onlyChannel >= numChannels)
+                    return context.fail (exitUsage, "usage",
+                                         "--channel must be 0.." + std::to_string (numChannels - 1));
+            }
+
+            for (int channel = 0; channel < numChannels; ++channel) {
+                if (onlyChannel >= 0 && channel != onlyChannel)
+                    continue;
+                if (muteValue.isNotEmpty())
+                    track->setMute (muteValue == "on", channel);
+                if (soloValue.isNotEmpty())
+                    track->setSolo (soloValue == "on", channel);
+            }
+        }
+
+        if (hasName)
+            track->setAudioTrackName (name);
+        if (colourValue.isNotEmpty())
+            track->getViewState().setColour (juce::Colour::fromString ("ff" + colourDigits));
+
+        auto channels = nlohmann::json::array();
+        for (int channel = 0; channel < numChannels; ++channel)
+            channels.push_back ({ { "mute", track->getMute (channel) },
+                                  { "solo", track->getSolo (channel) } });
+
+        outcome.log = "track " + juce::String (track->getId()) + " set";
+        outcome.result = { { "track", track->getId() },
+                           { "name", track->getAudioTrackName().toStdString() },
+                           { "colour", track->getViewState().getColour().toDisplayString (false).toLowerCase().toStdString() },
+                           { "channels", channels } };
         return exitOk;
     });
 }

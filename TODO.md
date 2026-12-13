@@ -49,18 +49,9 @@
     engine equivalent needs a look.
 
   *Track operations*
-  - `create-track` — GUI's Create Audio Track dialog; verb takes `--channels`,
-    `--name`. `move-clip --to-track new` already makes a track for the clip
-    it moves; what is missing is an empty track of a given width and name.
-  - `set-track` — mute/solo per channel, rename, colour (pan and gain exist
-    as `track-pan` / `track-volume`).
   - `copy-channels-to-new-track` —
     `AudioTrackContainer::copySelectedChannelsToNewTrack`, which the channel
     view calls for the selected channels.
-
-  *Project-level*
-  - `set-tempo` — `TempoProvider::setTempo` + save.
-  - `set-master-gain`.
 
   Deliberately excluded: transport/view/window commands (play, loop, zoom,
   snap, fullscreen, browsers — meaningless headless) and undo: on a project

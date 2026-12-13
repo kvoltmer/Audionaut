@@ -601,6 +601,8 @@
                 file="Source/Engine/Undo/UndoableEffectParameterAction.h"/>
           <FILE id="UndSnd" name="UndoableSendAction.h" compile="0" resource="0"
                 file="Source/Engine/Undo/UndoableSendAction.h"/>
+          <FILE id="UndTmp" name="UndoableTempoAction.h" compile="0" resource="0"
+                file="Source/Engine/Undo/UndoableTempoAction.h"/>
           <FILE id="UndEdt" name="UndoableEdit.h" compile="0" resource="0"
                 file="Source/Engine/Undo/UndoableEdit.h"/>
           <FILE id="UndPLI" name="UndoablePlayListItemAction.h" compile="0" resource="0"

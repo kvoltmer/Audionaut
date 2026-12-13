@@ -203,13 +203,14 @@ try {
   const { tools } = await client.listTools();
   const names = tools.map((tool) => tool.name).sort();
   check(
-    "all thirty-three tools listed",
+    "all thirty-seven tools listed",
     JSON.stringify(names) ===
       JSON.stringify(["add_aux", "add_insert", "analyze", "assemble", "auto_edit", "cleanup_regions", "clip_fades",
-                      "clip_gain", "clip_speed", "create_project", "create_region", "export_audio",
+                      "clip_gain", "clip_speed", "create_project", "create_region", "create_track", "export_audio",
                       "get_project_info", "import_audio", "list_effects", "move_clip", "place_clip",
                       "remove_aux", "remove_channel", "remove_clip", "remove_insert", "remove_send", "remove_track", "report_bug",
-                      "request_feature", "separate_stems", "set_aux", "set_insert", "set_region", "set_send", "split", "track_pan", "track_volume"]),
+                      "request_feature", "separate_stems", "set_aux", "set_insert", "set_main_gain", "set_region", "set_send",
+                      "set_tempo", "set_track", "split", "track_pan", "track_volume"]),
     names.join(",")
   );
 
@@ -411,6 +412,46 @@ try {
     arguments: { project, gain: -18, db: true, relative: true },
   });
   check("track_volume", !quieter.isError && quieter.content[0].text.includes("gains"), quieter.content?.[0]?.text);
+
+  // A track of its own, named, coloured and muted; then the project's tempo and main gain.
+  const made = await client.callTool({
+    name: "create_track",
+    arguments: { project, channels: 1, name: "Smoke Bass" },
+  });
+  check("create_track", !made.isError && made.content[0].text.includes("Smoke Bass"), made.content?.[0]?.text);
+  const madeTrack = made.isError ? 0 : JSON.parse(made.content[0].text).track;
+
+  const trackSet = await client.callTool({
+    name: "set_track",
+    arguments: { project, track: madeTrack, name: "Smoke Sub", colour: "#ff8800", mute: true },
+  });
+  check(
+    "set_track",
+    !trackSet.isError &&
+      trackSet.content[0].text.includes("Smoke Sub") &&
+      trackSet.content[0].text.includes("ff8800") &&
+      JSON.parse(trackSet.content[0].text).channels[0].mute === true,
+    trackSet.content?.[0]?.text
+  );
+
+  const tempoSet = await client.callTool({ name: "set_tempo", arguments: { project, bpm: 96 } });
+  check(
+    "set_tempo",
+    !tempoSet.isError && JSON.parse(tempoSet.content[0].text).tempoBpm === 96,
+    tempoSet.content?.[0]?.text
+  );
+
+  const mainSet = await client.callTool({ name: "set_main_gain", arguments: { project, gain: 0.5 } });
+  check(
+    "set_main_gain",
+    !mainSet.isError && JSON.parse(mainSet.content[0].text).mainGain === 0.5,
+    mainSet.content?.[0]?.text
+  );
+
+  // put back, so what follows measures what it did before
+  await client.callTool({ name: "set_tempo", arguments: { project, bpm: 120 } });
+  await client.callTool({ name: "set_main_gain", arguments: { project, gain: 1 } });
+  await client.callTool({ name: "remove_track", arguments: { project, track: madeTrack } });
 
   // Insert effects: the types, then a trim on track 0's first strip, set, listed, removed.
   const effects = await client.callTool({ name: "list_effects", arguments: {} });

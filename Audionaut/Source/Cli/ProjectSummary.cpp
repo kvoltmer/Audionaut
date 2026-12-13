@@ -106,9 +106,9 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
     nlohmann::json summary;
     summary["projectFile"] = engine.getProjectFileStore()->getCurrentProjectFile().getFullPathName().toStdString();
     summary["tempoBpm"] = trackContainer->getTempoProvider()->getTempo();
-    summary["masterGain"] = trackContainer->getMasterGain();
-    summary["masterPan"] = trackContainer->getMasterPan();
-    summary["masterMute"] = trackContainer->getMasterMute();
+    summary["mainGain"] = trackContainer->getMasterGain();
+    summary["mainPan"] = trackContainer->getMasterPan();
+    summary["mainMute"] = trackContainer->getMasterMute();
 
     auto tracks = nlohmann::json::array();
     for (auto& track : trackContainer->getAudioTracks()) {
@@ -116,11 +116,12 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
         nlohmann::json trackJson;
         trackJson["id"] = track->getId();
         trackJson["name"] = track->getAudioTrackName().toStdString();
+        trackJson["colour"] = track->getViewState().getColour().toDisplayString (false).toLowerCase().toStdString();
         auto numChannels = static_cast<int> (track->audioChannelContainer->objects.size());
         trackJson["numChannels"] = numChannels;
 
-        // the channel strips' mixer state an agent can set (track-pan,
-        // set-send): pan and sends; the inserts are the track's
+        // the channel strips' mixer state an agent can set (track-volume,
+        // track-pan, set-track, set-send); the inserts are the track's
         auto channels = nlohmann::json::array();
         for (int channel = 0; channel < numChannels; ++channel)
         {
@@ -129,6 +130,8 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
                 sends.push_back (describeSend (send.auxId, *send.state));
             channels.push_back ({ { "gain", track->getGain (channel) },
                                   { "pan", track->getPan (channel) },
+                                  { "mute", track->getMute (channel) },
+                                  { "solo", track->getSolo (channel) },
                                   { "sends", sends } });
         }
         trackJson["channels"] = channels;
@@ -158,7 +161,7 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
     }
 
     summary["tracks"] = tracks;
-    summary["masterInserts"] = describeInserts (trackContainer->getMasterInserts());
+    summary["mainInserts"] = describeInserts (trackContainer->getMasterInserts());
     summary["auxBuses"] = describeAuxBuses (trackContainer->getAuxBuses());
     return summary;
 }

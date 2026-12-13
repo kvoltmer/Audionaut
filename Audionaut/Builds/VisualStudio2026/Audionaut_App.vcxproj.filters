@@ -5388,6 +5388,9 @@
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableSendAction.h">
       <Filter>Audionaut\Source\Engine\Undo</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\Undo\UndoableTempoAction.h">
+      <Filter>Audionaut\Source\Engine\Undo</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableEdit.h">
       <Filter>Audionaut\Source\Engine\Undo</Filter>
     </ClInclude>
