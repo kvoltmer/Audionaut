@@ -59,6 +59,22 @@ public:
     std::function<void (const juce::String& line)> logSink;
     std::function<void (double fraction, const juce::String& message)> progressSink;
 
+    /**
+     * Set by a host: whether whoever asked for the verb has given up on it.
+     * A long verb asks between its work units (isCancelled) and stops with
+     * the error "cancelled". Unset in a local run, where ending the process
+     * is the cancel.
+     */
+    std::function<bool()> cancelCheck;
+
+    bool isCancelled() const { return cancelCheck && cancelCheck(); }
+
+    /** Emits the "cancelled" error; what a verb returns once isCancelled() stopped its work. */
+    int failCancelled()
+    {
+        return fail (exitFailure, "cancelled", "the command was cancelled; nothing was applied");
+    }
+
     /** Emits a success envelope (or nothing in human mode) and returns exitOk. */
     int ok (const nlohmann::json& result)
     {

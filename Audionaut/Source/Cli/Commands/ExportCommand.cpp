@@ -149,12 +149,15 @@ int runExport (const juce::ArgumentList& args, CliContext& context)
 
     ProgressSteps steps (context);
     AudioExporter exporter (*session.get(), config);
-    auto written = exporter.bounce ([&steps] (double progress) {
+    auto written = exporter.bounce ([&steps, &context] (double progress) {
         steps (progress, "Exporting");
-        return true;
+        return ! context.isCancelled();
     });
 
     if (! written) {
+        if (context.isCancelled())
+            return context.failCancelled();
+
         using Failure = ExportAudioConfig::Failure;
         auto error = config->error.toStdString();
 

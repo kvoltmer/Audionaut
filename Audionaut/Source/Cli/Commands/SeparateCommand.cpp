@@ -78,18 +78,23 @@ int runSeparate (const juce::ArgumentList& args, CliContext& context)
 
     // The real backend reports a few times a second for minutes.
     ProgressSteps steps (context);
-    auto progress = [&steps] (double fraction, const juce::String& message)
+    auto progress = [&steps, &context] (double fraction, const juce::String& message)
     {
         steps (fraction, message);
-        return true;
+        return ! context.isCancelled();
     };
 
     std::vector<int> newTrackIds;
     juce::String separationError;
 
     if (! separator.separate (config, progress, newTrackIds, separationError))
+    {
+        if (context.isCancelled())
+            return context.failCancelled();
+
         return context.fail (exitFailure, "separation_failed",
                              separationError.isEmpty() ? "separation failed" : separationError.toStdString());
+    }
 
     std::string error;
     if (! session.commit (error))

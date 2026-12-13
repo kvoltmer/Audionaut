@@ -101,14 +101,24 @@ int runAnalyze (const juce::ArgumentList& args, CliContext& context)
     const auto totalFiles = static_cast<double> (audioFiles.size());
     auto finishedFiles = 0;
 
+    // set once whoever asked has given up: the pass at hand is abandoned
+    // (nothing of it is cached) and no further file is started
+    std::atomic<bool> abandoned { false };
+
     auto files = nlohmann::json::array();
     for (auto& file : audioFiles) {
         const auto message = "Analyzing " + file.getFileName();
         steps (finishedFiles / totalFiles, message);
-        auto results = provider->analyzeFile (file, types, nullptr, [&] (double fraction)
+        auto results = provider->analyzeFile (file, types, &abandoned, [&] (double fraction)
         {
             steps ((finishedFiles + fraction) / totalFiles, message);
+            if (context.isCancelled())
+                abandoned = true;
         });
+
+        if (abandoned || context.isCancelled())
+            return context.failCancelled();
+
         ++finishedFiles;
 
         nlohmann::json analyses;
