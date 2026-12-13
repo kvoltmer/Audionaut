@@ -90,6 +90,8 @@ public:
         table.setHeaderHeight (22);
         table.setRowHeight (20);
         table.setModel (&rows);
+        table.setTitle (TRANS ("Plugins"));
+        table.nameForRow = [this] (int row) { return rows.spokenName (row); };
         table.setMultipleSelectionEnabled (true);
         addAndMakeVisible (table);
 
@@ -236,10 +238,11 @@ private:
                                      : background);
         }
 
-        void paintCell (juce::Graphics& g, int row, int columnId, int width, int height, bool) override
+        /// What a cell shows, and with @p usable whether the inserts can use the row's plugin.
+        juce::String cellText (int row, int columnId, bool& usable) const
         {
             juce::String text;
-            auto usable = false;
+            usable = false;
             if (const auto skipped = owner.skippedFileAt (row); skipped.isNotEmpty())
             {
                 const auto& entry = owner.skippedEntry (skipped);
@@ -265,6 +268,27 @@ private:
                     default: break;
                 }
             }
+
+            return text;
+        }
+
+        /// What a screen reader says for a row: name, format and status, in place of "Row 1".
+        juce::String spokenName (int row) const
+        {
+            auto usable = false;
+            juce::StringArray parts;
+
+            for (auto columnId : { nameColumn, formatColumn, statusColumn })
+                if (const auto text = cellText (row, columnId, usable); text.isNotEmpty())
+                    parts.add (text);
+
+            return parts.joinIntoString (", ");
+        }
+
+        void paintCell (juce::Graphics& g, int row, int columnId, int width, int height, bool) override
+        {
+            auto usable = false;
+            const auto text = cellText (row, columnId, usable);
 
             if (text.isEmpty())
                 return;
@@ -868,7 +892,19 @@ private:
     int scannedShown = 0;   // how many scanned entries the rows had when the scan last reported
     juce::String scanOutcome;   // what the last scan did, shown under the list until the selection changes
     Rows rows { *this };
-    juce::TableListBox table;
+
+    /// The table names its rows itself, not its model - see Rows::spokenName().
+    struct Table final : public juce::TableListBox
+    {
+        std::function<juce::String (int)> nameForRow;
+
+        juce::String getNameForRow (int rowNumber) override
+        {
+            return nameForRow ? nameForRow (rowNumber) : juce::String();
+        }
+    };
+
+    Table table;
     juce::TextButton rescan, clear, remove, scanFolders;
     struct Listed
     {

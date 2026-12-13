@@ -18,6 +18,7 @@
 #include "Interface/Components/HeaderPanel/HeaderComponent.h"
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
+#include "Interface/Components/MixerPanel/MixerStripComponent.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Models/PlayListRows.h"
 #include "Interface/Models/RowNames.h"
@@ -274,6 +275,36 @@ SCENARIO ("the controls of the header and of a channel have spoken names", "[int
 
                 REQUIRE (titles.contains ("Solo, Bass, channel 1"));
                 REQUIRE_FALSE (titles.contains ("Solo, Drums, channel 2"));
+            }
+        }
+    }
+
+    GIVEN ("the mixer strip of the track's first channel")
+    {
+        MixerStripComponent strip (MixerContext { engine.ptr(), {}, {} }, track, 0);
+
+        std::vector<Component*> controls;
+        collectControls (strip, controls);
+
+        StringArray titles;
+        for (auto* control : controls)
+            titles.add (spokenTitle (*control));
+
+        THEN ("the keys, the pan and the fader say what they do, and for which channel")
+        {
+            REQUIRE (titles.contains ("Record enable, Drums, channel 1"));
+            REQUIRE (titles.contains ("Input monitor, Drums, channel 1"));
+            REQUIRE (titles.contains ("Solo, Drums, channel 1"));
+            REQUIRE (titles.contains ("Mute, Drums, channel 1"));
+            REQUIRE (titles.contains ("Pan, Drums, channel 1"));
+            REQUIRE (titles.contains ("Volume, Drums, channel 1"));
+        }
+
+        THEN ("no slider or key of the strip is silent")
+        {
+            for (auto* control : controls) {
+                INFO ("control: " << control->getName());
+                REQUIRE (spokenTitle (*control).isNotEmpty());
             }
         }
     }

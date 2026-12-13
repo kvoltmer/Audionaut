@@ -505,10 +505,13 @@ void CrashReporter::offerPendingReport()
     reportView->setScrollbarsShown (true);
     reportView->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain));
     reportView->setText (report, false);
+    reportView->setTitle (TRANS ("Report"));
     reportView->setSize (560, 220);
     window->addCustomComponent (reportView.get());
 
     window->addTextEditor ("comment", {}, TRANS ("What were you doing? (optional)"));
+    if (auto* comment = window->getTextEditor ("comment"))
+        comment->setTitle (TRANS ("What were you doing? (optional)"));   // the alert's label beside it does not name it for a screen reader
     window->addButton (TRANS ("Send Report"), 1, juce::KeyPress (juce::KeyPress::returnKey));
     window->addButton (TRANS ("Don't Send"), 0, juce::KeyPress (juce::KeyPress::escapeKey));
 

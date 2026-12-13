@@ -152,8 +152,8 @@ void AudiumMainWindow::modifierKeysChanged (const ModifierKeys& modifiers)
 
 void AudiumMainWindow::openMenuBar()
 {
-    if (auto* menuBar = dynamic_cast<MenuBarComponent*> (getMenuBarComponent()))
-        menuBar->showMenu (0);
+    if (auto* bar = dynamic_cast<MenuBarComponent*> (getMenuBarComponent()))
+        bar->showMenu (0);
 }
 
 void AudiumMainWindow::closeButtonPressed()

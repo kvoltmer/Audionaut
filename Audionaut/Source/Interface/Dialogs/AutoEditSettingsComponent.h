@@ -40,6 +40,7 @@ public:
         timeLabel.setText(TRANS("Cross-fade time"), juce::dontSendNotification);
         timeLabel.setFont(juce::FontOptions(AudiumLookAndFeel::defaultFontSize));
         timeLabel.attachToComponent(&timeSlider, true);
+        timeSlider.setTitle(TRANS("Cross-fade time"));   // a label beside a control does not name it for a screen reader
 
         addAndMakeVisible(typeCombo);
         typeCombo.addItem(TRANS("Equal power"), equalPowerId);
@@ -49,6 +50,7 @@ public:
         typeLabel.setText(TRANS("Cross-fade type"), juce::dontSendNotification);
         typeLabel.setFont(juce::FontOptions(AudiumLookAndFeel::defaultFontSize));
         typeLabel.attachToComponent(&typeCombo, true);
+        typeCombo.setTitle(TRANS("Cross-fade type"));
 
         setSize(500, 200);
     }
