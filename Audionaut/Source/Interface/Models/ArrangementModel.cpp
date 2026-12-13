@@ -45,7 +45,9 @@ juce::Component* ArrangementModel::refreshComponentForItem (int itemNumber, juce
             return component;
         }
     }
-    
+
+    // no such clip any more: the caller has handed over the old component, so it goes here
+    delete existingComponentToUpdate;
     return nullptr;
 }
 
