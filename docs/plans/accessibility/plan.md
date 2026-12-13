@@ -4,10 +4,11 @@
 
 Audionaut cannot be used with a screen reader.
 [#196](https://github.com/kvoltmer/Audionaut/issues/196) tracks making it work, NVDA on
-Windows 11 first. Nothing has been built yet. This document is the plan for the first of the
-three phases named there; it is up for discussion before any code is written.
+Windows 11 first. This document is the plan for the first of the three phases named there.
+Slice 0, the quick wins, is built on the branch `feature/accessibility-quick-wins`; the
+slices after it are up for discussion before any of their code is written.
 
-What the survey of the code found:
+What the survey of the code found, before slice 0:
 
 - No control has an accessible title. Sliders, combo boxes and text editors read as
   nothing; buttons read "S", "M", "I", "Disc". Every list and table row reads "Row N".
