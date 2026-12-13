@@ -56,6 +56,11 @@ about 35 do), so its points are taken where the code confirms them.
 - **Undo and redo should not be announced; record, play, stop and loop should.** → slice 4.
 - **F6 should say the name of the area it lands in.** → slice 3: panels get titles.
 - **Narrator and JAWS** as further screen readers to test with. → verification.
+- **Two menus, two keys** (2026-12-10): Alt or F10 opens the main menu; Shift+F10 or the
+  Application key opens the context menu of what has the focus. Confirmed in the code: every
+  context menu opens from a right-click only (about fifteen places test
+  `e.mods.isPopupMenu()` in a mouse handler), so none can be reached by keyboard. → slice 3;
+  F10 alone stays the menu bar (slice 0).
 - Ctrl+O "only asks to save the changes": that prompt appears only with unsaved changes, and
   the system's file dialog follows once it is answered. Probably not a bug; to be asked.
 
@@ -85,7 +90,8 @@ degree before the larger slices. One PR.
 
 Not a quick win, although it looks like one: letting Tab leave the window. It changes who
 holds keyboard focus and is only usable with the focus outline and the rebuild handling of
-slice 3.
+slice 3. The context menu by keyboard waits for the same reason: it belongs to the focused
+control, and until slice 3 nothing but the window has the focus.
 
 Tests: the title sweep and the row-name tests described in slice 1; a test that
 `focusMenuBar` is registered with F10 on builds that have the JUCE menu bar.
@@ -200,12 +206,35 @@ focus is.
   `PlayListContainerComponent::createComponents()` destroy and recreate their
   children. Before a rebuild record what was focused as (panel, track index,
   channel index, control id); after it, focus the matching new control.
+- **Context menu by keyboard.** A new command `showContextMenu` on Shift+F10, and on the
+  Application key on Windows and Linux, opens the menu a right-click would open on the
+  focused control. It is a different menu from the menu bar of slice 0 and has its own key;
+  F10 alone stays the menu bar.
+  - A small interface `Interface/Accessibility/ContextMenuOwner` with one method that builds
+    and shows the component's menu. Every component that opens a menu from a right-click
+    implements it and calls it from its mouse handler too, so mouse and keyboard show the
+    same menu: channel strip and track header (`ChannelComponent`, `AudioTrackBaseComponent`),
+    mixer strips, bus strips and track bands, send knobs, insert slots, playlist rows and
+    headers, clips, the region table, and the plugin manager rows.
+  - The command walks from the focused component up its parents to the first owner and asks
+    it for the menu; with none it does nothing. In a list or table the menu is the one of the
+    selected row.
+  - The menu opens at the control, not at the mouse position
+    (`PopupMenu::Options().withTargetComponent`), with its first item highlighted. Arrows,
+    Enter and Escape then work as in the menu bar, and Escape gives the focus back to the
+    control.
+  - The handlers of slice 1 report the `showMenu` action for these controls, so a screen
+    reader can offer the menu itself.
+  - To be checked first: whether JUCE passes the Application key on to the app as a key
+    press on Windows. If it does not, Shift+F10 is the only key, without a JUCE patch.
 - `StandardApplicationCommandIDs::deselectAll` is in the Edit menu but no target
   registers it; register it in `AudiumMainWindow` (Escape) or remove the item.
 
 Tests: headless focus-order tests in the pattern of JUCE's own traverser tests
 (`createKeyboardFocusTraverser()->getAllComponents`), asserting panel order and
-that every slider and button of a strip is in it; a rebuild test for focus restore.
+that every slider and button of a strip is in it; a rebuild test for focus restore; a test
+that `showContextMenu` reaches the owner of the focused control and its parents' owner when
+the control has none, and that a right-click and the command build the same items.
 
 ## Slice 4: spoken transport and position
 
@@ -254,7 +283,8 @@ command tests for position stepping.
 - `docs/manual/10-shortcuts.md`: add the four shortcuts the code has and the
   manual lacks (Loop Selection, Stretch Clip, Mixer, Right Panel), the new
   ones, and a section "Using Audionaut with a screen reader" (Tab, F6, arrows
-  on sliders, the announce commands). Fix `docs/manual/05-concepts.md`, which
+  on sliders, F10 for the menu bar and Shift+F10 for the context menu, the announce
+  commands). Fix `docs/manual/05-concepts.md`, which
   still says trimming retrims every clip using the region.
 - A test that fails when a command in `getAllCommands` has neither a default
   key nor an entry in an explicit "no key" list.
@@ -274,7 +304,8 @@ Per slice:
    Accessibility Inspector (Xcode tools) for names without a title.
 3. Windows portable zip from a manual `release-windows.yml` run on the slice branch
    (#312), checked with **NVDA**: names (slice 1), arrows on
-   faders and one undo step each (2), Tab/F6 order and outline (3), spoken
+   faders and one undo step each (2), Tab/F6 order and outline, and Shift+F10 on a strip, a
+  playlist row and a clip with every item of the menu read (3), spoken
    transport (4) - here also judge the separate Windows voice that speaks the
    announcements, and decide whether it is good enough.
 4. Narrator, which is built into Windows, as a second check next to NVDA. JAWS is covered
@@ -293,6 +324,9 @@ with focus on the window.
 - Are the proposed keys in slice 5 free of clashes with NVDA's own commands?
 - Is F6 / Shift+F6 the right way to jump between panels for screen-reader users?
 - Should mute, solo and volume changes made by shortcut be announced briefly?
+- The right-click menu tried on 2026-12-08 was "not handled very well" by NVDA. Which menu
+  was it, and what was read? JUCE's menu items are readable in the menu bar; whether a menu
+  opened by right-click behaves differently is checked in the slice 0 test.
 
 ## Not in phase 1
 
