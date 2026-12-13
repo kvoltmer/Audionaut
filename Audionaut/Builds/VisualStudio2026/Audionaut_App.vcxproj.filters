@@ -5496,6 +5496,9 @@
     <ClInclude Include="..\..\Source\Interface\ColourIds.h">
       <Filter>Audionaut\Source\Interface</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleControls.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h">
       <Filter>Audionaut\Source\Interface\Accessibility</Filter>
     </ClInclude>

@@ -9,6 +9,7 @@
 #include "Engine/Playback/AudioBusInterface.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Accessibility/AccessibleTitles.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -65,12 +66,25 @@ public:
     /// How the route reads: there, not on this device by default (dim), or chosen and missing (red).
     enum class State { available, missing, unavailable };
 
-    void set (const juce::String& newText, State newState, const juce::String& tooltip)
+    /// @p spokenTitle is what a screen reader says for the route: which it is, of which channel, and where it goes.
+    void set (const juce::String& newText, State newState, const juce::String& tooltip, const juce::String& spokenTitle)
     {
         text = newText;
         state = newState;
         setTooltip (tooltip);
         repaint();
+
+        if (spoken != spokenTitle) {
+            spoken = spokenTitle;
+            audium::accessibleControls::titleChanged (*this);
+        }
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        // the click opens the routing menu: it is the press of the route, and its menu
+        return audium::accessibleControls::makeButton (*this, { [this] { return spoken; }, onClick, onClick,
+                                                                [this] { return getTooltip(); } });
     }
 
     void paint (juce::Graphics& g) override
@@ -92,6 +106,7 @@ public:
 private:
     std::function<void()> onClick;
     juce::String text;
+    juce::String spoken;
     State state = State::available;
 };
 
@@ -135,14 +150,28 @@ void StripIo::refresh()
         return chosen ? RouteButton::State::unavailable : RouteButton::State::missing;
     };
 
-    const auto in = AudioChannelData::effectiveInputChannel (data);
-    input->set (nameOf (inputNames, in, TRANS ("in ")), stateOf (in, data.inputChannel >= 0, inputNames.size()),
-                data.inputChannel < 0 ? TRANS ("Input (default)") : TRANS ("Input"));
+    // "Input, Drums, channel 1: Mic 1", and that the device lacks it where it does - the colour says that to the eye
+    const auto spoken = [this] (const juce::String& kind, const juce::String& route, RouteButton::State state)
+    {
+        const auto title = audium::accessibleTitles::forChannelControl (kind, *channel.track, channel.channelNumber) + ": " + route;
+        return state == RouteButton::State::available ? title : title + ", " + TRANS ("not on this device");
+    };
 
-    if (data.outputChannel < 0)
-        output->set (TRANS ("Main"), RouteButton::State::available, TRANS ("Output: the main bus"));
-    else
-        output->set (nameOf (outputNames, data.outputChannel, TRANS ("out ")), stateOf (data.outputChannel, true, outputNames.size()), TRANS ("Output"));
+    const auto in = AudioChannelData::effectiveInputChannel (data);
+    const auto inName = nameOf (inputNames, in, TRANS ("in "));
+    const auto inState = stateOf (in, data.inputChannel >= 0, inputNames.size());
+    input->set (inName, inState, data.inputChannel < 0 ? TRANS ("Input (default)") : TRANS ("Input"),
+                spoken (TRANS ("Input"), inName, inState));
+
+    if (data.outputChannel < 0) {
+        output->set (TRANS ("Main"), RouteButton::State::available, TRANS ("Output: the main bus"),
+                     spoken (TRANS ("Output"), TRANS ("Main"), RouteButton::State::available));
+    }
+    else {
+        const auto outName = nameOf (outputNames, data.outputChannel, TRANS ("out "));
+        const auto outState = stateOf (data.outputChannel, true, outputNames.size());
+        output->set (outName, outState, TRANS ("Output"), spoken (TRANS ("Output"), outName, outState));
+    }
 }
 
 void StripIo::resized()
@@ -307,6 +336,19 @@ StripLevelReadout::StripLevelReadout (juce::Slider& fader_) : fader (fader_)
     refresh();
 }
 
+juce::String StripLevelReadout::spokenLevel() const
+{
+    return isAtMinimum() ? TRANS ("minus infinity") : number() + " dB";
+}
+
+std::unique_ptr<juce::AccessibilityHandler> StripLevelReadout::createAccessibilityHandler()
+{
+    // the press opens the number to be typed, as a click does
+    return audium::accessibleControls::makeButton (*this, {
+        [this] { return (getTitle().isNotEmpty() ? getTitle() : TRANS ("Volume")) + ": " + spokenLevel(); },
+        [this] { showEditor(); } });
+}
+
 bool StripLevelReadout::isAtMinimum() const
 {
     return fader.getValue() <= fader.getMinimum();
@@ -427,6 +469,7 @@ void StripFader::refresh()
 
     namespace titles = audium::accessibleTitles;
     titles::set (fader, titles::forChannelControl (titles::volume(), *channel.track, channel.channelNumber));
+    titles::set (readout, titles::forChannelControl (titles::volume(), *channel.track, channel.channelNumber));
     busChannel = ch->getChannelNumber() + channel.track->getChannelOffset();
 
     if (! fader.isMouseButtonDown())
@@ -483,16 +526,32 @@ void StripName::paint (juce::Graphics& g)
 
 void StripName::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.mods.isPopupMenu() || channel.channel() == nullptr)
+    if (! e.mods.isPopupMenu())
+        select (e.mods);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> StripName::createAccessibilityHandler()
+{
+    return audium::accessibleControls::makeButton (*this, {
+        [this] { return audium::rowNames::forChannel (*channel.track, channel.channelNumber); },
+        [this] { select ({}); },
+        {},
+        [] { return TRANS ("Selects the channel"); },
+        [this] { return channel.track->audioChannelContainer->getSelectedRows().contains (channel.channelNumber); } });
+}
+
+void StripName::select (const juce::ModifierKeys& mods)
+{
+    if (channel.channel() == nullptr)
         return;
 
     auto& track = *channel.track;
     const auto channelNumber = channel.channelNumber;
-    if (! e.mods.isAnyModifierKeyDown())
+    if (! mods.isAnyModifierKeyDown())
         track.getSelectionManager()->deselectAll();
 
     auto rows = track.audioChannelContainer->getSelectedRows();
-    if (e.mods.isCommandDown() && rows.contains (channelNumber))
+    if (mods.isCommandDown() && rows.contains (channelNumber))
         rows.removeRange ({ channelNumber, channelNumber + 1 });
     else
         rows.addRange ({ channelNumber, channelNumber + 1 });

@@ -689,6 +689,8 @@
         </GROUP>
         <FILE id="WxdqR9" name="ColourIds.h" compile="0" resource="0" file="Source/Interface/ColourIds.h"/>
         <GROUP id="{2E6B9A14-7C3D-4F58-91A6-D0B4C8E57F23}" name="Accessibility">
+          <FILE id="AccCtl" name="AccessibleControls.h" compile="0" resource="0"
+                file="Source/Interface/Accessibility/AccessibleControls.h"/>
           <FILE id="AccTtl" name="AccessibleTitles.h" compile="0" resource="0"
                 file="Source/Interface/Accessibility/AccessibleTitles.h"/>
         </GROUP>

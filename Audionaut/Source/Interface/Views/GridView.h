@@ -20,6 +20,7 @@ public:
     GridView(std::shared_ptr<ZoomHandler> zoomHandler) :
         zoomHandler(zoomHandler)
     {
+        setAccessible (false);   // the grid's lines, nothing to read or work
     }
 
     ~GridView() override

@@ -138,6 +138,9 @@ public:
 
     void paint (juce::Graphics& g) override;
 
+    /// A label reads its text alone, "-6.0": the readout says what the number is, and whose (its title).
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
 protected:
     void editorShown (juce::TextEditor* editor) override;
     void textWasEdited() override;
@@ -145,6 +148,7 @@ protected:
 private:
     bool isAtMinimum() const;
     juce::String number() const;   ///< the level alone, as the editor shows it: "-6.0", "-6.5", "-inf"
+    juce::String spokenLevel() const;   ///< the level as a screen reader says it: "-6.0 dB", "minus infinity"
 
     juce::Slider& fader;
 
@@ -186,8 +190,12 @@ public:
     void refresh();
     void paint (juce::Graphics& g) override;
     void mouseDown (const juce::MouseEvent& e) override;
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
 private:
+    /// What a click does: plain replaces the selection, Cmd adds or removes the channel.
+    void select (const juce::ModifierKeys& mods);
+
     StripChannel channel;
     juce::String name;
 

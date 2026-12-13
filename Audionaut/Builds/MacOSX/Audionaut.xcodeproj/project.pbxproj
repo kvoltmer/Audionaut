@@ -646,6 +646,7 @@
 		B8B95DEF1C6536F44482A856 /* AudioTrack.cpp */ /* AudioTrack.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AudioTrack.cpp; path = ../../Source/Engine/Group/AudioTrack.cpp; sourceTree = SOURCE_ROOT; };
 		B91E88D89EAF16D1AAD4B24B /* VoiceSourceContainer.h */ /* VoiceSourceContainer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = VoiceSourceContainer.h; path = ../../Source/Engine/AudioSources/VoiceSourceContainer.h; sourceTree = SOURCE_ROOT; };
 		B92AC1A1131ACB1EC5B0AFD0 /* FadeInOutView.h */ /* FadeInOutView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FadeInOutView.h; path = ../../Source/Interface/Views/FadeInOutView.h; sourceTree = SOURCE_ROOT; };
+		B936458944BE81870851A9FF /* AccessibleControls.h */ /* AccessibleControls.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AccessibleControls.h; path = ../../Source/Interface/Accessibility/AccessibleControls.h; sourceTree = SOURCE_ROOT; };
 		B95F11D522470C758B8EE205 /* psymodel.c */ /* psymodel.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = psymodel.c; path = ../../../ThirdParty/lame/libmp3lame/psymodel.c; sourceTree = SOURCE_ROOT; };
 		B9749FEE49D4907E42B17C44 /* ExportFormat.h */ /* ExportFormat.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ExportFormat.h; path = ../../Source/Engine/Export/ExportFormat.h; sourceTree = SOURCE_ROOT; };
 		BA5C39ABAF055C323410DE14 /* PlayListTableListBoxItem.h */ /* PlayListTableListBoxItem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListTableListBoxItem.h; path = ../../Source/Interface/Models/PlayListTableListBoxItem.h; sourceTree = SOURCE_ROOT; };
@@ -967,6 +968,7 @@
 		1DBCFA395207CD1AD29285D2 /* Accessibility */ = {
 			isa = PBXGroup;
 			children = (
+				B936458944BE81870851A9FF,
 				513A9AD86922E0DB05BD7B8F,
 			);
 			name = Accessibility;

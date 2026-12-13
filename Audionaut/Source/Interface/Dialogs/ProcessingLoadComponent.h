@@ -269,6 +269,7 @@ private:
         {
             auto meter = std::make_unique<LoadMeter>();
             meter->setFallsInstantly (true);   // this window smooths the values itself; the segments are averages too
+            meter->setAccessible (false);      // the labels beside it say whose load it is, and how much
             addAndMakeVisible (*meter);
             meters.push_back (std::move (meter));
 

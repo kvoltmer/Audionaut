@@ -29,6 +29,9 @@ public:
     }
     
     void paint(juce::Graphics& g) override;
+
+    /// The row's own component is what the mouse lands on: it says what the row shows, as the table does for the row.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     
     void mouseDrag(const juce::MouseEvent& e) override;
     

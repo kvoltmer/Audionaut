@@ -14,11 +14,14 @@
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Region/AudioRegion.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 #include "Interface/Accessibility/AccessibleTitles.h"
 #include "Interface/Components/HeaderPanel/HeaderComponent.h"
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
 #include "Interface/Components/MixerPanel/MixerStripComponent.h"
+#include "Interface/Controls/LevelMeter.h"
+#include "Interface/Controls/LoadMeter.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Models/PlayListRows.h"
 #include "Interface/Models/RowNames.h"
@@ -56,6 +59,21 @@ void collectControls (Component& parent, std::vector<Component*>& controls)
 }
 
 ModifierKeys keys (int flags) { return ModifierKeys (flags); }
+
+/** Every component below @p parent that a screen reader is told of as a
+    button, by the name it says: the controls Audionaut paints itself among them. */
+void collectButtonTitles (Component& parent, StringArray& titles)
+{
+    for (auto* child : parent.getChildren()) {
+        if (! child->isAccessible())
+            continue;
+
+        if (auto handler = child->createAccessibilityHandler(); handler != nullptr && handler->getRole() == AccessibilityRole::button)
+            titles.add (handler->getTitle());
+
+        collectButtonTitles (*child, titles);
+    }
+}
 
 } // namespace
 
@@ -394,4 +412,164 @@ SCENARIO ("the selected tracks are record-enabled from the keyboard", "[interfac
             }
         }
     }
+}
+
+// A component that paints a name and takes a click is an unnamed group to a
+// screen reader until it hands out one of these.
+SCENARIO ("a painted control is a button with a name to a screen reader", "[interface][accessibility][controls]")
+{
+    GIVEN ("a component with the button handler, named by a callback")
+    {
+        struct Painted : public Component
+        {
+            std::unique_ptr<AccessibilityHandler> createAccessibilityHandler() override
+            {
+                return audium::accessibleControls::makeButton (*this, { [this] { return name; },
+                                                                        [this] { ++presses; },
+                                                                        [this] { ++menus; },
+                                                                        [] { return String ("What it does"); },
+                                                                        [this] { return selected; } });
+            }
+
+            String name { "Drums" };
+            int presses = 0, menus = 0;
+            bool selected = false;
+        };
+
+        Painted painted;
+        auto handler = painted.createAccessibilityHandler();
+        REQUIRE (handler != nullptr);
+
+        THEN ("it is a button with the name and the help")
+        {
+            REQUIRE (handler->getRole() == AccessibilityRole::button);
+            REQUIRE (handler->getTitle() == "Drums");
+            REQUIRE (handler->getHelp() == "What it does");
+        }
+
+        THEN ("the name follows a rename without a new handler")
+        {
+            painted.name = "Bass";
+            REQUIRE (handler->getTitle() == "Bass");
+        }
+
+        THEN ("a press and the menu reach the component")
+        {
+            REQUIRE (handler->getActions().invoke (AccessibilityActionType::press));
+            REQUIRE (handler->getActions().invoke (AccessibilityActionType::showMenu));
+            REQUIRE (painted.presses == 1);
+            REQUIRE (painted.menus == 1);
+        }
+
+        THEN ("it says whether it is selected")
+        {
+            REQUIRE (handler->getCurrentState().isSelectable());
+            REQUIRE_FALSE (handler->getCurrentState().isSelected());
+
+            painted.selected = true;
+            REQUIRE (handler->getCurrentState().isSelected());
+        }
+    }
+
+    GIVEN ("a component with the text handler")
+    {
+        Component painted;
+        auto handler = audium::accessibleControls::makeText (painted, [] { return String ("Gap before Take 1"); });
+
+        THEN ("it is a text with that name")
+        {
+            REQUIRE (handler->getRole() == AccessibilityRole::staticText);
+            REQUIRE (handler->getTitle() == "Gap before Take 1");
+        }
+    }
+}
+
+SCENARIO ("meters: a level says nothing, a load can be asked for", "[interface][accessibility][controls]")
+{
+    GIVEN ("a level meter and a stereo meter")
+    {
+        LevelMeter level (true, false);
+        StereoMeter stereo;
+
+        THEN ("a screen reader is not told of them")
+        {
+            REQUIRE_FALSE (level.isAccessible());
+            REQUIRE_FALSE (stereo.isAccessible());
+        }
+    }
+
+    GIVEN ("a load meter")
+    {
+        LoadMeter meter;
+        meter.setFallsInstantly (true);
+        auto handler = meter.createAccessibilityHandler();
+        REQUIRE (handler != nullptr);
+
+        THEN ("it is a value under a name of its own")
+        {
+            REQUIRE (handler->getRole() == AccessibilityRole::progressBar);
+            REQUIRE (handler->getTitle() == "Audio processing load");
+            REQUIRE (handler->getValueInterface() != nullptr);
+            REQUIRE (handler->getValueInterface()->isReadOnly());
+            REQUIRE (handler->getValueInterface()->getCurrentValueAsString() == "0 %");
+        }
+
+        THEN ("a title given to it is the name")
+        {
+            meter.setTitle ("Load of thread 2");
+            REQUIRE (handler->getTitle() == "Load of thread 2");
+        }
+    }
+}
+
+SCENARIO ("the painted parts of a mixer strip have spoken names", "[interface][accessibility][controls]")
+{
+    TestEngine engine;
+    AudiumLookAndFeel lookAndFeel;
+    LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
+    engine->getProjectSerializer()->createNewProject();
+    auto track = engine.track (0);
+    REQUIRE (track != nullptr);
+    track->setAudioTrackName ("Drums");
+
+    GIVEN ("the mixer strip of the track's first channel")
+    {
+        MixerStripComponent strip (MixerContext { engine.ptr(), {}, {} }, track, 0);
+
+        StringArray titles;
+        collectButtonTitles (strip, titles);
+
+        THEN ("the name bar is a button named by track and channel")
+        {
+            REQUIRE (titles.contains ("Drums, channel 1"));
+        }
+
+        THEN ("the level readout says what its number is")
+        {
+            auto found = false;
+            for (auto& title : titles)
+                found = found || title.startsWith ("Volume, Drums, channel 1: ");
+
+            REQUIRE (found);
+        }
+    }
+
+    GIVEN ("the I/O rows of that channel")
+    {
+        StripIo io (StripChannel { MixerContext { engine.ptr(), {}, {} }, track, 0 });
+        io.refresh();
+
+        StringArray titles;
+        collectButtonTitles (io, titles);
+
+        THEN ("input and output are buttons that say which route they are, and whose")
+        {
+            REQUIRE (titles.size() == 2);
+            REQUIRE (titles[0].startsWith ("Input, Drums, channel 1: "));
+            REQUIRE (titles[1].startsWith ("Output, Drums, channel 1: "));
+        }
+    }
+
+    LookAndFeel::setDefaultLookAndFeel (nullptr);
 }

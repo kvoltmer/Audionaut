@@ -14,6 +14,7 @@
 #include "Interface/Models/PlayListTableListBoxModel.h"
 #include "Interface/Controls/PlayListTableListBox.h"
 #include "Interface/Models/RowNames.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 class PlayListComponent  : public juce::Component, public juce::DragAndDropTarget, public juce::AsyncUpdater
@@ -185,13 +186,26 @@ private:
 
         void mouseDown (const juce::MouseEvent& e) override
         {
-            if (e.mods.isPopupMenu())
-                return;
+            if (! e.mods.isPopupMenu())
+                select (e.mods);
+        }
 
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+        {
+            return audium::accessibleControls::makeButton (*this, {
+                [this] { return audium::rowNames::forTrack (*owner.audioTrack) + ", " + TRANS ("playlist"); },
+                [this] { select ({}); },
+                {},
+                [] { return TRANS ("Selects the track"); },
+                [this] { return owner.audioTrack->isSelected(); } });
+        }
+
+        void select (const juce::ModifierKeys& mods)
+        {
             auto& track = *owner.audioTrack;
-            if (! e.mods.isAnyModifierKeyDown() && ! track.isSelected())
+            if (! mods.isAnyModifierKeyDown() && ! track.isSelected())
                 track.getSelectionManager()->deselectAll();
-            track.setSelected (e.mods.isCommandDown() ? ! track.isSelected() : true);
+            track.setSelected (mods.isCommandDown() ? ! track.isSelected() : true);
             track.getAudioTrackContainer().sendActionMessage (audium::updateAll);
         }
 
