@@ -106,9 +106,10 @@ public:
      * @brief Where the items would start after new items of these lengths
      *        (clocks) were placed as createPlayListItemsUI() places them,
      *        without placing anything.
-     * @return The start of every item in clocks, by its index now.
+     * @return Where the items there are and the new ones would start, in
+     *         clocks, and their order; see PlayListInsert.
      */
-    std::vector<double> previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const;
+    PlayListInsert previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const;
     
     void deletePlayListItem(int atIndex);
     bool deletePlayListItem(PlayListItem* playListItem, bool deleteRegion);

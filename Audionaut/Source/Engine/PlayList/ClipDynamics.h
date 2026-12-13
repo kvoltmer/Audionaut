@@ -55,6 +55,9 @@ public:
     void setGain(int channel, double val, bool continous = false);
     double getGain(int channel) const;
     void onDeleteChannel(int channel);
+    /// The channels were put in a new order: `previousChannels` holds, for
+    /// each channel now, the number it had before.
+    void onReorderChannels(const std::vector<int>& previousChannels);
 
     // gains only - clones don't inherit fades; a split piece additionally
     // copies the fade of the edge it keeps via copyFadeInFrom/copyFadeOutFrom

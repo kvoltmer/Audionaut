@@ -212,9 +212,9 @@ std::vector<double> PlayListContainer::previewMove(int currentIndex, PlayListPla
     return starts;
 }
 
-std::vector<double> PlayListContainer::previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const
+PlayListInsert PlayListContainer::previewInsert(const std::vector<double>& lengths, PlayListPlace place, int itemIndex) const
 {
-    return planInsert(getSlots(), lengths, place, itemIndex).starts;
+    return planInsert(getSlots(), lengths, place, itemIndex);
 }
 
 double PlayListContainer::getFurthestEndBefore(int itemIndex, audium::TimeContextType context) const
@@ -354,6 +354,13 @@ bool PlayListContainer::readFromJson (json& input, bool rebuild)
     auto jsonPlayListItems = playListItemsFromJson(input);
     
     const auto numNeeded = jsonPlayListItems.size();
+
+    // the items past the end leave the play list (an undone insert, a redone
+    // delete): as with deletePlayListItem, they fall silent here and not
+    // when their last holder lets go
+    for (auto i = numNeeded; i < playListItems.size(); ++i)
+        playListItems.getObjects()[i]->cleanup();
+
     playListItems.resize (std::min (numNeeded, playListItems.size()));
     while (numNeeded > playListItems.size()) {
         playListItems.objects.emplace_back (std::make_shared<PlayListItem>(*this,
@@ -428,7 +435,9 @@ void PlayListContainer::mergeFromJson(json& input, int destinationChannel)
             }
         }
     }
-    jassert(sortedByPosition());
+
+    // the clips that came in go among the ones there were, by their place
+    sortByPosition();
 }
 
 

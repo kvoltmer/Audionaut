@@ -20,6 +20,18 @@ jobs:
   test:
     runs-on: ubuntu-22.04
 
+    # The build is four fifths of this job: about 470 translation units, the
+    # engine and JUCE once for the tests and once more for the CLI, on four
+    # cores. ccache keeps the objects from one run to the next, so a run
+    # compiles only what its change reaches.
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 1G
+      # the compiler's content, not its mtime: a new runner image with the
+      # same gcc keeps the cache
+      CCACHE_COMPILERCHECK: content
+
     steps:
     - uses: actions/checkout@v4
 
@@ -29,10 +41,36 @@ jobs:
     - name: Install JUCE build dependencies
       uses: ./.github/actions/install-linux-deps
       with:
-        extra-packages: xvfb
+        extra-packages: xvfb ccache
+
+    # A cache entry cannot be overwritten, so every run saves under its own
+    # key and restores the newest one it may see: its own branch's, else the
+    # base branch's.
+    - name: Restore the compiler cache
+      uses: actions/cache/restore@v4
+      with:
+        path: .ccache
+        key: ccache-linux-tests-${{ github.sha }}
+        restore-keys: ccache-linux-tests-
+
+    - name: Reset the compiler cache statistics
+      run: ccache --zero-stats
 
     - name: Build and run the tests
       uses: ./.github/actions/run-catch2-tests
       with:
         build-type: Debug
         wrapper: xvfb-run -a
+        cmake-args: -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+    - name: Compiler cache statistics
+      if: always()
+      run: ccache --show-stats
+
+    # Also after a failed build or test run: what did compile is still good.
+    - name: Save the compiler cache
+      if: always()
+      uses: actions/cache/save@v4
+      with:
+        path: .ccache
+        key: ccache-linux-tests-${{ github.sha }}

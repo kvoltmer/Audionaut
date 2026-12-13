@@ -57,6 +57,17 @@ void ClipDynamics::onDeleteChannel(int channel)
     }
 }
 
+void ClipDynamics::onReorderChannels(const std::vector<int>& previousChannels)
+{
+    if (gains.empty())
+        return;
+
+    std::vector<double> reordered;
+    for (auto previous : previousChannels)
+        reordered.push_back(getGain(previous));
+    gains = reordered;
+}
+
 void ClipDynamics::copyGainsFrom(const ClipDynamics& other)
 {
     gains = other.gains;

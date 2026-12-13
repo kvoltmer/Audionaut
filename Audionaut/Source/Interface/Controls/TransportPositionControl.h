@@ -170,16 +170,16 @@ public:
         x += zoomHandler->getVisibleRange().getStart();
         
         auto clocks = zoomHandler->xToClocks(x);
-        if (zoomHandler->snapToGrid(clocks)) {
-            mouseOverGridMarker.setVisible(true);
-    
-            auto gridX = zoomHandler->clocksToX(clocks);
-            
-            mouseOverGridMarker.setRectangle (juce::Rectangle<float> (gridX - 0.75f, 0, 1.5f, (float) getHeight()));
-        }
-        else {
-            mouseOverGridMarker.setVisible(false);
-        }
+        const auto snaps = zoomHandler->snapToGrid(clocks);
+
+        // the grid colour where a click would snap, the play position marker's white under
+        // the mouse where it would not
+        const auto markerX = snaps ? static_cast<float>(zoomHandler->clocksToX(clocks)) : static_cast<float>(x);
+
+        mouseOverGridMarker.setFill(snaps ? findColour (audium::gridColourId)
+                                          : juce::Colours::white.withAlpha (0.5f));
+        mouseOverGridMarker.setRectangle (juce::Rectangle<float> (markerX - 0.75f, 0, 1.5f, (float) getHeight()));
+        mouseOverGridMarker.setVisible(true);
     }
     
     void mouseEnter (const MouseEvent&) override

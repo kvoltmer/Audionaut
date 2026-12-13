@@ -338,6 +338,7 @@ public:
             // add space for drag & drop
             newH += owner.model->getExtraSpaceAtBottom();
         }
+        newH += owner.additionalSpaceAtBottom;
 
         if (newY + newH < getMaximumVisibleHeight() && newH > getMaximumVisibleHeight())
             newY = getMaximumVisibleHeight() - newH;
@@ -1011,6 +1012,16 @@ void ListBox::setRowHeight (const int newHeight)
     rowHeight = jmax (1, newHeight);
     viewport->setSingleStepSizes (20, rowHeight);
     updateContent();
+}
+
+void ListBox::setAdditionalSpaceAtBottom (int newSpace)
+{
+    newSpace = jmax (0, newSpace);
+    if (newSpace == additionalSpaceAtBottom)
+        return;
+
+    additionalSpaceAtBottom = newSpace;
+    viewport->updateVisibleArea (false);   // the content's height
 }
 
 int ListBox::getAllRowsHeight() const noexcept
