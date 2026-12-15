@@ -1412,6 +1412,64 @@ void AudiumApplication::askUserToImportAudio(std::shared_ptr<audium::AudioTrack>
     }, importOptions.get());
 }
 
+void AudiumApplication::askUserToLocateAudioFile(const juce::File& currentFile)
+{
+    const auto missing = ! currentFile.existsAsFile();
+
+    // a missing file is most likely looked for under its own name
+    const auto startAt = initialOpenDirectory.getChildFile(currentFile.getFileName());
+    auto wildcard = audiumEngine->getAudioResourceContainer()->getAudioFormatManager()->getWildcardForAllFormats();
+    chooser = std::make_unique<FileChooser> ((missing ? TRANS ("Locate") : TRANS ("Replace")) + " " + currentFile.getFileName(),
+                                             missing ? startAt : initialOpenDirectory, wildcard);
+    auto flags = FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
+
+    chooser->launchAsync (flags, [this, currentFile] (const FileChooser& fc) {
+        const auto newFile = fc.getResult();
+        if (newFile == File())
+            return;
+
+        // the chooser does not block the app: the project may have changed
+        // meanwhile, and the container says so if the file is no longer in it
+        const auto result = audiumEngine->getAudioTrackContainer()->relocateAudioFile(currentFile, newFile);
+        if (result.failed()) {
+            NativeMessageBox::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                                                  TRANS ("Audio File"),
+                                                  result.getErrorMessage());
+            return;
+        }
+
+        initialOpenDirectory = newFile.getParentDirectory();
+        updateSettings();
+        logUsageEvent("file_relocate");
+
+        updateUI();
+        refreshWindowTitle();
+        updateAgentHost();
+    });
+}
+
+void AudiumApplication::warnAboutMissingAudioFiles()
+{
+    const auto missingFiles = audiumEngine->getAudioResourceContainer()->getMissingAudioFiles();
+    if (missingFiles.empty())
+        return;
+
+    constexpr size_t mostNamesShown = 10;
+
+    String names;
+    for (size_t i = 0; i < missingFiles.size() && i < mostNamesShown; i++)
+        names += missingFiles[i].getFileName() + "\n";
+    if (missingFiles.size() > mostNamesShown)
+        names += TRANS ("and") + " " + String (missingFiles.size() - mostNamesShown) + " " + TRANS ("more") + "\n";
+
+    NativeMessageBox::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
+                                          missingFiles.size() == 1 ? TRANS ("An audio file is missing")
+                                                                   : TRANS ("Audio files are missing"),
+                                          names + "\n"
+                                              + TRANS ("Clips of a missing file stay silent. "
+                                                       "Right-click such a clip and choose \"Locate Audio File...\" to find the file again."));
+}
+
 void AudiumApplication::openFileInternal(juce::File file, juce::File autosaveToOffer)
 {
     // audio files are added to the current project - only a project file brings its own view state
@@ -1479,7 +1537,13 @@ void AudiumApplication::openFileInternal(juce::File file, juce::File autosaveToO
             else {
                 autosaveToOffer.deleteFile();
             }
+
+            // of the project as it is after the answer
+            warnAboutMissingAudioFiles();
         });
+    }
+    else if (success) {
+        warnAboutMissingAudioFiles();
     }
 }
 

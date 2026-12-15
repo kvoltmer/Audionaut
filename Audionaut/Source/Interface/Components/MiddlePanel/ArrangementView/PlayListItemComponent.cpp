@@ -468,7 +468,7 @@ void PlayListItemComponent::refreshAutoEditPreview()
 
         // A clip that is still recording has no file yet, so it cannot have
         // been analysed either.
-        if (! resources.empty() && resources[0] != nullptr && ! resources[0]->isRecording())
+        if (! resources.empty() && resources[0] != nullptr && ! resources[0]->isRecording() && ! resources[0]->isMissing())
             preview = analysisProvider->getMergePreview(resources[0]->getLocalFile(),
                                                         audioTrack->getId(),
                                                         playListItem->getId());
@@ -490,6 +490,23 @@ void PlayListItemComponent::mouseEnter (const MouseEvent& e)
     updateHandleVisibility();
 
     playListItemListBox->updateContent();
+}
+
+void PlayListItemComponent::mouseDown (const MouseEvent& e)
+{
+    // the header shows the menu itself, for every clip
+    if (! e.mods.isPopupMenu() || e.eventComponent == getDraggerControl()
+        || playListItem == nullptr || playListItem->getRegion() == nullptr)
+        return;
+
+    // The rows name the missing file, so that is where it is looked for:
+    // the menu with "Locate Audio File..." opens there too.
+    for (const auto& resource : playListItem->getRegion()->getAudioResources()) {
+        if (resource != nullptr && resource->isMissing()) {
+            contextMenu.show (*this, audiumEngine, [this] { return playListItem; });
+            return;
+        }
+    }
 }
 
 void PlayListItemComponent::mouseExit (const MouseEvent& e)

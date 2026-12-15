@@ -10,6 +10,7 @@
 #include "AudiumMainWindow.h"
 #include "AudiumMenuModel.h"
 #include "Application/AudiumCommandIDs.h"
+#include "Interface/Dialogs/AudioFileLocator.h"
 #include "Interface/Dialogs/ImportOptionsComponent.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Effects/Hosting/PluginHost.h"
@@ -24,6 +25,7 @@ namespace cli { namespace agent { class AgentHost; } } class UsageAnalytics; cla
 
 class AudiumApplication  : public juce::JUCEApplication,
                            public AudioImporter,
+                           public AudioFileLocator,
                            private juce::AsyncUpdater,
                            private juce::ApplicationCommandManagerListener
 {
@@ -82,6 +84,10 @@ public:
     /// File > Import... into new tracks at the playhead, or a track's Import Audio... into it at the mouse
     void askUserToImportAudio(std::shared_ptr<audium::AudioTrack> targetTrack = nullptr,
                               std::optional<double> positionClocks = std::nullopt) override;
+    /// A clip's Locate / Replace Audio File...: asks for the file to play in place of currentFile
+    void askUserToLocateAudioFile(const juce::File& currentFile) override;
+    /// Tells which audio files of the open project are missing, and how to locate them; silent when none is
+    void warnAboutMissingAudioFiles();
     void openFile(juce::File file);
     void openFileInternal(juce::File file, juce::File autosaveToOffer);
     

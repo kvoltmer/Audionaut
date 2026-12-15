@@ -175,7 +175,7 @@ bool AudioResource::loadRecordedAudioFile()
     auto audioBusInterface = getAudioTrack()->getAudioTrackContainer().audioBusInterface;
     
     // audio resrouce without audioFormatReader -> recording
-    if (audioFormatReader == nullptr &&
+    if (isRecording() &&
         not audioBusInterface->isRecording(audioBusChannel)) {
         auto file = audioBusInterface->getRecordedAudioFile(audioBusChannel);
         
@@ -221,7 +221,7 @@ void AudioResource::testUrl (const juce::URL& url)
 const juce::URL AudioResource::urlFromJson (json& input, const juce::File& baseDirectory)
 {
     juce::String filePath;
-    
+
     // relative path is always a local file
     if (input.contains("relative_file_path")) {
         juce::String relPath = input["relative_file_path"].template get<std::string>();
@@ -229,21 +229,26 @@ const juce::URL AudioResource::urlFromJson (json& input, const juce::File& baseD
         if (File(filePath).existsAsFile())
             return URL(File(filePath));
     }
-    
-    std::cout << "warning: relative path does not exist: " << filePath << std::endl;
-    
+
     if (input.contains("absolute_file_path")) {
-        filePath = input["absolute_file_path"].template get<std::string>();
-        
-        juce::URL absolute_url(filePath);
-        if (absolute_url.getLocalFile().existsAsFile()) {
+        const juce::String absolutePath = input["absolute_file_path"].template get<std::string>();
+
+        juce::URL absolute_url(absolutePath);
+        if (absolute_url.isLocalFile() && absolute_url.getLocalFile().existsAsFile()) {
             return absolute_url;
         }
+
+        if (filePath.isEmpty() && juce::File::isAbsolutePath(absolutePath))
+            filePath = absolutePath;
     }
-    
-    std::cout << "error: absolute path does not exist: " << filePath << std::endl;
-    throw std::runtime_error(filePath.toStdString() + "\n\nError: File not found.");
-    
+
+    // the file is missing: the project still opens, and the resource keeps
+    // the place the file is expected at until the user locates it
+    std::cout << "warning: audio file does not exist: " << filePath << std::endl;
+
+    if (filePath.isEmpty())
+        return {};
+
     return URL(File(filePath));
 }
 

@@ -168,7 +168,11 @@ public:
      * @param input The JSON object containing the URL data.
      * @return The created `juce::URL`.
      */
-    /** @param baseDirectory What a relative path resolves against (ProjectDirectories::getSerializationBaseDirectory). */
+    /**
+     * @param baseDirectory What a relative path resolves against (ProjectDirectories::getSerializationBaseDirectory).
+     * A file that does not exist is no error: the URL returned is then where
+     * the project expects it, and the resource made from it is missing.
+     */
     static const juce::URL urlFromJson (json& input, const juce::File& baseDirectory);
     
     /**
@@ -201,8 +205,19 @@ public:
     std::shared_ptr<juce::AudioFormatReader> audioFormatReader;
     
     
-    bool isRecording() const { return audioFormatReader == nullptr; }
-    
+    /** A resource without a reader is the placeholder of a recording, unless its file is missing. */
+    bool isRecording() const { return audioFormatReader == nullptr && ! missing; }
+
+    /**
+     * @brief True when the project names a file for this resource that could
+     *        not be opened: gone from the disk, or not readable as audio.
+     *        The resource keeps its URL, channel mapping and stored length, so
+     *        regions and clips stay as they are and play silence until the
+     *        file is located (AudioTrackContainer::relocateAudioFile).
+     */
+    bool isMissing() const { return missing; }
+    void setMissing (bool shouldBeMissing) { missing = shouldBeMissing; }
+
     double getRecordedLength(audium::TimeContextType context) const;
     
 private:
@@ -240,6 +255,11 @@ private:
      * @brief The number of channels in the audio file.
      */
     int numChannels = 1;
+
+    /**
+     * @brief The file could not be opened when the resource was created.
+     */
+    bool missing = false;
 
 private:
     /**

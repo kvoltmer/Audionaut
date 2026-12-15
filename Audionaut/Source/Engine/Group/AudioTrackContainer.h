@@ -346,6 +346,22 @@ private:
 public:
 
     /**
+     * Makes every resource that plays @p currentFile play @p newFile instead:
+     * locates a missing file, or replaces one that is there. @p newFile is
+     * copied into the project's audio directory like an imported file. Regions
+     * and clips stay as they are; a region reaching past the end of a shorter
+     * file is cut back to it. One undo step.
+     *
+     * When @p currentFile was missing, other missing files that lie beside
+     * @p newFile under their own names are located along with it.
+     *
+     * Failed, with the reason for the user, and nothing changed: no resource
+     * plays @p currentFile, or @p newFile cannot be read as audio or has
+     * fewer channels than the project uses of the file.
+     */
+    juce::Result relocateAudioFile(const juce::File& currentFile, const juce::File& newFile);
+
+    /**
      * @brief Adds audio files to the container.
      * @param filenames The filenames of the audio files to add.
      * @param positionClocks The position in transport clocks to add the files.

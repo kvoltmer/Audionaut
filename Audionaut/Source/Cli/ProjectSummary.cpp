@@ -161,6 +161,12 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
     }
 
     summary["tracks"] = tracks;
+
+    // files the project names but that could not be opened: their clips are silent
+    auto missingFiles = nlohmann::json::array();
+    for (const auto& file : engine.getAudioResourceContainer()->getMissingAudioFiles())
+        missingFiles.push_back (file.getFileName().toStdString());
+    summary["missingFiles"] = missingFiles;
     summary["mainInserts"] = describeInserts (trackContainer->getMasterInserts());
     summary["auxBuses"] = describeAuxBuses (trackContainer->getAuxBuses());
     return summary;

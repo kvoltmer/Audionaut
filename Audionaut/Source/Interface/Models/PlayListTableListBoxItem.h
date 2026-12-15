@@ -6,7 +6,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "Interface/Controls/ClipExportMenu.h"
+#include "Interface/Controls/ClipContextMenu.h"
 #include "Engine/PlayList/PlayListLayout.h"
 
 class PlayListTableListBoxModel;
@@ -149,6 +149,6 @@ private:
     std::optional<double> progress;
     std::optional<double> progressAtTransport() const;
     
-    ClipExportMenu exportMenu;
+    ClipContextMenu contextMenu;
 
 };

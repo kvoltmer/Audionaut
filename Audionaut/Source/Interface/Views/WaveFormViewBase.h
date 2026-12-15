@@ -71,7 +71,8 @@ public:
     
     void paintBackground (juce::Graphics& g);
 
-    void paintFileNameLabel (juce::Graphics& g);
+    /// What a row shows instead of the waveform while its file is missing: a warning dot and the file's name.
+    void paintMissingFileLabel (juce::Graphics& g);
     
     // returns the drawing area clipped with the visible area of the viewport
     // note: this is much faster than drawing the entire waveform

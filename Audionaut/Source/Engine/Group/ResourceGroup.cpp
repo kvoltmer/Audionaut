@@ -74,13 +74,23 @@ std::shared_ptr<AudioResource> ResourceGroup::addAudioResourceFromUrl(juce::URL 
     std::shared_ptr<AudioTrack> track       = std::dynamic_pointer_cast<AudioTrack> (getAudioTrack().getSharedPtr());
     std::shared_ptr<ResourceGroup> resourceGroup = std::dynamic_pointer_cast<ResourceGroup> (getSharedPtr());
     
-    // url is changed if the audio file was copied to our Media/Audio directory
-    track->getAudioResourceContainer().copyToAudioFileDirectoryIfNeeded(url);
-    auto audioFormatReader  = track->getAudioResourceContainer().getAudioFormatReaderForUrl(url);
+    // A file that is gone, or cannot be read as audio, still gets its resource:
+    // a missing one, without a reader, so the project opens and the file can
+    // be located afterwards.
+    std::shared_ptr<juce::AudioFormatReader> audioFormatReader;
+    if (url.isLocalFile() && url.getLocalFile().existsAsFile()) {
+        // url is changed if the audio file was copied to our Media/Audio directory
+        track->getAudioResourceContainer().copyToAudioFileDirectoryIfNeeded(url);
+        audioFormatReader = track->getAudioResourceContainer().getAudioFormatReaderForUrl(url);
+    }
+
     auto resource           = track->getAudioResourceContainer().addAudioResource(url,
                                                                                   audioFormatReader,
                                                                                   track,
-                                                                                  resourceGroup);
+                                                                                  resourceGroup,
+                                                                                  -1,
+                                                                                  -1,
+                                                                                  audioFormatReader == nullptr);
     return resource;
 }
 
@@ -95,7 +105,6 @@ void ResourceGroup::mergeFromJson(json& input, int destinationChannel)
     
     for (auto& jsonResource : jsonResources) {
         auto url = AudioResource::urlFromJson(jsonResource, getAudioTrack().getAudioResourceContainer().getSerializationBaseDirectory());
-        AudioResource::testUrl(url);
         
         if (auto resource = addAudioResourceFromUrl(url)) {
             resource->readFromJson(jsonResource, false);
@@ -136,7 +145,6 @@ bool ResourceGroup::readFromJson (json& input, bool rebuild)
     auto r = 0;
     for (auto& jsonElement : jsonResources) {
         auto url = AudioResource::urlFromJson(jsonElement, getAudioTrack().getAudioResourceContainer().getSerializationBaseDirectory());
-        AudioResource::testUrl(url);
         
         std::shared_ptr<AudioResource> resource = nullptr;
         if (rebuild) {
