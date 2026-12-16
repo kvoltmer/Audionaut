@@ -500,6 +500,9 @@ void AudiumApplication::startProjectMonitor()
     projectMonitor->onExternalChange = [this] {
         projectMonitor->setSuspended(true);
 
+        // a reload tells only of the files it found missing in addition
+        const auto missingBeforeReload = audiumEngine->getAudioResourceContainer()->getMissingAudioFiles();
+
         // An agent that read our snapshot wrote its edits on top of the
         // unsaved ones, so reloading keeps them. A snapshot newer than the
         // incoming file means the writer never saw them - ask before letting
@@ -517,12 +520,14 @@ void AudiumApplication::startProjectMonitor()
                 TRANS("Reload"),
                 TRANS("Keep mine"));
 
-            NativeMessageBox::showAsync(options, [this] (int result) {
+            NativeMessageBox::showAsync(options, [this, missingBeforeReload] (int result) {
                 if (result == 1) {
                     if (fileStore->reloadFromDisk([](std::string error) {
                             std::cout << "external reload failed: " << error << std::endl;
-                        }))
+                        })) {
                         updateUI();
+                        warnAboutMissingAudioFiles(missingBeforeReload);
+                    }
                 }
                 else {
                     // stamp the file we are deliberately not following, so the
@@ -541,8 +546,10 @@ void AudiumApplication::startProjectMonitor()
                 std::cout << "external reload failed: " << error << std::endl;
             });
 
-            if (reloaded)
+            if (reloaded) {
                 updateUI(); // includes the window title (dirty + agent markers)
+                warnAboutMissingAudioFiles(missingBeforeReload);
+            }
         }
         else {
             // analysis-only write (e.g. `audionaut-cli analyze`): derived
@@ -1299,10 +1306,13 @@ void AudiumApplication::revertProject()
         // a deliberate revert must not look like a crash on next open
         fileStore->deleteAutosave();
 
-        // reopening loads the saved state and clears the undo history; the
-        // open's own consistency check then offers the audio only this
-        // session created (recordings, imports, stems) for the trash
+        // reopening loads the saved state and clears the undo history
         openFileInternal(projectFile, {});
+
+        // the audio only this session created (recordings, imports, stems)
+        // is in no saved project: it is offered for the trash
+        if (fileStore->getCurrentProjectFile() == projectFile)
+            fileStore->deleteObsoleteAudioFiles();
     });
 }
 
@@ -1414,7 +1424,10 @@ void AudiumApplication::askUserToImportAudio(std::shared_ptr<audium::AudioTrack>
 
 void AudiumApplication::askUserToLocateAudioFile(const juce::File& currentFile)
 {
-    const auto missing = ! currentFile.existsAsFile();
+    // what the project says, as the clip and its menu show it: a file that is
+    // there but cannot be read as audio is missing too
+    const auto missingFiles = audiumEngine->getAudioResourceContainer()->getMissingAudioFiles();
+    const auto missing = std::find(missingFiles.begin(), missingFiles.end(), currentFile) != missingFiles.end();
 
     // a missing file is most likely looked for under its own name
     const auto startAt = initialOpenDirectory.getChildFile(currentFile.getFileName());
@@ -1423,14 +1436,31 @@ void AudiumApplication::askUserToLocateAudioFile(const juce::File& currentFile)
                                              missing ? startAt : initialOpenDirectory, wildcard);
     auto flags = FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles;
 
+    // With several files missing, they can be chosen together: the sandboxed
+    // app may read only what was chosen, so it cannot pick up the files lying
+    // beside the one located by itself.
+    if (missing && missingFiles.size() > 1)
+        flags |= FileBrowserComponent::canSelectMultipleItems;
+
     chooser->launchAsync (flags, [this, currentFile] (const FileChooser& fc) {
-        const auto newFile = fc.getResult();
-        if (newFile == File())
+        const auto chosen = fc.getResults();
+        if (chosen.isEmpty())
             return;
+
+        // of several files the one of the same name stands in for this file, else the first
+        auto newFile = chosen.getFirst();
+        for (const auto& file : chosen)
+            if (file.getFileName() == currentFile.getFileName())
+                newFile = file;
+
+        std::vector<File> furtherFiles;
+        for (const auto& file : chosen)
+            if (file != newFile)
+                furtherFiles.push_back(file);
 
         // the chooser does not block the app: the project may have changed
         // meanwhile, and the container says so if the file is no longer in it
-        const auto result = audiumEngine->getAudioTrackContainer()->relocateAudioFile(currentFile, newFile);
+        const auto result = audiumEngine->getAudioTrackContainer()->relocateAudioFile(currentFile, newFile, furtherFiles);
         if (result.failed()) {
             NativeMessageBox::showMessageBoxAsync(MessageBoxIconType::WarningIcon,
                                                   TRANS ("Audio File"),
@@ -1448,9 +1478,13 @@ void AudiumApplication::askUserToLocateAudioFile(const juce::File& currentFile)
     });
 }
 
-void AudiumApplication::warnAboutMissingAudioFiles()
+void AudiumApplication::warnAboutMissingAudioFiles(const std::vector<juce::File>& alreadyKnown)
 {
-    const auto missingFiles = audiumEngine->getAudioResourceContainer()->getMissingAudioFiles();
+    std::vector<File> missingFiles;
+    for (const auto& file : audiumEngine->getAudioResourceContainer()->getMissingAudioFiles())
+        if (std::find(alreadyKnown.begin(), alreadyKnown.end(), file) == alreadyKnown.end())
+            missingFiles.push_back(file);
+
     if (missingFiles.empty())
         return;
 
@@ -1467,7 +1501,9 @@ void AudiumApplication::warnAboutMissingAudioFiles()
                                                                    : TRANS ("Audio files are missing"),
                                           names + "\n"
                                               + TRANS ("Clips of a missing file stay silent. "
-                                                       "Right-click such a clip and choose \"Locate Audio File...\" to find the file again."));
+                                                       "Right-click such a clip and choose \"Locate Audio File...\" to find the file again.")
+                                              + (missingFiles.size() > 1 ? " " + TRANS ("Several missing files can be chosen at once.")
+                                                                         : String()));
 }
 
 void AudiumApplication::openFileInternal(juce::File file, juce::File autosaveToOffer)
@@ -1542,7 +1578,8 @@ void AudiumApplication::openFileInternal(juce::File file, juce::File autosaveToO
             warnAboutMissingAudioFiles();
         });
     }
-    else if (success) {
+    else if (success && isProjectFile) {
+        // an audio file opened is added to the project that is there: no news about its files
         warnAboutMissingAudioFiles();
     }
 }

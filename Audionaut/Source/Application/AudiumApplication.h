@@ -86,8 +86,9 @@ public:
                               std::optional<double> positionClocks = std::nullopt) override;
     /// A clip's Locate / Replace Audio File...: asks for the file to play in place of currentFile
     void askUserToLocateAudioFile(const juce::File& currentFile) override;
-    /// Tells which audio files of the open project are missing, and how to locate them; silent when none is
-    void warnAboutMissingAudioFiles();
+    /// Tells which audio files of the open project are missing, and how to locate them; silent when none
+    /// is. Files in alreadyKnown are left out: a reload tells only of those it found missing in addition.
+    void warnAboutMissingAudioFiles(const std::vector<juce::File>& alreadyKnown = {});
     void openFile(juce::File file);
     void openFileInternal(juce::File file, juce::File autosaveToOffer);
     

@@ -172,14 +172,9 @@ public:
      * @param baseDirectory What a relative path resolves against (ProjectDirectories::getSerializationBaseDirectory).
      * A file that does not exist is no error: the URL returned is then where
      * the project expects it, and the resource made from it is missing.
+     * @throws std::runtime_error when the JSON names no file at all.
      */
     static const juce::URL urlFromJson (json& input, const juce::File& baseDirectory);
-    
-    /**
-     * @brief Tests the validity of a URL.
-     * @param url The URL to test.
-     */
-    static void testUrl (const juce::URL& url);
     
     /**
      * @brief Retrieves the associated audio track.
@@ -217,6 +212,21 @@ public:
      */
     bool isMissing() const { return missing; }
     void setMissing (bool shouldBeMissing) { missing = shouldBeMissing; }
+
+    /**
+     * @brief Makes the resource play another file: its URL and reader are
+     *        replaced, and it is missing no longer. Voices and thumbnails made
+     *        from the old file are not touched - the caller rebuilds them
+     *        (AudioTrackContainer::relocateAudioFile).
+     */
+    void relocate (const juce::URL& newUrl, std::shared_ptr<juce::AudioFormatReader> newReader);
+
+    /**
+     * @brief Channel count and length the resource reports while it has no
+     *        reader - what a missing file is known by. Read from the project;
+     *        set here for a resource made as the copy of another.
+     */
+    void setStoredFileInfo (int numberOfChannels, double fileLengthInSeconds);
 
     double getRecordedLength(audium::TimeContextType context) const;
     

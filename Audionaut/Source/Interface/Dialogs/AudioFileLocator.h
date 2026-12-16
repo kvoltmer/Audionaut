@@ -19,6 +19,7 @@ public:
     virtual ~AudioFileLocator() = default;
 
     /** asks for an audio file and makes the project play it in place of
-        currentFile: a missing file is located, one that is there is replaced */
+        currentFile: a missing file is located, one that is there is replaced.
+        While several files are missing, they can be chosen together. */
     virtual void askUserToLocateAudioFile(const juce::File& currentFile) = 0;
 };

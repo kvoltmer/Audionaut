@@ -627,140 +627,146 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
     return applied ? juce::Result::ok() : juce::Result::fail(what + " could not be " + how + ".");
 }
 
-juce::Result AudioTrackContainer::relocateAudioFile(const juce::File& currentFile, const juce::File& newFile)
+juce::Result AudioTrackContainer::relocateAudioFile(const juce::File& currentFile,
+                                                    const juce::File& newFile,
+                                                    const std::vector<juce::File>& furtherFiles)
 {
-    auto& formatManager = *audioResourceContainer->getAudioFormatManager();
-
-    // the source channels the project plays of a file, as a count the new file must have
-    auto channelsUsedOf = [this] (const juce::File& file)
+    auto resourcesPlaying = [this] (const juce::File& file)
     {
-        auto channels = 0;
+        std::vector<std::shared_ptr<AudioResource>> resources;
         for (const auto& track : audioTracks)
             for (const auto& resource : track->getAudioResources())
                 if (resource->getLocalFile() == file)
-                    channels = std::max(channels, resource->getChannelMapping().getSourceChannel() + 1);
-        return channels;
+                    resources.push_back(resource);
+        return resources;
     };
 
-    const auto channelsNeeded = channelsUsedOf(currentFile);
-    if (channelsNeeded == 0)
+    if (currentFile == juce::File() || resourcesPlaying(currentFile).empty())
         return juce::Result::fail(currentFile.getFileName() + " is not used in the project.");
-
-    struct Relocation
-    {
-        juce::File from, to;
-        int numChannels = 0;
-        double lengthInSeconds = 0.0;
-    };
-
-    // nothing when the file cannot stand in: not audio, or too few channels
-    auto relocationFor = [&] (const juce::File& from, const juce::File& to, int channels) -> std::optional<Relocation>
-    {
-        std::unique_ptr<juce::AudioFormatReader> reader(formatManager.createReaderFor(to));
-        if (reader == nullptr || reader->sampleRate <= 0.0 || static_cast<int>(reader->numChannels) < channels)
-            return std::nullopt;
-
-        return Relocation { from, to, static_cast<int>(reader->numChannels),
-                            static_cast<double>(reader->lengthInSamples) / reader->sampleRate };
-    };
 
     if (! newFile.existsAsFile())
         return juce::Result::fail(newFile.getFileName() + " does not exist.");
 
-    std::vector<Relocation> relocations;
-    if (auto relocation = relocationFor(currentFile, newFile, channelsNeeded)) {
-        relocations.push_back(*relocation);
-    }
-    else {
-        std::unique_ptr<juce::AudioFormatReader> reader(formatManager.createReaderFor(newFile));
+    // Whether `to` can stand in for `from`, with the reason for the user when
+    // it cannot: not audio, fewer channels than the project plays of the file,
+    // or so short that a region would lie wholly past its end.
+    auto canStandIn = [&] (const juce::File& from, const juce::File& to) -> juce::Result
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader(audioResourceContainer->getAudioFormatManager()->createReaderFor(to));
         if (reader == nullptr || reader->sampleRate <= 0.0)
-            return juce::Result::fail(newFile.getFileName() + " cannot be read as audio.");
+            return juce::Result::fail(to.getFileName() + " cannot be read as audio.");
 
-        return juce::Result::fail(newFile.getFileName() + " has " + juce::String(static_cast<int>(reader->numChannels))
-                                  + (reader->numChannels == 1 ? " channel" : " channels") + ", the project uses "
-                                  + juce::String(channelsNeeded) + " of " + currentFile.getFileName() + ".");
-    }
+        const auto resources = resourcesPlaying(from);
+
+        auto channelsNeeded = 0;
+        for (const auto& resource : resources)
+            channelsNeeded = std::max(channelsNeeded, resource->getChannelMapping().getSourceChannel() + 1);
+
+        const auto numChannels = static_cast<int>(reader->numChannels);
+        if (numChannels < channelsNeeded)
+            return juce::Result::fail(to.getFileName() + " has " + juce::String(numChannels)
+                                      + (numChannels == 1 ? " channel" : " channels") + ", the project uses "
+                                      + juce::String(channelsNeeded) + " of " + from.getFileName() + ".");
+
+        const auto newLength = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+        for (const auto& resource : resources) {
+            const auto resourceGroup = resource->getResourceGroup();
+
+            // the group is as long as its longest file
+            auto lengthAfter = newLength;
+            for (const auto& other : resourceGroup->getAudioResources())
+                if (other->getLocalFile() != from)
+                    lengthAfter = std::max(lengthAfter, other->getFileLength(audium::seconds));
+
+            for (const auto& region : resourceGroup->getAudioRegionContainer()->getObjects())
+                if (region->getRegionData(audium::seconds).getStart() >= lengthAfter)
+                    return juce::Result::fail(to.getFileName() + " is too short: the region " + region->getName()
+                                              + " starts after its end.");
+        }
+        return juce::Result::ok();
+    };
+
+    const auto standsIn = canStandIn(currentFile, newFile);
+    if (standsIn.failed())
+        return standsIn;
+
+    struct Relocation
+    {
+        juce::File from, to;
+    };
+    std::vector<Relocation> relocations { { currentFile, newFile } };
 
     const auto missingFiles = audioResourceContainer->getMissingAudioFiles();
     const auto wasMissing = std::find(missingFiles.begin(), missingFiles.end(), currentFile) != missingFiles.end();
 
-    // a folder moved as a whole: the files beside the one located are found with it
+    // The other missing files are located along with it, each under its own
+    // name: from the files handed in, or - a folder moved as a whole - from
+    // beside the file located.
     if (wasMissing) {
         for (const auto& missingFile : missingFiles) {
             if (missingFile == currentFile || missingFile == juce::File())
                 continue;
 
-            const auto sibling = newFile.getSiblingFile(missingFile.getFileName());
-            if (sibling.existsAsFile())
-                if (auto relocation = relocationFor(missingFile, sibling, channelsUsedOf(missingFile)))
-                    relocations.push_back(*relocation);
+            auto candidate = newFile.getSiblingFile(missingFile.getFileName());
+            for (const auto& furtherFile : furtherFiles)
+                if (furtherFile != newFile && furtherFile.getFileName() == missingFile.getFileName())
+                    candidate = furtherFile;
+
+            if (candidate.existsAsFile() && canStandIn(missingFile, candidate).wasOk())
+                relocations.push_back({ missingFile, candidate });
         }
     }
 
-    // The project is read again with the files' new places in it: readers,
-    // voices, thumbnails and analysis all come from the one path that opens
-    // a project, and none of them has to be re-pointed.
+    // The resources are pointed at their new files, and the undo step applies
+    // that state by reading the project once: voices, thumbnails and analysis
+    // come from the one path that opens a project.
     auto relocate = [&]
     {
-        json before;
-        writeToJson(before);
-        auto state = before;
+        struct Opened
+        {
+            juce::File from;
+            juce::URL url;
+            std::shared_ptr<juce::AudioFormatReader> reader;
+        };
+        std::vector<Opened> opened;
 
-        const auto baseDirectory = audioResourceContainer->getSerializationBaseDirectory();
-        std::vector<juce::File> filesInProject;
-
+        // every file is copied and opened before a resource is touched, so a
+        // failure leaves the project as it was
         for (const auto& relocation : relocations) {
             // url is changed if the audio file was copied to our Media/Audio directory
             auto url = juce::URL(relocation.to);
             audioResourceContainer->copyToAudioFileDirectoryIfNeeded(url);
-            filesInProject.push_back(url.getLocalFile());
+            if (! url.getLocalFile().existsAsFile()
+                || ! url.getLocalFile().isAChildOf(audioResourceContainer->getCurrentAudioFileDirectory()))
+                return false;
 
-            const auto oldPath = relocation.from.getRelativePathFrom(baseDirectory).toStdString();
-            const auto newPath = url.getLocalFile().getRelativePathFrom(baseDirectory).toStdString();
+            auto reader = audioResourceContainer->getAudioFormatReaderForUrl(url);
+            if (reader == nullptr)
+                return false;
 
-            if (! state.contains("audio_tracks"))
-                continue;
+            opened.push_back({ relocation.from, url, reader });
+        }
 
-            for (auto& jsonTrack : state["audio_tracks"]) {
-                if (! jsonTrack.contains("resource_groups"))
-                    continue;
+        std::vector<std::shared_ptr<ResourceGroup>> relocatedGroups;
+        for (const auto& file : opened) {
+            for (const auto& resource : resourcesPlaying(file.from)) {
+                resource->relocate(file.url, file.reader);
 
-                for (auto& jsonGroup : jsonTrack["resource_groups"]) {
-                    if (! jsonGroup.contains("resources"))
-                        continue;
-
-                    for (auto& jsonResource : jsonGroup["resources"]) {
-                        if (jsonResource.contains("relative_file_path")
-                            && jsonResource["relative_file_path"].template get<std::string>() == oldPath) {
-                            jsonResource["relative_file_path"] = newPath;
-                            jsonResource["number_of_channels"] = relocation.numChannels;
-                            jsonResource["length_in_seconds"]  = relocation.lengthInSeconds;
-                        }
-                    }
-                }
+                const auto resourceGroup = resource->getResourceGroup();
+                if (std::find(relocatedGroups.begin(), relocatedGroups.end(), resourceGroup) == relocatedGroups.end())
+                    relocatedGroups.push_back(resourceGroup);
             }
         }
 
-        auto input = state;
-        if (! readFromJson(input, true)) {
-            restoreFromJson(before, true);
-            return false;
-        }
-
-        // a shorter file: no region may reach past its end
-        for (const auto& track : audioTracks) {
-            for (const auto& resourceGroup : track->getResourceGroups()) {
-                auto relocated = false;
-                for (const auto& resource : resourceGroup->getAudioResources())
-                    relocated = relocated || std::find(filesInProject.begin(), filesInProject.end(),
-                                                       resource->getLocalFile()) != filesInProject.end();
-                if (! relocated)
-                    continue;
-
-                for (const auto& region : resourceGroup->getAudioRegionContainer()->getObjects()) {
-                    auto range = region->getRegionData(audium::seconds);
-                    if (region->validateData(range, audium::seconds))
-                        region->setRegionData(range, audium::seconds);
+        // a shorter file: a region reaching past its end is cut back to it,
+        // and starts where it started
+        for (const auto& resourceGroup : relocatedGroups) {
+            const auto length = resourceGroup->getMaxLength(audium::seconds);
+            for (const auto& region : resourceGroup->getAudioRegionContainer()->getObjects()) {
+                auto range = region->getRegionData(audium::seconds);
+                if (range.getEnd() > length) {
+                    range.setEnd(std::max(range.getStart(), length));
+                    region->setRegionData(range, audium::seconds);
                 }
             }
         }

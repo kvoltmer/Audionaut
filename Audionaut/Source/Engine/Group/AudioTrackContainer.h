@@ -350,16 +350,21 @@ public:
      * locates a missing file, or replaces one that is there. @p newFile is
      * copied into the project's audio directory like an imported file. Regions
      * and clips stay as they are; a region reaching past the end of a shorter
-     * file is cut back to it. One undo step.
+     * file is cut back to it and starts where it started. One undo step.
      *
-     * When @p currentFile was missing, other missing files that lie beside
-     * @p newFile under their own names are located along with it.
+     * When @p currentFile was missing, the other missing files are located
+     * along with it, each under its own name: from @p furtherFiles, or from
+     * beside @p newFile. (A sandboxed app can read only what the user chose,
+     * so the files beside it reach it through @p furtherFiles.)
      *
      * Failed, with the reason for the user, and nothing changed: no resource
-     * plays @p currentFile, or @p newFile cannot be read as audio or has
-     * fewer channels than the project uses of the file.
+     * plays @p currentFile, or @p newFile cannot be read as audio, has fewer
+     * channels than the project uses of the file, or is so short that a
+     * region would lie wholly past its end.
      */
-    juce::Result relocateAudioFile(const juce::File& currentFile, const juce::File& newFile);
+    juce::Result relocateAudioFile(const juce::File& currentFile,
+                                   const juce::File& newFile,
+                                   const std::vector<juce::File>& furtherFiles = {});
 
     /**
      * @brief Adds audio files to the container.

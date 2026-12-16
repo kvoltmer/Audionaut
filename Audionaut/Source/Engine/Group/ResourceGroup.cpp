@@ -76,9 +76,11 @@ std::shared_ptr<AudioResource> ResourceGroup::addAudioResourceFromUrl(juce::URL 
     
     // A file that is gone, or cannot be read as audio, still gets its resource:
     // a missing one, without a reader, so the project opens and the file can
-    // be located afterwards.
+    // be located afterwards. A resource that names no file is the placeholder
+    // of a recording, as before.
+    const auto namesFile = url.isLocalFile();
     std::shared_ptr<juce::AudioFormatReader> audioFormatReader;
-    if (url.isLocalFile() && url.getLocalFile().existsAsFile()) {
+    if (namesFile && url.getLocalFile().existsAsFile()) {
         // url is changed if the audio file was copied to our Media/Audio directory
         track->getAudioResourceContainer().copyToAudioFileDirectoryIfNeeded(url);
         audioFormatReader = track->getAudioResourceContainer().getAudioFormatReaderForUrl(url);
@@ -90,7 +92,7 @@ std::shared_ptr<AudioResource> ResourceGroup::addAudioResourceFromUrl(juce::URL 
                                                                                   resourceGroup,
                                                                                   -1,
                                                                                   -1,
-                                                                                  audioFormatReader == nullptr);
+                                                                                  namesFile && audioFormatReader == nullptr);
     return resource;
 }
 

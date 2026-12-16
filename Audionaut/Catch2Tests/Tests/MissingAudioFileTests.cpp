@@ -156,6 +156,18 @@ SCENARIO("a project with a missing audio file opens, and the file can be located
                 REQUIRE(packagedPair.existsAsFile());
             }
 
+            THEN("a copy of its clip's files on another track is as long as the file was") {
+                // moving or copying a clip to another track clones the resources
+                auto otherTrack = tracks->createNewAudioTrack (String());
+                auto group = otherTrack->createNewResourceGroup (clipOf (*tracks, "mono.wav")->getRegion()->getResourceGroup());
+                REQUIRE(group != nullptr);
+
+                const auto cloned = group->getAudioResources();
+                REQUIRE(cloned.size() == 1);
+                REQUIRE(cloned[0]->isMissing());
+                REQUIRE(group->getMaxLength (audium::seconds) == Catch::Approx (2.0));
+            }
+
             AND_WHEN("the file is located under another name") {
                 const auto found = writeTone (elsewhere.getChildFile ("found.wav"), 1, 2.0);
                 const auto result = tracks->relocateAudioFile (packagedMono, found);
@@ -255,6 +267,59 @@ SCENARIO("a project with a missing audio file opens, and the file can be located
             }
         }
 
+        WHEN("a region of the mono file starts inside it") {
+            clipOf (*tracks, "mono.wav")->getRegion()->setRegionData ({ 0.5, 2.0 }, audium::seconds);
+
+            AND_WHEN("the file is replaced by one that ends inside the region") {
+                const auto shorter = writeTone (elsewhere.getChildFile ("short.wav"), 1, 1.0);
+                const auto result = tracks->relocateAudioFile (packagedMono, shorter);
+                INFO(result.getErrorMessage());
+                REQUIRE(result.wasOk());
+
+                THEN("the region is cut at the end and starts where it started") {
+                    const auto region = clipOf (*tracks, "short.wav")->getRegion()->getRegionData (audium::seconds);
+                    REQUIRE(region.getStart() == Catch::Approx (0.5));
+                    REQUIRE(region.getEnd() == Catch::Approx (1.0));
+                }
+            }
+
+            AND_WHEN("the file is to be replaced by one that ends before the region") {
+                const auto tooShort = writeTone (elsewhere.getChildFile ("tooshort.wav"), 1, 0.25);
+                const auto result = tracks->relocateAudioFile (packagedMono, tooShort);
+
+                THEN("that is refused and nothing changes") {
+                    REQUIRE(result.failed());
+                    REQUIRE(result.getErrorMessage().contains ("too short"));
+                    REQUIRE(clipOf (*tracks, "mono.wav") != nullptr);
+                    REQUIRE_FALSE(engine->getUndoManager()->canUndo());
+                }
+            }
+        }
+
+        WHEN("both files are gone and lie in two other folders") {
+            const auto farAway = workDirectory.getChildFile ("far-away");
+            REQUIRE(elsewhere.createDirectory().wasOk());
+            REQUIRE(farAway.createDirectory().wasOk());
+            REQUIRE(packagedMono.moveFileTo (elsewhere.getChildFile ("mono.wav")));
+            REQUIRE(packagedPair.moveFileTo (farAway.getChildFile ("pair.wav")));
+            REQUIRE(reopen());
+            REQUIRE(resources->getMissingAudioFiles().size() == 2);
+
+            THEN("locating one of them with the other handed in finds both") {
+                const auto result = tracks->relocateAudioFile (packagedMono, elsewhere.getChildFile ("mono.wav"),
+                                                               { farAway.getChildFile ("pair.wav") });
+                INFO(result.getErrorMessage());
+                REQUIRE(result.wasOk());
+
+                REQUIRE(resources->getMissingAudioFiles().empty());
+                REQUIRE(clipOf (*tracks, "pair.wav")->getVoiceSources().size() == 2);
+
+                // one undo step for both
+                REQUIRE(engine->getUndoManager()->undo());
+                REQUIRE_FALSE(engine->getUndoManager()->canUndo());
+            }
+        }
+
         WHEN("the stereo file is to be replaced by a mono one") {
             const auto result = tracks->relocateAudioFile (packagedPair, monoSource);
 
@@ -274,4 +339,28 @@ SCENARIO("a project with a missing audio file opens, and the file can be located
     }
 
     workDirectory.deleteRecursively();
+}
+
+SCENARIO("a resource that names no file is not a missing one", "[engine][resource][missing]")
+{
+    const auto baseDirectory = testOutputDirectory();
+
+    GIVEN("resource JSON without a path, and with an empty one") {
+        json noPath = { { "number_of_channels", 1 } };
+        json emptyPath = { { "relative_file_path", "" } };
+
+        THEN("reading its URL fails, so the project is reported unreadable") {
+            REQUIRE_THROWS(AudioResource::urlFromJson (noPath, baseDirectory));
+            REQUIRE_THROWS(AudioResource::urlFromJson (emptyPath, baseDirectory));
+        }
+    }
+
+    GIVEN("resource JSON naming a file that is not there") {
+        json gone = { { "relative_file_path", "Media/Audio/gone.wav" } };
+
+        THEN("its URL is where the file is expected") {
+            REQUIRE(AudioResource::urlFromJson (gone, baseDirectory).getLocalFile()
+                    == baseDirectory.getChildFile ("Media/Audio/gone.wav"));
+        }
+    }
 }

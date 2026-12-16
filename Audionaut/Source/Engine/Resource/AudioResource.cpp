@@ -206,16 +206,23 @@ bool AudioResource::writeToJson (json& output)
     return true;
 }
 
-void AudioResource::testUrl (const juce::URL& url)
+void AudioResource::relocate (const juce::URL& newUrl, std::shared_ptr<juce::AudioFormatReader> newReader)
 {
-    if (url.isLocalFile()) {
-        juce::File file = url.getLocalFile();
-        auto fin = std::make_unique<juce::FileInputStream> (file);
-        
-        if (!fin->openedOk()) {
-            throw std::runtime_error(file.getFullPathName().toStdString() + "\nError: " + fin->getStatus().getErrorMessage().toStdString());
-        }
-    }
+    jassert(newReader != nullptr);
+
+    url = newUrl;
+    audioFormatReader = newReader;
+    missing = (newReader == nullptr);
+
+    if (newReader != nullptr && newReader->sampleRate > 0.0)
+        setStoredFileInfo(static_cast<int>(newReader->numChannels),
+                          static_cast<double>(newReader->lengthInSamples) / newReader->sampleRate);
+}
+
+void AudioResource::setStoredFileInfo (int numberOfChannels, double fileLengthInSeconds)
+{
+    numChannels = numberOfChannels;
+    lengthInSeconds = fileLengthInSeconds;
 }
 
 const juce::URL AudioResource::urlFromJson (json& input, const juce::File& baseDirectory)
@@ -225,9 +232,12 @@ const juce::URL AudioResource::urlFromJson (json& input, const juce::File& baseD
     // relative path is always a local file
     if (input.contains("relative_file_path")) {
         juce::String relPath = input["relative_file_path"].template get<std::string>();
-        filePath = baseDirectory.getChildFile(relPath).getFullPathName();
-        if (File(filePath).existsAsFile())
-            return URL(File(filePath));
+        // an empty path would resolve to the base directory itself
+        if (relPath.isNotEmpty()) {
+            filePath = baseDirectory.getChildFile(relPath).getFullPathName();
+            if (File(filePath).existsAsFile())
+                return URL(File(filePath));
+        }
     }
 
     if (input.contains("absolute_file_path")) {
@@ -242,12 +252,14 @@ const juce::URL AudioResource::urlFromJson (json& input, const juce::File& baseD
             filePath = absolutePath;
     }
 
+    // No file is named at all: there is nothing a missing resource could be
+    // known by or located as, so the project is not readable.
+    if (filePath.isEmpty())
+        throw std::runtime_error("An audio file of the project has no file path.");
+
     // the file is missing: the project still opens, and the resource keeps
     // the place the file is expected at until the user locates it
     std::cout << "warning: audio file does not exist: " << filePath << std::endl;
-
-    if (filePath.isEmpty())
-        return {};
 
     return URL(File(filePath));
 }

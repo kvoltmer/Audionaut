@@ -112,7 +112,7 @@ bool AudioResourceContainer::createTemporaryProjectDirectory(bool reset)
 bool AudioResourceContainer::isAudioFileCurrentlyLoaded(const juce::File audioFile) const
 {
     for (auto& iter : audioResources) {
-        if (iter.second->getUrl().getLocalFile() == audioFile) {
+        if (iter.second->getLocalFile() == audioFile) {
             return true;
         }
     }
@@ -157,6 +157,10 @@ void AudioResourceContainer::changeAudioFilePaths(const juce::File newPath)
 {
     for (auto &itr : audioResources) {
         auto resource = itr.second;
+        // the placeholder of a recording names no file yet
+        if (! resource->getUrl().isLocalFile())
+            continue;
+
         auto fileName = resource->getUrl().getLocalFile().getFileName();
         auto newFile = File(newPath.getFullPathName() + File::getSeparatorString() + fileName);
         // a missing file was not there to be copied; it is expected in the new place now

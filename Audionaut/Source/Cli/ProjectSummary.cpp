@@ -149,7 +149,7 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
 
                 auto files = nlohmann::json::array();
                 for (auto& resource : region->getAudioResources())
-                    files.push_back (resource->getUrl().getLocalFile().getFileName().toStdString());
+                    files.push_back (resource->getLocalFile().getFileName().toStdString());
                 clipJson["files"] = files;
             }
 
