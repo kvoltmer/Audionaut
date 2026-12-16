@@ -246,6 +246,25 @@ Goal: the screen reader says what the transport does, and the position on reques
   `juce::AccessibilityHandler::postAnnouncement`, and takes a replaceable sink
   (used by the tests, and the one place to change if the Windows voice turns
   out to be unacceptable). `Submodules/JUCE` is not touched.
+- **Fallback if the Windows voice is not good enough** (not built unless the NVDA
+  test says so; both sit behind `announce` and need no JUCE patch as far as checked):
+  1. *NVDA Controller Client*, a small DLL from NV Access (LGPL 2.1, loaded at
+     run time, shipped next to the Windows build):
+     `nvdaController_testIfRunning`, `nvdaController_speakText`,
+     `nvdaController_cancelSpeech`, `nvdaController_brailleMessage`. The text is
+     spoken by NVDA's own voice and shown in braille. When NVDA is not running
+     `announce` falls back to `postAnnouncement`. NVDA only: nothing changes for
+     JAWS or Narrator. Its readme asks callers not to speak while Windows is
+     locked or on the secure screen.
+  2. *UIA notification events* (`UiaRaiseNotificationEvent`, Windows 10 1709 and
+     later), read by the screen reader that is running - Narrator, and NVDA and
+     JAWS as far as known, to be confirmed in a test. Needs the native UIA
+     provider of a component; whether JUCE's
+     `AccessibilityHandler::getNativeImplementation()` gives a usable one without
+     a patch is not checked yet. The one to look at if JAWS matters.
+
+  NVDA's own Developer Guide covers add-ons and app modules, which users would have
+  to install - not planned.
 - **`Interface/Accessibility/TransportAnnouncer`**, owned by `MainComponent`:
   compares `PlayListScheduler::isPlaying / isRecording / isRecordingArmed` and
   `getTransportLoop()->isLoopActive()` from the existing 60 Hz header timer and
@@ -320,8 +339,9 @@ with focus on the window.
 ## Open questions
 
 - Is the separate Windows voice acceptable for announcements, or must they come from the
-  screen reader itself (which needs a change in JUCE or a workaround)? The feedback so far
-  says it is a problem; a tester's own answer is still wanted.
+  screen reader itself? The feedback so far says it is a problem; a tester's own answer is
+  still wanted. The two ways to do the latter without a JUCE patch are listed as the
+  fallback in slice 4.
 - Are the proposed keys in slice 5 free of clashes with NVDA's own commands?
 - Is F6 / Shift+F6 the right way to jump between panels for screen-reader users?
 - Should mute, solo and volume changes made by shortcut be announced briefly?
