@@ -137,24 +137,15 @@ void AudioClipView::refreshSegments()
 
 void AudioClipView::setPlayListItem(std::shared_ptr<audium::PlayListItem> item, bool volumeControlVisible)
 {
+    if (item != playListItem)
+        volumeEdit.finish();   // a step a key left open belongs to the clip shown until now
+
     playListItem = item;
 
     fadeInOutView->setPlayListItem(item);
 
     refreshSegments();
 
-    volumeSlider->onValueChange = [this] {
-        playListItem->getDynamics().setGain(channelNumber, Decibels::decibelsToGain(volumeSlider->getValue()), true);
-        this->audiumEngine->getAudioTrackContainer()->sendActionMessage(audium::updateArrangementAction);
-    };
-    volumeSlider->onDragStart = [this] {
-        playListItem->onDragStart();
-    };
-    
-    volumeSlider->onDragEnd = [this] {
-        playListItem->onDragEnd();
-    };
-    
     volumeSlider->setVisible(volumeControlVisible);
 }
 

@@ -21,6 +21,7 @@
 #include "Engine/Analysis/AnalysisProvider.h"
 #include "Engine/AutoEdit/AutoEdit.h"
 #include "Interface/Controls/AutoEditOverlayControl.h"
+#include "Interface/Controls/UndoableSliderEdit.h"
 #include "Interface/Dialogs/ExportAudioDialog.h"
 #include "Interface/Dialogs/NewAudioTrackDialog.h"
 #include "Interface/Dialogs/AssembleDialog.h"
@@ -342,12 +343,15 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
         // when it opens, so the label is current.
         { StandardApplicationCommandIDs::undo, TRANS ("Undo"), TRANS ("Undo"), CommandCategories::editing,
           { KeyPress ('z', cmd, 0) },
-          [this] { return getEngine()->getUndoManager()->canUndo(); }, {},
+          [this] { return audium::UndoableSliderEdit::anyOpen() || getEngine()->getUndoManager()->canUndo(); }, {},
           [this] {
               const auto step = getEngine()->getUndoManager()->getUndoDescription();
               return step.isEmpty() ? TRANS ("Undo") : TRANS ("Undo") + " " + step;
           },
-          [this] { getEngine()->getUndoManager()->undo(); } },
+          [this] {
+              audium::UndoableSliderEdit::finishAll();   // a slider moved by key is a step first, the one this takes back
+              getEngine()->getUndoManager()->undo();
+          } },
         { StandardApplicationCommandIDs::redo, TRANS ("Redo"), TRANS ("Redo"), CommandCategories::editing,
           { KeyPress ('z', cmd | shift, 0) },
           [this] { return getEngine()->getUndoManager()->canRedo(); }, {},
@@ -355,7 +359,10 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
               const auto step = getEngine()->getUndoManager()->getRedoDescription();
               return step.isEmpty() ? TRANS ("Redo") : TRANS ("Redo") + " " + step;
           },
-          [this] { getEngine()->getUndoManager()->redo(); } },
+          [this] {
+              audium::UndoableSliderEdit::finishAll();
+              getEngine()->getUndoManager()->redo();
+          } },
         { StandardApplicationCommandIDs::cut, TRANS ("Cut"), String(), CommandCategories::editing,
           { KeyPress ('x', cmd, 0) },
           [this] { return anythingSelected(); }, {}, {},

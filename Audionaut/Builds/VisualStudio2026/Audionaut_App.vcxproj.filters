@@ -5658,6 +5658,9 @@
     <ClInclude Include="..\..\Source\Interface\Controls\SliderControl.h">
       <Filter>Audionaut\Source\Interface\Controls</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Controls\UndoableSliderEdit.h">
+      <Filter>Audionaut\Source\Interface\Controls</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Controls\DefaultLabel.h">
       <Filter>Audionaut\Source\Interface\Controls</Filter>
     </ClInclude>

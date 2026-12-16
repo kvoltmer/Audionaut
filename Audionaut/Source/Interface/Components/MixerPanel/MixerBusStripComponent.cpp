@@ -72,16 +72,17 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
     pan.setRotaryParameters (AudiumLookAndFeel::dialStartAngle, AudiumLookAndFeel::dialEndAngle, true);
     pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     pan.setMouseDragSensitivity (120);
-    pan.onDragStart = [this] { beginValueEdit(); };
-    pan.onValueChange = [this]
-    {
-        const auto value = static_cast<float> (pan.getValue());
-        if (isMaster())
-            context.container().setMasterPan (value);
-        else if (auto b = bus())
-            b->setPan (value);
-    };
-    pan.onDragEnd = [this] { endValueEdit (isMaster() ? "Set Master Pan" : "Set Aux Pan"); };
+    panEdit.attach (pan, {
+        [this] { beginValueEdit(); },
+        [this]
+        {
+            const auto value = static_cast<float> (pan.getValue());
+            if (isMaster())
+                context.container().setMasterPan (value);
+            else if (auto b = bus())
+                b->setPan (value);
+        },
+        [this] { endValueEdit (isMaster() ? "Set Master Pan" : "Set Aux Pan"); } });
 
     // "Pan" over the dial, captioned as a channel's pan
     panRoom.addAndMakeVisible (pan);
@@ -116,6 +117,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
     mute.setColour (juce::TextButton::buttonOnColourId, findColour (audium::muteColourId));
     solo.onClick = [this]
     {
+        audium::UndoableSliderEdit::finishAll();   // a key's step on a slider first: the strip holds one edit's start values
         beginValueEdit();
         if (auto b = bus())
             b->setSolo (solo.getToggleState());
@@ -123,6 +125,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
     };
     mute.onClick = [this]
     {
+        audium::UndoableSliderEdit::finishAll();
         beginValueEdit();
         if (isMaster())
             context.container().setMasterMute (mute.getToggleState());
@@ -133,26 +136,25 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
 
     AudiumLookAndFeel::configureFaderSlider (&fader);
     fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    fader.onDragStart = [this] { beginValueEdit(); };
-    fader.onValueChange = [this]
-    {
-        const auto gain = juce::Decibels::decibelsToGain (static_cast<float> (fader.getValue()),
-                                                          static_cast<float> (AudiumLookAndFeel::FaderTaper::minimumDecibels));
-        if (isMaster())
-            context.container().setMasterGain (gain);
-        else if (auto b = bus())
-            b->setGain (gain);
-        readout.refresh();
-    };
-    fader.onDragEnd = [this] { endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain"); };
+    faderEdit.attach (fader, {
+        [this] { beginValueEdit(); },
+        [this]
+        {
+            const auto gain = juce::Decibels::decibelsToGain (static_cast<float> (fader.getValue()),
+                                                              static_cast<float> (AudiumLookAndFeel::FaderTaper::minimumDecibels));
+            if (isMaster())
+                context.container().setMasterGain (gain);
+            else if (auto b = bus())
+                b->setGain (gain);
+            readout.refresh();
+        },
+        [this] { endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain"); } });
     addAndMakeVisible (fader);
 
     // a level typed into the readout is one undo step, as a fader drag
     readout.onEdit = [this] (double decibels)
     {
-        beginValueEdit();
-        fader.setValue (decibels, juce::sendNotificationSync);
-        endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain");
+        faderEdit.asOneStep ([&] { fader.setValue (decibels, juce::sendNotificationSync); });
     };
     addAndMakeVisible (readout);
 
