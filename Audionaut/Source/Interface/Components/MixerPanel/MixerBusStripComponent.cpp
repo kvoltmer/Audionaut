@@ -216,6 +216,7 @@ void MixerBusStripComponent::refresh()
     titles::set (solo,  titles::solo() + ", " + busName());
     titles::set (mute,  titles::mute() + ", " + busName());
     titles::set (fader, titles::volume() + ", " + busName());
+    titles::set (readout, titles::volume() + ", " + busName());
 
     const auto minimum = static_cast<float> (AudiumLookAndFeel::FaderTaper::minimumDecibels);
     if (isMaster()) {

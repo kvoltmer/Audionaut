@@ -23,6 +23,9 @@ public:
     void paint (juce::Graphics& g) override;
     void resized() override;
 
+    /// A value a screen reader can ask for, "42 %", under the meter's title ("Audio processing load" without one).
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
+
     /** Feed the meter from the UI timer.
         @param load  smoothed load, 1.0 == 100% of the callback budget
         @param peak  worst callback since the last call, same scale */

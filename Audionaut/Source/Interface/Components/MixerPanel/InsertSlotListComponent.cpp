@@ -10,6 +10,7 @@
 #include "Interface/ColourIds.h"
 #include "Interface/Controls/LevelMeter.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 
 using namespace audium;
 
@@ -128,6 +129,28 @@ public:
         setTooltip (problem.isNotEmpty() ? juce::String (slot->getEffect().getType().name) + ": " + problem
                                          : juce::String (slot->getEffect().getType().name));
         repaint();
+        audium::accessibleControls::titleChanged (*this);
+    }
+
+    /// "Insert 2, EQ3, bypassed": the place in the chain, the effect, and what the dimmed name and the marker say to the eye.
+    juce::String spokenTitle() const
+    {
+        auto title = TRANS ("Insert") + " " + juce::String (index + 1) + ", " + juce::String (slot->getEffect().getType().name);
+        if (! slot->isEnabled())
+            title += ", " + TRANS ("bypassed");
+        if (problem.isNotEmpty())
+            title += ", " + problem;
+        return title;
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        // the row's controls show under the mouse only: the press is the click on the name, the editor,
+        // and the menu holds the rest
+        return audium::accessibleControls::makeButton (*this, {
+            [this] { return spokenTitle(); },
+            [this] { if (! isNotLoaded()) toggleEditor(); },
+            [this] { showSlotMenu(); } });
     }
 
     void paint (juce::Graphics& g) override
@@ -216,11 +239,11 @@ public:
                 InsertChainActions::setEnabled (owner.context, owner.address, index, ! slot->isEnabled());
                 break;
             case Zone::replace:
-                InsertChainActions::slotMenu (owner.context, owner.address, index).showMenuAsync (MixerContext::menuOptions (this));
+                showSlotMenu();
                 break;
             case Zone::edit:
             case Zone::none:
-                owner.context.toggleEditor (owner.address, slot, InsertChainActions::editorTitle (owner.context, owner.address, index));
+                toggleEditor();
                 break;
             case Zone::name:
                 break;
@@ -228,6 +251,16 @@ public:
     }
 
 private:
+    void toggleEditor()
+    {
+        owner.context.toggleEditor (owner.address, slot, InsertChainActions::editorTitle (owner.context, owner.address, index));
+    }
+
+    void showSlotMenu()
+    {
+        InsertChainActions::slotMenu (owner.context, owner.address, index).showMenuAsync (MixerContext::menuOptions (this));
+    }
+
     enum class Zone { none, bypass, edit, replace, name };   ///< name: beside the menu of a plugin that is not loaded, no control
 
     /// The outer controls are as wide as the row allows, the editor's takes what is left between them.
@@ -393,8 +426,22 @@ public:
 
     void mouseUp (const juce::MouseEvent& e) override
     {
-        if (! pressedOnMenu || e.mods.isPopupMenu() || ! contains (e.getPosition()))
-            return;
+        if (pressedOnMenu && ! e.mods.isPopupMenu() && contains (e.getPosition()))
+            showMenu();
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        // all the row does is its menu, which removes it
+        return audium::accessibleControls::makeButton (*this, {
+            [this] { return name + ", " + TRANS ("plugin missing"); },
+            [this] { showMenu(); },
+            [this] { showMenu(); },
+            [this] { return getTooltip(); } });
+    }
+
+    void showMenu()
+    {
         juce::PopupMenu menu;
         menu.addItem (TRANS ("Remove"), [ctx = owner.context, chainAddress = owner.address, at = position]
         {
@@ -429,7 +476,15 @@ public:
         g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 2.0f);
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent&) override { showTypesMenu(); }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return audium::accessibleControls::makeButton (*this, { [] { return TRANS ("Add an insert"); },
+                                                                [this] { showTypesMenu(); } });
+    }
+
+    void showTypesMenu()
     {
         auto ctx = owner.context;
         auto chainAddress = owner.address;

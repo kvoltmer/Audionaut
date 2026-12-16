@@ -5,6 +5,7 @@
 
 #include "LoadMeter.h"
 #include "LevelMeter.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 
 using namespace juce;
 
@@ -15,6 +16,14 @@ LoadMeter::LoadMeter()
 
 LoadMeter::~LoadMeter()
 {
+}
+
+std::unique_ptr<AccessibilityHandler> LoadMeter::createAccessibilityHandler()
+{
+    // the load changes slowly enough to be asked for, unlike a level: nothing is announced, the value is there to be read
+    return audium::accessibleControls::makeReadOnlyValue (*this, AccessibilityRole::progressBar,
+        [this] { return getTitle().isNotEmpty() ? getTitle() : TRANS ("Audio processing load"); },
+        [this] { return String (roundToInt (displayLoad * 100.0f)) + " %"; });
 }
 
 Rectangle<int> LoadMeter::getBarBounds() const

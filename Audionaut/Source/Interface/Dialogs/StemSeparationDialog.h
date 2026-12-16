@@ -132,6 +132,7 @@ private:
                 height = 1 + random.nextInt (rows);
 
             setSize (380, rows * lineHeight + lineHeight);
+            setAccessible (false);   // the progress is in the window's bar and message
             startTimerHz (8);
         }
 

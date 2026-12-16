@@ -16,6 +16,7 @@ public:
     ChannelsHeaderComponent(std::shared_ptr<audium::AudiumEngine> audiumEngine) :
         audiumEngine(audiumEngine)
     {
+        setAccessible (false);   // an empty bar, nothing to read or work
     }
 
     ~ChannelsHeaderComponent() override

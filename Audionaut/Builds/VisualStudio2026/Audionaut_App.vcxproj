@@ -3688,6 +3688,7 @@
     <ClInclude Include="..\..\Source\Interface\Dialogs\NewRegionDialog.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\SettingsDialog.h"/>
     <ClInclude Include="..\..\Source\Interface\ColourIds.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleControls.h"/>
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h"/>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\SnapToGridHandler.h"/>
