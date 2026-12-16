@@ -258,10 +258,23 @@ Goal: the screen reader says what the transport does, and the position on reques
      locked or on the secure screen.
   2. *UIA notification events* (`UiaRaiseNotificationEvent`, Windows 10 1709 and
      later), read by the screen reader that is running - Narrator, and NVDA and
-     JAWS as far as known, to be confirmed in a test. Needs the native UIA
-     provider of a component; whether JUCE's
-     `AccessibilityHandler::getNativeImplementation()` gives a usable one without
-     a patch is not checked yet. The one to look at if JAWS matters.
+     JAWS as far as known, to be confirmed in a test. The one to look at if JAWS
+     matters. The event is raised on a UIA provider, and JUCE does not load the
+     function, so it is looked up in `UIAutomationCore.dll` at run time. Two
+     ways to get a provider, read from the JUCE 9.0.2 source and not yet run on
+     Windows:
+     - *An own minimal provider (preferred):* a hidden child window of the main
+       window that answers `WM_GETOBJECT` with a small
+       `IRawElementProviderSimple` of ours; the notifications are raised on it.
+       About 100 lines of Windows-only code, no JUCE internals. OSARA, the
+       accessibility extension for REAPER, is believed to work this way; its
+       source is to be read before building.
+     - *JUCE's provider (not recommended):*
+       `AccessibilityHandler::getNativeImplementation()` does return a real
+       provider, the one JUCE itself raises its events on, but the method is
+       marked internal and its class is only forward-declared in the public
+       headers. Using it means a `reinterpret_cast` to `IUnknown*` that relies
+       on the class layout and breaks without a compile error if JUCE changes it.
 
   NVDA's own Developer Guide covers add-ons and app modules, which users would have
   to install - not planned.
