@@ -22,6 +22,7 @@ public:
                            std::shared_ptr<AudioResourceContainer> audioResourceContainer_,
                            std::shared_ptr<TransportLoop> transportLoop_,
                            std::shared_ptr<PlayListScheduler> playListScheduler_);
+    ~RecordingActionHandler();
 
     void onRecordingStarted();
     void onRecordingFinished();

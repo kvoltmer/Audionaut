@@ -30,6 +30,19 @@ RecordingActionHandler::RecordingActionHandler(std::shared_ptr<AudioTrackContain
     playListScheduler->onRecordingStoppedFunction = [this] { onRecordingFinished(); };
 }
 
+RecordingActionHandler::~RecordingActionHandler()
+{
+    // the scheduler and the loop outlive this: a stop on the way out must not call back in here
+    playListScheduler->onRecordingStartedFunction = nullptr;
+    playListScheduler->onRecordingStoppedFunction = nullptr;
+
+#if AUDIONAUT_HEADLESS
+    transportLoop->onLoopEnteredFunction        = nullptr;
+    transportLoop->onLoopActionFunction         = nullptr;
+    transportLoop->onPlayListItemUpdateFunction = nullptr;
+#endif
+}
+
 void RecordingActionHandler::onRecordingStarted()
 {
     for (auto track : audioTrackContainer->getAudioTracks()) {
@@ -64,12 +77,14 @@ void RecordingActionHandler::onRecordingStarted()
 
 void RecordingActionHandler::onRecordingFinished()
 {
-    // the last word on the clips' lengths: what was recorded since the last
-    // update is in the files, and would stay outside the clips
-    updateRecordingItemLengths();
-
     auto context = audium::seconds;
     audioResourceContainer->onRecordingFinished();
+
+    // The last word on the clips' lengths: what was recorded since the last
+    // update is in the files, and would stay outside the clips. After the
+    // files are loaded - a finished take's length is its file's, also when
+    // its recorder went with the channel's record button.
+    updateRecordingItemLengths();
 
     auto loopRange = transportLoop->getLoopPositionRange(context);
     
