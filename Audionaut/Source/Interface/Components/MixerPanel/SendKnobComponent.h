@@ -23,7 +23,7 @@
  * to silence, the default. Right-click: pre-fader, mute, remove.
  *
  * Undo: a drag is one step from the values before to the values after (the
- * level moves live meanwhile), an arrow key's change is one step, the toggles and the removal are one step each.
+ * level moves live meanwhile), the toggles and the removal are one step each.
  * A click that moves nothing is no step and leaves no send behind.
  */
 class SendKnobComponent : public juce::Component,
@@ -51,7 +51,7 @@ public:
         knob.getProperties().set (AudiumLookAndFeel::dialArcFromProperty, 0.0);
         knob.getProperties().set (AudiumLookAndFeel::dialMarkProperty, 0.0);   // the mark at the default, silence
         knob.onDragStart = [this] { dragStarted(); };
-        knob.onValueChange = [this] { valueChanged(); };
+        knob.onValueChange = [this] { dragged(); };
         knob.onDragEnd = [this] { dragEnded(); };
         addAndMakeVisible (knob);
 
@@ -194,18 +194,6 @@ private:
         dragging = true;
         auto state = sendState();
         valuesAtDragStart = state != nullptr ? audium::UndoableSendAction::Values::of (*state) : audium::UndoableSendAction::Values();   // no send yet: silence
-    }
-
-    /// An arrow key changes the value with no drag around it: that change is a whole step of its own.
-    void valueChanged()
-    {
-        if (dragging) {
-            dragged();
-            return;
-        }
-        dragStarted();
-        dragged();
-        dragEnded();
     }
 
     void dragged()

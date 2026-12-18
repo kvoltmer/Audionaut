@@ -388,46 +388,48 @@ public:
         }
     }
 
-    // kvo: where a row stands in the content, top to bottom, from the model's own row heights
-    Range<int> getRowExtent (const int row) const
-    {
-        auto* m = owner.getModel();
-        if (m == nullptr || ! isPositiveAndBelow (row, owner.totalItems))
-            return {};
-
-        auto top = 0;
-        for (auto r = 0; r < row; ++r)
-            top += m->getRowHeight (r);
-
-        return { top, top + m->getRowHeight (row) };
-    }
-
-    void selectRow (const int row, const bool dontScroll)
+    void selectRow (const int row, const int rowH, const bool dontScroll,
+                    const int lastSelectedRow, const int totalRows, const bool isMouseClick)
     {
         hasUpdated = false;
 
-        if (! dontScroll)
-            scrollToEnsureRowIsOnscreen (row);
+        if (row < firstWholeIndex && ! dontScroll)
+        {
+            setViewPosition (getViewPositionX(), row * rowH);
+        }
+        else if (row >= lastWholeIndex && ! dontScroll)
+        {
+            const int rowsOnScreen = lastWholeIndex - firstWholeIndex;
+
+            if (row >= lastSelectedRow + rowsOnScreen
+                 && rowsOnScreen < totalRows - 1
+                 && ! isMouseClick)
+            {
+                setViewPosition (getViewPositionX(),
+                                 jlimit (0, jmax (0, totalRows - rowsOnScreen), row) * rowH);
+            }
+            else
+            {
+                setViewPosition (getViewPositionX(),
+                                 jmax (0, (row  + 1) * rowH - getMaximumVisibleHeight()));
+            }
+        }
 
         if (! hasUpdated)
             updateContents();
     }
 
-    // kvo: scrolls no further than the row needs to be seen whole; a row that is, stays where it is.
-    // One taller than the view shows its top.
-    void scrollToEnsureRowIsOnscreen (const int row)
+    void scrollToEnsureRowIsOnscreen (const int row, const int rowH)
     {
-        const auto extent = getRowExtent (row);
-        if (extent.isEmpty())
-            return;
-
-        const auto viewTop = getViewPositionY();
-        const auto viewHeight = getMaximumVisibleHeight();
-
-        if (extent.getStart() < viewTop)
-            setViewPosition (getViewPositionX(), extent.getStart());
-        else if (extent.getEnd() > viewTop + viewHeight)
-            setViewPosition (getViewPositionX(), jmin (extent.getStart(), extent.getEnd() - viewHeight));
+        if (row < firstWholeIndex)
+        {
+            setViewPosition (getViewPositionX(), row * rowH);
+        }
+        else if (row >= lastWholeIndex)
+        {
+            setViewPosition (getViewPositionX(),
+                             jmax (0, (row  + 1) * rowH - getMaximumVisibleHeight()));
+        }
     }
 
     void paint (Graphics& g) override
@@ -469,7 +471,7 @@ private:
 
     ListBox& owner;
     std::vector<std::unique_ptr<RowComponent>> rows;
-    int firstIndex = 0;
+    int firstIndex = 0, firstWholeIndex = 0, lastWholeIndex = 0;
     bool hasUpdated = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ListViewport)
@@ -636,8 +638,6 @@ void ListBox::selectRowInternal (const int row,
 {
     checkModelPtrIsValid();
 
-    ignoreUnused (isMouseClick);   // kvo: a click scrolls as a key does, no further than the row needs
-
     if (! multipleSelection)
         deselectOthersFirst = true;
 
@@ -654,7 +654,8 @@ void ListBox::selectRowInternal (const int row,
             if (getHeight() == 0 || getWidth() == 0)
                 dontScroll = true;
 
-            viewport->selectRow (row, dontScroll);
+            viewport->selectRow (row, getRowHeight(), dontScroll,
+                                 lastRowSelected, totalItems, isMouseClick);
 
             lastRowSelected = row;
             model->selectedRowsChanged (row);
@@ -854,31 +855,13 @@ int ListBox::getRowNumberOfComponent (const Component* const rowComponent) const
 
 Rectangle<int> ListBox::getRowPosition (int rowNumber, bool relativeToComponentTopLeft) const noexcept
 {
-    // kvo: rows have their own heights; a row past the last counts on at the list's row height
-    auto y = viewport->getY();
-    auto height = rowHeight;
-
-    if (auto* m = getModel())
-    {
-        const auto rowsBefore = jlimit (0, totalItems, rowNumber);
-        for (auto r = 0; r < rowsBefore; ++r)
-            y += m->getRowHeight (r);
-
-        y += rowHeight * (rowNumber - rowsBefore);
-
-        if (isPositiveAndBelow (rowNumber, totalItems))
-            height = m->getRowHeight (rowNumber);
-    }
-    else
-    {
-        y += rowHeight * rowNumber;
-    }
+    auto y = viewport->getY() + rowHeight * rowNumber;
 
     if (relativeToComponentTopLeft)
         y -= viewport->getViewPositionY();
 
     return { viewport->getX(), y,
-             viewport->getViewedComponent()->getWidth(), height };
+             viewport->getViewedComponent()->getWidth(), rowHeight };
 }
 
 void ListBox::setVerticalPosition (const double proportion)
@@ -904,38 +887,15 @@ int ListBox::getVisibleRowWidth() const noexcept
 
 void ListBox::scrollToEnsureRowIsOnscreen (const int row)
 {
-    viewport->scrollToEnsureRowIsOnscreen (row);
+    viewport->scrollToEnsureRowIsOnscreen (row, getRowHeight());
 }
 
 //==============================================================================
-// kvo: the row a page away from a row: as many rows on as fit the view with their own heights, one at least
-static int rowOnePageFrom (const ListBoxModel* model, const int totalItems, const int pageHeight, const int from, const bool down)
-{
-    const auto start = jlimit (0, jmax (0, totalItems - 1), from);
-    if (model == nullptr)
-        return start;
-
-    const auto step = down ? 1 : -1;
-    auto row = start;
-    auto travelled = 0;
-
-    for (auto next = start + step; isPositiveAndBelow (next, totalItems); next += step)
-    {
-        travelled += model->getRowHeight (next);
-        if (travelled > pageHeight && next != start + step)
-            break;
-
-        row = next;
-    }
-
-    return row;
-}
-
 bool ListBox::keyPressed (const KeyPress& key)
 {
     checkModelPtrIsValid();
 
-    const auto pageHeight = viewport->getMaximumVisibleHeight();
+    const int numVisibleRows = viewport->getHeight() / getRowHeight();
 
     const bool multiple = multipleSelection
                             && lastRowSelected >= 0
@@ -957,21 +917,17 @@ bool ListBox::keyPressed (const KeyPress& key)
     }
     else if (key.isKeyCode (KeyPress::pageUpKey))
     {
-        const auto target = rowOnePageFrom (getModel(), totalItems, pageHeight, lastRowSelected, false);
-
         if (multiple)
-            selectRangeOfRows (lastRowSelected, target);
+            selectRangeOfRows (lastRowSelected, lastRowSelected - numVisibleRows);
         else
-            selectRow (target);
+            selectRow (jmax (0, jmax (0, lastRowSelected) - numVisibleRows));
     }
     else if (key.isKeyCode (KeyPress::pageDownKey))
     {
-        const auto target = rowOnePageFrom (getModel(), totalItems, pageHeight, lastRowSelected, true);
-
         if (multiple)
-            selectRangeOfRows (lastRowSelected, target);
+            selectRangeOfRows (lastRowSelected, lastRowSelected + numVisibleRows);
         else
-            selectRow (target);
+            selectRow (jmin (totalItems - 1, jmax (0, lastRowSelected) + numVisibleRows));
     }
     else if (key.isKeyCode (KeyPress::homeKey))
     {
