@@ -168,14 +168,13 @@ public:
      * @param input The JSON object containing the URL data.
      * @return The created `juce::URL`.
      */
-    /** @param baseDirectory What a relative path resolves against (ProjectDirectories::getSerializationBaseDirectory). */
-    static const juce::URL urlFromJson (json& input, const juce::File& baseDirectory);
-    
     /**
-     * @brief Tests the validity of a URL.
-     * @param url The URL to test.
+     * @param baseDirectory What a relative path resolves against (ProjectDirectories::getSerializationBaseDirectory).
+     * A file that does not exist is no error: the URL returned is then where
+     * the project expects it, and the resource made from it is missing.
+     * @throws std::runtime_error when the JSON names no file at all.
      */
-    static void testUrl (const juce::URL& url);
+    static const juce::URL urlFromJson (json& input, const juce::File& baseDirectory);
     
     /**
      * @brief Retrieves the associated audio track.
@@ -201,8 +200,34 @@ public:
     std::shared_ptr<juce::AudioFormatReader> audioFormatReader;
     
     
-    bool isRecording() const { return audioFormatReader == nullptr; }
-    
+    /** A resource without a reader is the placeholder of a recording, unless its file is missing. */
+    bool isRecording() const { return audioFormatReader == nullptr && ! missing; }
+
+    /**
+     * @brief True when the project names a file for this resource that could
+     *        not be opened: gone from the disk, or not readable as audio.
+     *        The resource keeps its URL, channel mapping and stored length, so
+     *        regions and clips stay as they are and play silence until the
+     *        file is located (AudioTrackContainer::relocateAudioFile).
+     */
+    bool isMissing() const { return missing; }
+    void setMissing (bool shouldBeMissing) { missing = shouldBeMissing; }
+
+    /**
+     * @brief Makes the resource play another file: its URL and reader are
+     *        replaced, and it is missing no longer. Voices and thumbnails made
+     *        from the old file are not touched - the caller rebuilds them
+     *        (AudioTrackContainer::relocateAudioFile).
+     */
+    void relocate (const juce::URL& newUrl, std::shared_ptr<juce::AudioFormatReader> newReader);
+
+    /**
+     * @brief Channel count and length the resource reports while it has no
+     *        reader - what a missing file is known by. Read from the project;
+     *        set here for a resource made as the copy of another.
+     */
+    void setStoredFileInfo (int numberOfChannels, double fileLengthInSeconds);
+
     double getRecordedLength(audium::TimeContextType context) const;
     
 private:
@@ -240,6 +265,11 @@ private:
      * @brief The number of channels in the audio file.
      */
     int numChannels = 1;
+
+    /**
+     * @brief The file could not be opened when the resource was created.
+     */
+    bool missing = false;
 
 private:
     /**

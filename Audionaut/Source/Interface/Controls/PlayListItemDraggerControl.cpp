@@ -60,7 +60,7 @@ int PlayListItemDraggerControl::getAnalysisRemainingCount() const
 
     auto remaining = 0;
     for (const auto& resource : playListItem->getRegion()->getAudioResources())
-        if (resource != nullptr && ! resource->isRecording())
+        if (resource != nullptr && ! resource->isRecording() && ! resource->isMissing())
             remaining += analysisWorker->getRemainingCount(resource->getLocalFile());
 
     return remaining;
@@ -189,7 +189,7 @@ void PlayListItemDraggerControl::updateAnalysisPaintCache() const
     auto allMatch = true;
     for (const auto& resource : region->getAudioResources())
     {
-        if (resource == nullptr || resource->isRecording())
+        if (resource == nullptr || resource->isRecording() || resource->isMissing())
             continue;
 
         const auto audioFile = resource->getLocalFile();
@@ -384,7 +384,7 @@ void PlayListItemDraggerControl::shiftSelect()
 void PlayListItemDraggerControl::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu())
-        exportMenu.show (*this, audiumEngine, [this] { return playListItem; });
+        contextMenu.show (*this, audiumEngine, [this] { return playListItem; });
     
     // call base class
     DraggerControl::mouseDown(e);

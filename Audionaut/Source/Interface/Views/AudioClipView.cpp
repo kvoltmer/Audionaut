@@ -92,7 +92,7 @@ void AudioClipView::refreshSegments()
     if (analysisProvider == nullptr)
         return;
 
-    if (audioResource->isRecording())
+    if (audioResource->isRecording() || audioResource->isMissing())
         return;
     
     const auto audioFile = audioResource->getLocalFile();
