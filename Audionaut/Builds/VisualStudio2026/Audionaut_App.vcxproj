@@ -363,6 +363,7 @@
     <ClCompile Include="..\..\Source\Engine\AudiumEngine.cpp"/>
     <ClCompile Include="..\..\Source\Interface\LookAndFeel\AudiumLookAndFeel.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Dialogs\FloatingPanel.cpp"/>
+    <ClCompile Include="..\..\Source\Interface\Accessibility\KeyboardFocus.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Widgets\audium_ListBox.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Handlers\SnapToGridHandler.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Handlers\ZoomHandler.cpp"/>
@@ -3506,6 +3507,7 @@
     <ClInclude Include="..\..\Source\Cli\ProjectSummary.h"/>
     <ClInclude Include="..\..\Source\Application\AudiumMenuModel.h"/>
     <ClInclude Include="..\..\Source\Application\AudiumCommandIDs.h"/>
+    <ClInclude Include="..\..\Source\Application\AltKeyTap.h"/>
     <ClInclude Include="..\..\Source\Application\AudiumApplication.h"/>
     <ClInclude Include="..\..\Source\Application\AudiumMainWindow.h"/>
     <ClInclude Include="..\..\Source\Application\CrashReporter.h"/>
@@ -3689,6 +3691,10 @@
     <ClInclude Include="..\..\Source\Interface\Dialogs\NewRegionDialog.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\SettingsDialog.h"/>
     <ClInclude Include="..\..\Source\Interface\ColourIds.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleControls.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\KeyboardFocus.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\TransportAnnouncer.h"/>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\SnapToGridHandler.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\ZoomHandler.h"/>
@@ -3729,6 +3735,7 @@
     <ClInclude Include="..\..\Source\Interface\Models\ChannelSubGroupListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\AudioTrackListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListRows.h"/>
+    <ClInclude Include="..\..\Source\Interface\Models\RowNames.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxItem.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxModel.h"/>
     <ClInclude Include="..\..\Source\Interface\Models\RegionTableListBoxModel.h"/>

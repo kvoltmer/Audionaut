@@ -35,6 +35,7 @@ public:
         addAndMakeVisible (threadsLabel.get());
 
         threadsBox = std::make_unique<juce::ComboBox>();
+        threadsBox->setTitle (TRANS ("Processing threads"));
         threadsBox->addItem (TRANS ("Default") + " (" + juce::String (audium::RenderThreadPool::defaultNumWorkers() + 1) + ")", defaultItemId);
         for (auto threads = 1; threads <= maxThreads(); ++threads)
             threadsBox->addItem (juce::String (threads), threadsItemId (threads));

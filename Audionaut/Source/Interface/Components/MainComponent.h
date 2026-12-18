@@ -16,6 +16,8 @@ using namespace juce;
 class MiddlePanelComponent;
 class RightPanelComponent;
 class HeaderComponent;
+namespace audium::keyboardFocus { class FocusRing; }
+namespace audium { class TransportAnnouncer; }
 
 class MainComponent :   public juce::Component,
                         public juce::DragAndDropContainer,
@@ -42,6 +44,20 @@ public:
 
     void pageLeft();
     void pageRight();
+
+    //==============================================================================
+    // The keyboard's way through the window - see Interface/Accessibility/KeyboardFocus.h.
+
+    /// F6 / Shift+F6: the focus goes to the first control of the next (or previous) panel.
+    void focusPanel (bool forwards);
+
+    /// A Tab that no control used. With the focus in a panel JUCE moves it on, and this returns false; with it
+    /// on the window itself, where a start leaves it and Tab has nowhere to go, it enters the first panel
+    /// (Shift+Tab: the last) and this returns true.
+    bool tabPressed (bool forwards);
+
+    /// Says the play position, time and bar, for a screen reader's user - see TransportAnnouncer.
+    void announcePosition();
     
     void selectAll();
     void duplicate();
@@ -94,6 +110,8 @@ private:
     std::unique_ptr<RightPanelComponent> rightPanelComponent;
     std::unique_ptr<PanelResizerBar> rightPanelResizerBar;
     CollapsiblePanel rightPanel { minRightPanelWidth, defaultRightPanelWidth };
+    std::unique_ptr<audium::TransportAnnouncer> transportAnnouncer;   ///< says what the transport does, to a screen reader
+    std::unique_ptr<audium::keyboardFocus::FocusRing> focusRing;   ///< the outline of the focused control, after a key moved the focus
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

@@ -13,6 +13,7 @@
 #include "Interface/Controls/DraggerControl.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Widgets/audium_ListBox.h"
+#include "Interface/Models/RowNames.h"
 
 /**
  * One row per track, as tall as the track plus its dragger header - the
@@ -33,6 +34,14 @@ public:
     }
 
     void paintListBoxItem (int, juce::Graphics&, int, int, bool) override {}
+
+    juce::String getNameForRow (int rowNumber) override
+    {
+        if (auto track = audiumEngine->getAudioTrackContainer()->getAudioTrack (rowNumber))
+            return audium::rowNames::forTrack (*track);
+
+        return {};
+    }
 
     int getRowHeight (int rowNumber) const override
     {
@@ -77,6 +86,11 @@ public:
     }
 
     void paintListBoxItem (int, juce::Graphics&, int, int, bool) override {}
+
+    juce::String getNameForRow (int rowNumber) override
+    {
+        return audium::rowNames::forChannel (*audioTrack, rowNumber);
+    }
 
     int getRowHeight (int rowNumber) const override
     {

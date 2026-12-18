@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 
 #include "Interface/Components/MiddlePanel/ArrangementEditBaseComponent.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 class ArrangementComponent  : public ArrangementEditBaseComponent
 {
@@ -18,6 +19,7 @@ public:
     ArrangementComponent(std::shared_ptr<audium::AudiumEngine> audiumEngine, std::shared_ptr<ZoomHandler> zoomHandler) :
         tBase(audiumEngine, zoomHandler)
     {
+        audium::keyboardFocus::makeFocusPanel (*this, 3, TRANS ("Arrangement"));
     }
 
 private:

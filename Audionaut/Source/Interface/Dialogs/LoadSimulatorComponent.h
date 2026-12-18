@@ -135,9 +135,11 @@ private:
             row->share.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, rowHeight - 4);
             row->share.setTextValueSuffix (" %");
             row->share.setDoubleClickReturnValue (true, 0.0);
+            row->share.setTitle (TRANS ("Load") + ", " + track->getAudioTrackName());   // the name stands in a label beside it
             rows.addAndMakeVisible (row->share);
 
             row->bursty.setButtonText ("bursty");
+            row->bursty.setTitle (TRANS ("Bursty") + ", " + track->getAudioTrackName());
             rows.addAndMakeVisible (row->bursty);
 
             auto* rowPtr = row.get();

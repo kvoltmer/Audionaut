@@ -9,6 +9,7 @@
 #include "Engine/AudiumEngine.h"
 #include "Engine/AutoEdit/AutoEdit.h"
 #include "Interface/Components/MainComponent.h"
+#include "Application/AltKeyTap.h"
 
 class NewRegionDialog;
 class ExportAudioDialog;
@@ -35,6 +36,9 @@ public:
     void getAllCommands (Array <CommandID>& result) override;
     void getCommandInfo (CommandID commandID, ApplicationCommandInfo& result) override;
     bool perform (const InvocationInfo& info) override;
+
+    void modifierKeysChanged (const juce::ModifierKeys& modifiers) override;
+    bool keyPressed (const juce::KeyPress& key) override;
     
 private:
     // One entry per command: getAllCommands(), getCommandInfo() and perform()
@@ -101,6 +105,55 @@ private:
     // turns the loop on. Reachable from the Edit menu, Cmd+L and the
     // selection's context menu.
     void loopSelectedRange();
+
+    // Opens the first menu of the window's menu bar, from where the arrow
+    // keys reach every menu and item. Does nothing where the menu bar is the
+    // system's (macOS).
+    void openMenuBar();
+
+    // Keys and mouse presses that turn a held Alt into a modifier - see AltKeyTap.
+    struct AltTapSpoiler : public juce::KeyListener, public juce::MouseListener
+    {
+        explicit AltTapSpoiler (audium::AltKeyTap& tapToSpoil) : tap (tapToSpoil) {}
+
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override { tap.otherInput(); return false; }
+        void mouseDown (const juce::MouseEvent&) override { tap.otherInput(); }
+
+        audium::AltKeyTap& tap;
+    };
+
+    // The same for a key that the focused control uses itself (a letter typed with Alt in a name field, Alt and
+    // an arrow in a list): such a key never comes by the window, but a control's key listeners hear it before
+    // the control does. So this one listens at whatever has the focus, and tells the tap when the focus moves.
+    struct FocusedKeySpoiler : public juce::KeyListener, public juce::FocusChangeListener
+    {
+        explicit FocusedKeySpoiler (audium::AltKeyTap& tapToSpoil) : tap (tapToSpoil) {}
+        ~FocusedKeySpoiler() override { listenAt (nullptr); }
+
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override { tap.otherInput(); return false; }
+
+        void globalFocusChanged (juce::Component* focused) override
+        {
+            listenAt (focused);
+            tap.focusChanged (juce::ModifierKeys::getCurrentModifiersRealtime().isAltDown());
+        }
+
+        void listenAt (juce::Component* component)
+        {
+            if (watched != nullptr)
+                watched->removeKeyListener (this);
+            watched = component;
+            if (watched != nullptr)
+                watched->addKeyListener (this);
+        }
+
+        audium::AltKeyTap& tap;
+        juce::Component::SafePointer<juce::Component> watched;
+    };
+
+    audium::AltKeyTap altKeyTap;
+    AltTapSpoiler altTapSpoiler { altKeyTap };
+    FocusedKeySpoiler focusedKeySpoiler { altKeyTap };
 
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<MainComponent> mainComponent;

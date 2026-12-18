@@ -8,6 +8,8 @@
 #include "Interface/ColourIds.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
 #include "Engine/Playback/AudioBusInterface.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -71,6 +73,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
     pan.setRotaryParameters (AudiumLookAndFeel::dialStartAngle, AudiumLookAndFeel::dialEndAngle, true);
     pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     pan.setMouseDragSensitivity (120);
+    audium::keyboardFocus::makeKeyboardReachable (pan);
     pan.onDragStart = [this] { beginValueEdit(); };
     pan.onValueChange = [this]
     {
@@ -81,6 +84,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
             b->setPan (value);
     };
     pan.onDragEnd = [this] { endValueEdit (isMaster() ? "Set Master Pan" : "Set Aux Pan"); };
+    context.markKeyChangesUnsaved (pan);
 
     // "Pan" over the dial, captioned as a channel's pan
     panRoom.addAndMakeVisible (pan);
@@ -132,6 +136,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
 
     AudiumLookAndFeel::configureFaderSlider (&fader);
     fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    audium::keyboardFocus::makeKeyboardReachable (fader);
     fader.onDragStart = [this] { beginValueEdit(); };
     fader.onValueChange = [this]
     {
@@ -144,14 +149,15 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
         readout.refresh();
     };
     fader.onDragEnd = [this] { endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain"); };
+    context.markKeyChangesUnsaved (fader);
     addAndMakeVisible (fader);
 
     // a level typed into the readout is one undo step, as a fader drag
     readout.onEdit = [this] (double decibels)
     {
-        beginValueEdit();
+        fader.onDragStart();
         fader.setValue (decibels, juce::sendNotificationSync);
-        endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain");
+        fader.onDragEnd();
     };
     addAndMakeVisible (readout);
 
@@ -208,6 +214,14 @@ void MixerBusStripComponent::refresh()
 
     inserts->refresh();
     name->setText (busName(), juce::dontSendNotification);
+
+    // the controls of a bus, named with it: "Volume, Reverb", "Mute, Main"
+    namespace titles = audium::accessibleTitles;
+    titles::set (pan,   titles::pan() + ", " + busName());
+    titles::set (solo,  titles::solo() + ", " + busName());
+    titles::set (mute,  titles::mute() + ", " + busName());
+    titles::set (fader, titles::volume() + ", " + busName());
+    titles::set (readout, titles::volume() + ", " + busName());
 
     const auto minimum = static_cast<float> (AudiumLookAndFeel::FaderTaper::minimumDecibels);
     if (isMaster()) {

@@ -201,6 +201,9 @@ LevelMeter::LevelMeter(bool bVertical, bool bInverted) :
     m_iSpace(1)
 {
     m_pLevelComponent.reset (new LevelComponent());
+    // a level moves sixty times a second: nothing a screen reader could say of it
+    setAccessible (false);
+
     addAndMakeVisible(m_pLevelComponent.get());
     setInterceptsMouseClicks(false, false);
 }
@@ -381,6 +384,8 @@ StereoMeter::StereoMeter() :
     m_bVertical(false),
     m_bInverted(false)
 {
+    setAccessible (false);   // as its two meters
+
     m_pLevelMeter[0].reset (new LevelMeter(m_bVertical, m_bInverted));
     m_pLevelMeter[1].reset (new LevelMeter(m_bVertical, m_bInverted));
     addAndMakeVisible(m_pLevelMeter[0].get());

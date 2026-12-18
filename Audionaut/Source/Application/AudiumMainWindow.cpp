@@ -28,6 +28,7 @@
 #include "Engine/Separation/DemucsConfig.h"
 #include "Interface/Dialogs/AnalysisSettingsComponent.h"
 #include "Interface/Handlers/SnapToGridHandler.h"
+#include "Interface/Components/MixerPanel/MixerContext.h"
 
 using namespace audium;
 
@@ -98,6 +99,13 @@ AudiumMainWindow::AudiumMainWindow (juce::String name, std::shared_ptr<audium::A
     
     registerAllAppCommands();
     updateAppKeyMappings();
+
+#if ! JUCE_MAC
+    // a tap of Alt opens the menu bar - see modifierKeysChanged()
+    addKeyListener (&altTapSpoiler);
+    Desktop::getInstance().addGlobalMouseListener (&altTapSpoiler);
+    Desktop::getInstance().addFocusChangeListener (&focusedKeySpoiler);
+#endif
     
     
 #if JUCE_IOS || JUCE_ANDROID
@@ -127,8 +135,39 @@ AudiumMainWindow::~AudiumMainWindow()
 {
     AudiumApplication::getPreferences().setValue (PreferenceKeys::mainWindowState, getWindowStateAsString().toStdString());
 #if ! JUCE_MAC
+    Desktop::getInstance().removeFocusChangeListener (&focusedKeySpoiler);
+    focusedKeySpoiler.listenAt (nullptr);
+    Desktop::getInstance().removeGlobalMouseListener (&altTapSpoiler);
+    removeKeyListener (&altTapSpoiler);
     setMenuBar (nullptr);
 #endif
+}
+
+bool AudiumMainWindow::keyPressed (const KeyPress& key)
+{
+    // a Tab no control used comes by here before JUCE moves the focus on - which it cannot from the window itself
+    const auto mods = key.getModifiers();
+    if (key.isKeyCode (KeyPress::tabKey) && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown()
+        && mainComponent != nullptr && mainComponent->tabPressed (! mods.isShiftDown()))
+        return true;
+
+    return DocumentWindow::keyPressed (key);
+}
+
+void AudiumMainWindow::modifierKeysChanged (const ModifierKeys& modifiers)
+{
+#if ! JUCE_MAC
+    if (altKeyTap.modifiersChanged (modifiers))
+        openMenuBar();
+#else
+    ignoreUnused (modifiers);
+#endif
+}
+
+void AudiumMainWindow::openMenuBar()
+{
+    if (auto* bar = dynamic_cast<MenuBarComponent*> (getMenuBarComponent()))
+        bar->showMenu (0);
 }
 
 void AudiumMainWindow::closeButtonPressed()
@@ -161,10 +200,42 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress (' ', none, 0) }, {}, {}, {},
           [this] {
               if (auto scheduler = getEngine()->getPlayListScheduler()) {
-                  scheduler->isPlaying() ? scheduler->stopPlaying() : scheduler->startPlaying();
+                  if (scheduler->isPlaying())
+                      scheduler->stopPlaying();
+                  else
+                      scheduler->startTransport();
               }
               mainComponent->updateUI();
           } },
+        { CommandIDs::recordArm, "Record", "Arms recording: the next play records on the record-enabled tracks", CommandCategories::transport,
+          { KeyPress ('r', none, 0) },
+          {}, [this] { return getEngine()->getPlayListScheduler()->isRecordingArmed(); }, {},
+          [this] {
+              auto scheduler = getEngine()->getPlayListScheduler();
+              if (scheduler->isRecordingArmed())
+                  scheduler->disarmRecording();
+              else
+                  scheduler->armRecording();
+              mainComponent->updateUI();
+          } },
+        { CommandIDs::announcePosition, "Say Position", "Says the play position, time and bar, through the screen reader", CommandCategories::transport,
+          { KeyPress ('i', cmd, 0) }, {}, {}, {},
+          [this] { mainComponent->announcePosition(); } },
+        { CommandIDs::recordEnableSelectedTracks, "Record-Enable Selected Tracks", "Arms the channels of the selected tracks for recording, or disarms them", CommandCategories::transport,
+          { KeyPress ('r', shift, 0) },
+          [this] {
+              for (auto& track : getEngine()->getAudioTrackContainer()->getAudioTracks())
+                  if (track->isSelected())
+                      return true;
+              return false;
+          },
+          [this] {
+              for (auto& track : getEngine()->getAudioTrackContainer()->getAudioTracks())
+                  if (track->isSelected() && track->isRecordEnabled())
+                      return true;
+              return false;
+          }, {},
+          [this] { ChannelActions::toggleRecordEnabledOfSelectedTracks (getEngine()); } },
         { CommandIDs::loopSelection, "Loop Selection", "Sets the loop range to the selected range and turns the loop on", CommandCategories::transport,
           { KeyPress ('l', cmd, 0) },
           [regions] { return regions().anyRangeSelected(); }, {}, {},
@@ -281,6 +352,22 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress ('p', cmd | ModifierKeys::shiftModifier, 0) },
           {}, [this] { return mainComponent->isRightPanelVisible(); }, {},
           [this] { mainComponent->setRightPanelVisible (! mainComponent->isRightPanelVisible()); } },
+#if ! JUCE_MAC
+        // macOS has the system's menu bar and its own key for it
+        { CommandIDs::focusMenuBar, "Menu Bar", "Opens the menu bar for the keyboard", CommandCategories::general,
+          { KeyPress (KeyPress::F10Key, none, 0) },
+          {}, {}, {},
+          [this] { openMenuBar(); } },
+#endif
+        // the keyboard's way from panel to panel; Tab walks the controls of one
+        { CommandIDs::focusNextPanel, "Next Panel", "Moves the keyboard focus to the next panel of the window", CommandCategories::general,
+          { KeyPress (KeyPress::F6Key, none, 0) },
+          {}, {}, {},
+          [this] { mainComponent->focusPanel (true); } },
+        { CommandIDs::focusPreviousPanel, "Previous Panel", "Moves the keyboard focus to the previous panel of the window", CommandCategories::general,
+          { KeyPress (KeyPress::F6Key, ModifierKeys::shiftModifier, 0) },
+          {}, {}, {},
+          [this] { mainComponent->focusPanel (false); } },
 
         // The step's name follows the verb, as the undo history names it:
         // "Undo Move Clip", "Undo Agent: remove pauses". The menu is built

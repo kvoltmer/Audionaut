@@ -48,6 +48,34 @@ struct MixerContext
             store->markViewChanged();
     }
 
+    /// To call once a slider's onDragStart, onValueChange and onDragEnd are set. A drag, the wheel and a screen
+    /// reader's change come between drag start and drag end, which make their undo step. The arrow keys change the
+    /// value with neither, so no step stands for it: that change marks the project as having something to save.
+    void markKeyChangesUnsaved (juce::Slider& slider) const
+    {
+        auto bracketed = std::make_shared<bool> (false);
+        slider.onDragStart = [bracketed, start = std::move (slider.onDragStart)]
+        {
+            *bracketed = true;
+            if (start != nullptr)
+                start();
+        };
+        slider.onDragEnd = [bracketed, end = std::move (slider.onDragEnd)]
+        {
+            if (end != nullptr)
+                end();
+            *bracketed = false;
+        };
+        slider.onValueChange = [bracketed, engine = engine, change = std::move (slider.onValueChange)]
+        {
+            if (change != nullptr)
+                change();
+            if (! *bracketed)
+                if (auto store = engine->getProjectFileStore())
+                    store->markViewChanged();
+        };
+    }
+
     /// The chain an address names right now, nullptr once its owner is gone.
     audium::InsertChain* chain (const audium::InsertChainAddress& address) const { return address.resolve (container()); }
 
@@ -311,8 +339,11 @@ namespace ChannelActions
         return effectiveInput < currentDevice->getActiveInputChannels().countNumberOfSetBits();
     }
 
+    /** Arms or disarms a channel for recording, or with @p allChannels every
+        channel of its track, as one undo step. */
     inline void setRecordEnabled (const std::shared_ptr<audium::AudiumEngine>& engine,
-                                             const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool bEnabled)
+                                             const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool bEnabled,
+                                             bool allChannels)
     {
         auto& container = *engine->getAudioTrackContainer();
         auto stepRecorded = false;
@@ -322,7 +353,7 @@ namespace ChannelActions
             // Undo: store old state
             auto action = bEnabled ? std::make_unique<audium::UndoableContainerAction>(container, false) : nullptr;
 
-            if (ModifierKeys::currentModifiers.isShiftDown())
+            if (allChannels)
                 audioTrack->setRecordEnabled(-1, bEnabled);
             else
                 audioTrack->setRecordEnabled(channelNumber, bEnabled);
@@ -360,5 +391,81 @@ namespace ChannelActions
         // button the engine refused) re-reads the channel's state here
         if (! stepRecorded)
             container.sendActionMessage (audium::updateChannelsAction);
+    }
+
+    /** The record button of a channel: Shift arms every channel of the track. */
+    inline void setRecordEnabled (const std::shared_ptr<audium::AudiumEngine>& engine,
+                                             const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool bEnabled)
+    {
+        setRecordEnabled (engine, audioTrack, channelNumber, bEnabled, ModifierKeys::currentModifiers.isShiftDown());
+    }
+
+    /** The keyboard's way to the record buttons: arms the channels of the
+        selected tracks, or disarms them when one of them is armed already.
+        All the tracks are one undo step. Each channel is asked for its own
+        input, and one without is left unarmed; when no channel has one, a
+        single warning says so. @p inputAvailable stands in for the audio
+        device in the tests, which have none. */
+    inline void toggleRecordEnabledOfSelectedTracks (const std::shared_ptr<audium::AudiumEngine>& engine,
+                                                     std::function<bool (const std::shared_ptr<audium::AudioTrack>&, int)> inputAvailable = {})
+    {
+        if (inputAvailable == nullptr)
+            inputAvailable = [&engine] (const std::shared_ptr<audium::AudioTrack>& track, int channelNumber)
+            {
+                return audioInputAvailable (engine, track, channelNumber);
+            };
+
+        std::vector<std::shared_ptr<audium::AudioTrack>> selected;
+
+        for (auto& track : engine->getAudioTrackContainer()->getAudioTracks())
+            if (track->isSelected())
+                selected.push_back (track);
+
+        if (selected.empty())
+            return;
+
+        const auto arm = std::none_of (selected.begin(), selected.end(),
+                                       [] (const auto& track) { return track->isRecordEnabled(); });
+
+        auto& container = *engine->getAudioTrackContainer();
+        auto scheduler = engine->getPlayListScheduler();
+        const auto onTheFly = scheduler->isPlaying() && scheduler->isRecordingArmed();
+
+        // Undo: store old state. As with the record button, a disarm is no step.
+        auto action = arm ? std::make_unique<audium::UndoableContainerAction> (container, false) : nullptr;
+        auto changed = 0;
+
+        for (auto& track : selected)
+            for (int channelNumber = 0; channelNumber < track->getNumAudioTrackChannels(); ++channelNumber) {
+                if (track->isRecordEnabled (channelNumber) == arm || (arm && ! inputAvailable (track, channelNumber)))
+                    continue;
+
+                track->setRecordEnabled (channelNumber, arm);
+                ++changed;
+
+                // start or end the take on the fly, channel by channel
+                if (onTheFly) {
+                    if (arm)
+                        scheduler->startRecording (channelNumber + track->getChannelOffset());
+                    else
+                        scheduler->stopRecording (channelNumber + track->getChannelOffset());
+                }
+            }
+
+        if (action != nullptr && changed > 0) {
+            // Undo: store new state; applying it tells the views
+            action->storeNewState();
+            container.getUndoManager()->perform (action.release(), "Record");
+            container.getUndoManager()->beginNewTransaction();
+            return;
+        }
+
+        if (arm)
+            juce::NativeMessageBox::showMessageBoxAsync (MessageBoxIconType::WarningIcon,
+                                                         "No audio input available at these channels.",
+                                                         "Please check: Settings ... -> Audio Device Settings");
+
+        // no step, so no broadcast came from the container: the strips re-read the channels' state here
+        container.sendActionMessage (audium::updateChannelsAction);
     }
 }

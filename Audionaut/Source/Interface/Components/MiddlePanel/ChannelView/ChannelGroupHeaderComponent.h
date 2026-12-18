@@ -20,6 +20,8 @@
 
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Controls/AudiumLabel.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 #include "Interface/Dialogs/AnalysisSettingsComponent.h"
 
 /**
@@ -83,7 +85,13 @@ public:
     PaletteMenuItem (std::vector<juce::Colour> colours_, juce::Colour current_, std::function<void (juce::Colour)> onPick_)
         : juce::PopupMenu::CustomComponent (false), colours (std::move (colours_)), current (current_), onPick (std::move (onPick_))
     {
-        setRepaintsOnMouseActivity (true);
+        // a swatch is a component of its own, for a screen reader to name and press: the painting
+        // and the clicks stay here, and go through them
+        for (size_t i = 0; i < colours.size(); ++i) {
+            auto swatchComponent = std::make_unique<Swatch> (*this, static_cast<int> (i));
+            addAndMakeVisible (*swatchComponent);
+            swatches.push_back (std::move (swatchComponent));
+        }
     }
 
     void getIdealSize (int& width, int& height) override
@@ -92,7 +100,13 @@ public:
         height = margin + swatch + margin;
     }
 
-    void paint (juce::Graphics& g) override
+    void resized() override
+    {
+        for (size_t i = 0; i < swatches.size(); ++i)
+            swatches[i]->setBounds (swatchArea (static_cast<int> (i)).toNearestInt());
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
     {
         const auto hovered = swatchAt (getMouseXYRelative());
         for (size_t i = 0; i < colours.size(); ++i) {
@@ -106,18 +120,55 @@ public:
         }
     }
 
+    void mouseEnter (const juce::MouseEvent&) override   { repaint(); }
+    void mouseMove (const juce::MouseEvent&) override    { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override    { repaint(); }
+
     void mouseUp (const juce::MouseEvent& e) override
     {
-        const auto index = swatchAt (e.getPosition());
+        pick (swatchAt (e.getEventRelativeTo (this).getPosition()));
+    }
+
+    /// What a screen reader says for a swatch: the colours have no names, so its place in the row, and whether it is the one in use.
+    juce::String spokenName (int index) const
+    {
+        auto name = TRANS ("Colour") + " " + juce::String (index + 1) + " " + TRANS ("of") + " " + juce::String (static_cast<int> (colours.size()));
+        return colours[static_cast<size_t> (index)] == current ? name + ", " + TRANS ("current") : name;
+    }
+
+private:
+    static constexpr int swatch = 14, gap = 3, margin = 6;
+
+    /// One colour of the row. It paints nothing and passes its mouse events on: it is there to be named and pressed.
+    class Swatch : public juce::Component
+    {
+    public:
+        Swatch (PaletteMenuItem& owner_, int index_) : owner (owner_), index (index_)
+        {
+            addMouseListener (&owner, false);
+        }
+
+        ~Swatch() override { removeMouseListener (&owner); }
+
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+        {
+            return audium::accessibleControls::makeButton (*this, { [this] { return owner.spokenName (index); },
+                                                                    [this] { owner.pick (index); } });
+        }
+
+    private:
+        PaletteMenuItem& owner;
+        const int index;
+    };
+
+    void pick (int index)
+    {
         if (index < 0)
             return;
         // the pick runs once the menu is gone, as a plain item's action does
         juce::MessageManager::callAsync ([pick = onPick, colour = colours[static_cast<size_t> (index)]] { juce::NullCheckedInvocation::invoke (pick, colour); });
         triggerMenuItem();
     }
-
-private:
-    static constexpr int swatch = 14, gap = 3, margin = 6;
 
     juce::Rectangle<float> swatchArea (int index) const
     {
@@ -135,6 +186,7 @@ private:
     std::vector<juce::Colour> colours;
     juce::Colour current;
     std::function<void (juce::Colour)> onPick;
+    std::vector<std::unique_ptr<Swatch>> swatches;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PaletteMenuItem)
 };
@@ -222,6 +274,11 @@ public:
     {
         audioTrack = newAudioTrack;
         audioTrackNameLabel->setText (audioTrack->getAudioTrackName(), juce::dontSendNotification);
+
+        // two discs with a mark each: a screen reader gets what they do, and for which track
+        namespace titles = audium::accessibleTitles;
+        titles::set (minimizeButton, titles::forTrackControl (TRANS ("Fold"), *audioTrack));
+        titles::set (menuButton, titles::forTrackControl (TRANS ("Size and analysis menu"), *audioTrack));
         audioTrackNameLabel->setColour (juce::Label::textColourId, audioTrack->getViewState().getColour());
         audioTrackNameLabel->setColour (juce::TextEditor::textColourId, audioTrack->getViewState().getColour());
         audioTrackNameLabel->setColour (juce::Label::textWhenEditingColourId, audioTrack->getViewState().getColour());

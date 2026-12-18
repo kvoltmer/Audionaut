@@ -101,6 +101,18 @@ public:
         return playListItem->getRegion()->getName();
     }
 
+    /// "Clip Verse, 12 seconds, bar 7 beat 1": the region's name and where the clip starts.
+    juce::String getSpokenName() const override
+    {
+        if (playListItem == nullptr || playListItem->getRegion() == nullptr)
+            return TRANS ("Clip");
+
+        auto name = TRANS ("Clip") + " " + getLabelString();
+        if (auto tempoProvider = playListContainer->getTempoProvider())
+            name += ", " + tempoProvider->positionToSpokenString (playListItem->getAbsolutePositionRange (audium::clocks).getStart());
+        return name;
+    }
+
     const juce::String getLabelSuffix() const override;
 
     const juce::Colour getLabelColour() const override

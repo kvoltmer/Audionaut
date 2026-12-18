@@ -29,6 +29,7 @@ public:
     {
         setInterceptsMouseClicks (false, false);
         setPaintingIsUnclipped (false);
+        setAccessible (false);   // a mark on the timeline, nothing to read or work
     }
 
     void setFill (juce::Colour colour)

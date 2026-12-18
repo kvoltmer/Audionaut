@@ -314,7 +314,8 @@ public:
     /**
      * @brief Whether something that is saved with the project but is no
      *        edit changed since the project was opened or last saved: an
-     *        insert editor's window was moved, opened or closed. No undo
+     *        insert editor's window was moved, opened or closed, or a mixer
+     *        slider was changed with the arrow keys. No undo
      *        step stands for it, so the undo history does not show it.
      */
     bool hasViewChanges() const { return viewChanged; }

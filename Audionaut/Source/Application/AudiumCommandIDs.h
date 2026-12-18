@@ -33,6 +33,8 @@ namespace CommandIDs
         
         playStop                = 0x300050,
         loopSelection           = 0x300052,
+        recordArm               = 0x300053,
+        recordEnableSelectedTracks = 0x300054,
         
         createRegion            = 0x300060,
         autoEdit                = 0x300061,
@@ -58,6 +60,10 @@ namespace CommandIDs
         showAuxBuses            = 0x30007d,
         showRightPanel          = 0x30007e,
         showPluginManager       = 0x30007f,
+        focusMenuBar            = 0x300080,   // builds with a menu bar in the window only
+        focusNextPanel          = 0x300081,
+        focusPreviousPanel      = 0x300082,
+        announcePosition        = 0x300083,
         
         createAudioTrack     = 0x300085,
         createAuxBus         = 0x300086,

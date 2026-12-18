@@ -119,6 +119,9 @@
     <Filter Include="Audionaut\Source\Interface\Dialogs">
       <UniqueIdentifier>{9BB2DCA1-3736-5B78-696C-3FE1A28341BD}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Audionaut\Source\Interface\Accessibility">
+      <UniqueIdentifier>{06BC302E-C72C-82C7-C2E7-015515997D93}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Audionaut\Source\Interface\Widgets">
       <UniqueIdentifier>{615FD76A-BFC2-2550-E2F2-B5A4059B6251}</UniqueIdentifier>
     </Filter>
@@ -1473,6 +1476,9 @@
     </ClCompile>
     <ClCompile Include="..\..\Source\Interface\Dialogs\FloatingPanel_mac.mm">
       <Filter>Audionaut\Source\Interface\Dialogs</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\Source\Interface\Accessibility\KeyboardFocus.cpp">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Interface\Widgets\audium_ListBox.cpp">
       <Filter>Audionaut\Source\Interface\Widgets</Filter>
@@ -4947,6 +4953,9 @@
     <ClInclude Include="..\..\Source\Application\AudiumCommandIDs.h">
       <Filter>Audionaut\Source\Application</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Application\AltKeyTap.h">
+      <Filter>Audionaut\Source\Application</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Application\AudiumApplication.h">
       <Filter>Audionaut\Source\Application</Filter>
     </ClInclude>
@@ -5496,6 +5505,18 @@
     <ClInclude Include="..\..\Source\Interface\ColourIds.h">
       <Filter>Audionaut\Source\Interface</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleControls.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\KeyboardFocus.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\TransportAnnouncer.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h">
       <Filter>Audionaut\Source\Interface\Widgets</Filter>
     </ClInclude>
@@ -5614,6 +5635,9 @@
       <Filter>Audionaut\Source\Interface\Models</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListRows.h">
+      <Filter>Audionaut\Source\Interface\Models</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Models\RowNames.h">
       <Filter>Audionaut\Source\Interface\Models</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Models\PlayListTableListBoxItem.h">
