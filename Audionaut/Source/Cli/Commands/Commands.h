@@ -127,6 +127,8 @@ int runCreateTrack (const juce::ArgumentList& args, CliContext& context);
 int runSetTrack (const juce::ArgumentList& args, CliContext& context);
 /** `set-tempo <project> --bpm B` - the project's tempo. */
 int runSetTempo (const juce::ArgumentList& args, CliContext& context);
+/** `transport <project> [--to P] [--unit ...]` - the transport position: where playback starts. */
+int runTransport (const juce::ArgumentList& args, CliContext& context);
 /** `set-main-gain <project> --gain G [--db] [--relative]` - the gain of the main mix. */
 int runSetMainGain (const juce::ArgumentList& args, CliContext& context);
 

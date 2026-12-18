@@ -501,6 +501,76 @@ SCENARIO("a hosted set-tempo changes the open document's tempo, unless Link has 
     MessageManager::deleteInstance();
 }
 
+// The transport is no part of the document: a hosted `transport` moves the
+// live one, the way a click in the timeline ruler does, and leaves no undo step.
+SCENARIO("a hosted transport moves the open document's transport, without an undo step",
+         "[cli][agent][routing][transport]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto package = workDir.getChildFile ("transport.audium");
+    auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+
+    CliContext setup;
+    setup.quiet = true;
+    REQUIRE (runCreate (argsFor ("create " + package.getFullPathName()), setup) == exitOk);
+
+    auto engine = AudiumFactory::createAudiumEngine();
+    REQUIRE (engine->getProjectFileStore()->open (projectJson, nullptr));
+    auto undoManager = engine->getUndoManager();
+    auto scheduler = engine->getPlayListScheduler();
+    REQUIRE (scheduler->getAbsoluteStartPosition (audium::seconds) == Catch::Approx (0.0));
+    const auto savedAt = projectJson.getLastModificationTime();
+
+    CliContext context;
+    context.quiet = true;
+    context.json = true;
+    json envelope;
+    context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+    GIVEN("the app hosting it") {
+        agent::AgentHost host (engine, inlineExecutor());
+        auto mutations = 0;
+        host.onProjectMutated = [&mutations] { ++mutations; };
+        host.setProject (projectJson);
+        REQUIRE (host.isHosting());
+
+        WHEN("an agent sets the transport to one minute") {
+            auto outcome = agent::routeCommand (argsFor ("transport " + package.getFullPathName() + " --to 60 --unit seconds"),
+                                                "transport", agent::isHostableVerb ("transport"), context);
+
+            THEN("the live transport is there, and the document and the file are untouched") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["playing"] == false);
+                REQUIRE (scheduler->getAbsoluteStartPosition (audium::seconds) == Catch::Approx (60.0));
+                REQUIRE (scheduler->getAbsolutePosition (audium::seconds) == Catch::Approx (60.0));
+                REQUIRE_FALSE (undoManager->canUndo());
+                REQUIRE (mutations == 0);
+                REQUIRE (projectJson.getLastModificationTime() == savedAt);
+
+                AND_THEN("asking for it reports the same") {
+                    envelope = {};
+                    outcome = agent::routeCommand (argsFor ("transport " + package.getFullPathName()),
+                                                   "transport", agent::isHostableVerb ("transport"), context);
+                    REQUIRE (outcome.exitCode == exitOk);
+                    REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                }
+            }
+        }
+
+        host.setProject (juce::File());
+    }
+
+    engine = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
 // A hosted edit works on a copy of the document that lists the plugins without
 // loading them. Two verbs need the plugins themselves: one that sets a plugin's
 // parameter (the parameters are the plugin's), and an export (without them the

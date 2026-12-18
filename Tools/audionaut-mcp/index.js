@@ -999,6 +999,32 @@ server.registerTool(
 );
 
 server.registerTool(
+  "transport",
+  {
+    title: "Read or set the transport position",
+    description:
+      "Sets the transport position - where playback starts, the start marker of the timeline ruler - or, " +
+      "without to, reports it. If the project is open in Audionaut the transport moves at once: this is " +
+      "no edit, so it leaves no undo step and takes no task. While the app is playing, the playhead runs " +
+      "on and the next start begins at the new position (playing is true in the result). On a project " +
+      "that is not open, the position is saved with the project file. The result gives positionSeconds, " +
+      "positionBars (1-based) and playheadSeconds.",
+    inputSchema: {
+      project: projectParam,
+      to: z.number().optional().describe("Timeline position to move to, e.g. 23 for bar 23; omit to read the position"),
+      unit: unitParam,
+    },
+  },
+  async ({ project, to, unit }) =>
+    runCli([
+      "transport",
+      project,
+      ...(to !== undefined ? ["--to", String(to)] : []),
+      ...(unit ? ["--unit", unit] : []),
+    ])
+);
+
+server.registerTool(
   "set_main_gain",
   {
     title: "Set the main mix's gain",

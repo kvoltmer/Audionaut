@@ -3,6 +3,9 @@
 //
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
+#include <cmath>
+#include <iostream>
+
 #include "Cli/Commands/Commands.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Cli/CommandSession.h"
@@ -11,6 +14,7 @@
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Channel/AudioChannel.h"
 #include "Engine/PlayList/PlayListContainer.h"
+#include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Playback/PlaybackDefines.h"
 #include "Engine/Provider/TempoProvider.h"
 
@@ -303,6 +307,70 @@ int runSetTempo (const juce::ArgumentList& args, CliContext& context)
                            { "previousTempoBpm", previous } };
         return exitOk;
     });
+}
+
+int runTransport (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    const auto moves = working.containsOption ("--to");
+    auto toValue = takeOptionValue (working, "--to");
+    auto unit = takeOptionValue (working, "--unit", "bars");
+
+    if (moves && (! toValue.containsAnyOf ("0123456789") || ! std::isfinite (toValue.getDoubleValue())))
+        return context.fail (exitUsage, "usage", "--to must be a timeline position");
+
+    auto projectFile = resolveProjectFile (working);
+    if (projectFile == juce::File())
+        return context.fail (exitUsage, "usage", "transport requires an existing <project.audium>");
+
+    // The transport is no part of the document. In the app the verb moves the
+    // live one, as a click in the timeline ruler does: no copy to edit, no undo
+    // step, nothing that marks the document changed. A project file keeps the
+    // position, so there the move is saved like an edit.
+    const auto live = isHostedExecution();
+
+    ScopedCoutToStderr guard (context.json);
+    int openFailure = exitFailure;
+    auto session = openProjectSession (projectFile,
+                                       moves && ! live ? CommandAccess::mutating : CommandAccess::readOnly,
+                                       context, openFailure);
+    if (! session)
+        return openFailure;
+
+    auto scheduler = session->getPlayListScheduler();
+    auto tempoProvider = session->getAudioTrackContainer()->getTempoProvider();
+
+    if (moves) {
+        double positionClocks = 0.0;
+        std::string error;
+        if (! parseMusicalPosition (toValue, unit, *tempoProvider, positionClocks, error))
+            return context.fail (exitUsage, "usage", error);
+
+        // while it plays, this is where the next start begins - the playhead runs on
+        scheduler->setAbsoluteStartPosition (positionClocks, audium::clocks);
+
+        if (! live) {
+            if (! session.commit (error))
+                return context.fail (exitFailure, "save_failed", error.empty() ? "failed to save project" : error);
+        }
+    }
+
+    const auto startClocks = scheduler->getAbsoluteStartPosition (audium::clocks);
+    const auto playheadClocks = scheduler->getAbsolutePosition (audium::clocks);
+
+    const nlohmann::json result = { { "positionSeconds", tempoProvider->clocksToSeconds (startClocks) },
+                                    { "positionBars", TempoProvider::clocksToBars (startClocks) + 1.0 },
+                                    { "playheadSeconds", tempoProvider->clocksToSeconds (playheadClocks) },
+                                    { "playing", live && scheduler->isPlaying() } };
+
+    if (moves)
+        context.log ("transport set to " + juce::String (tempoProvider->clocksToSeconds (startClocks), 3) + " s");
+
+    if (context.json)
+        return context.ok (result);
+
+    std::cout << result.dump (2) << std::endl;
+    return exitOk;
 }
 
 int runCreateTrack (const juce::ArgumentList& args, CliContext& context)

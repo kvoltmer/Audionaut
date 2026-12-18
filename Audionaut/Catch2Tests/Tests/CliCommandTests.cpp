@@ -2542,6 +2542,77 @@ SCENARIO ("cli create-track and set-track", "[cli][track][create-track][set-trac
     workDir.deleteRecursively();
 }
 
+SCENARIO ("cli transport", "[cli][transport]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("transport.audium");
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true;
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    GIVEN ("a new project at 120 bpm") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + project.getFullPathName()), context) == cli::exitOk);
+        const auto projectArg = project.getFullPathName();
+
+        auto transport = [&] (const juce::String& options = {}) {
+            return cli::runTransport (makeArgs ("transport " + projectArg + " " + options), context);
+        };
+
+        THEN ("the transport is at the start") {
+            REQUIRE (transport() == cli::exitOk);
+            REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (0.0));
+            REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
+            REQUIRE (envelope["result"]["playing"] == false);
+        }
+
+        WHEN ("it is set to one minute") {
+            REQUIRE (transport ("--to 60 --unit seconds") == cli::exitOk);
+
+            THEN ("the result has it, in seconds and bars, and the playhead with it") {
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (31.0));
+                REQUIRE (envelope["result"]["playheadSeconds"].get<double>() == Catch::Approx (60.0));
+            }
+
+            THEN ("the project file keeps it") {
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["playheadSeconds"].get<double>() == Catch::Approx (60.0));
+            }
+        }
+
+        WHEN ("it is set without a unit") {
+            REQUIRE (transport ("--to 3") == cli::exitOk);
+
+            THEN ("the position is a bar, counted from 1") {
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (3.0));
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (4.0));
+            }
+        }
+
+        WHEN ("transport gets unusable options") {
+            REQUIRE (transport ("--to 2") == cli::exitOk);
+
+            THEN ("each call fails and the position stays") {
+                REQUIRE (transport ("--to") == cli::exitUsage);
+                REQUIRE (transport ("--to there") == cli::exitUsage);
+                REQUIRE (transport ("--to 0") == cli::exitUsage); // bar 0: before the start
+                REQUIRE (transport ("--to -1 --unit seconds") == cli::exitUsage);
+                REQUIRE (transport ("--to 1 --unit miles") == cli::exitUsage);
+                REQUIRE (cli::runTransport (makeArgs ("transport --to 1"), context) == cli::exitUsage);
+
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (2.0));
+            }
+        }
+    }
+
+    workDir.deleteRecursively();
+}
+
 SCENARIO ("cli set-tempo and set-main-gain", "[cli][set-tempo][set-main-gain]")
 {
     auto workDir = makeWorkDirectory();
