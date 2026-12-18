@@ -219,6 +219,10 @@ public:
     /// The record button switched on: arms the transport, and on a running
     /// one starts the take at once, as one undo step.
     void armRecording();
+
+    /// The record button switched off: disarms the transport, and ends a
+    /// running take where it is - the transport plays on.
+    void disarmRecording();
     
     bool isRecording() const noexcept;
     

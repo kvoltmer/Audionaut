@@ -533,7 +533,9 @@ void PlayListScheduler::stopPlaying()
         playRequest = PlayRequest { false, juce::Time::getMillisecondCounter() };
     }
     
-    if (isRecordingArmed()) {
+    // a take ends with the transport, armed or not: one that was left running
+    // disarmed would have nothing left to end it
+    if (isRecordingArmed() || isRecording()) {
         stopRecording();
     }
     
@@ -578,6 +580,15 @@ void PlayListScheduler::armRecording()
 
     if (isPlayingOrStarting() && ! isRecording() && anyTrackRecordEnabled())
         startRecordingAsUndoableEdit();
+}
+
+void PlayListScheduler::disarmRecording()
+{
+    // ending the take disarms as well, and its undo step is the one it started with
+    if (isRecording())
+        stopRecording();
+    else
+        setRecordingArmed(false);
 }
 
 void PlayListScheduler::startRecordingAsUndoableEdit()

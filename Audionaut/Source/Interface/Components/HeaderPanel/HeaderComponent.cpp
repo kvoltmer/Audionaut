@@ -116,14 +116,10 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     recImage.setFill (FillType(Colours::red.darker().darker()));
     recordButton->setImages(&recImage);
     recordButton->onClick = [this, scheduler]() {
-        if (recordButton->getToggleState()) {
+        if (recordButton->getToggleState())
             scheduler->armRecording();
-        }
-        else {
-            scheduler->setRecordingArmed(false);
-            if (scheduler->isPlaying())
-                scheduler->startRecording();
-        }
+        else
+            scheduler->disarmRecording();
     };
     recordButton->setClickingTogglesState(true);
     recordButton->setColour (TextButton::buttonOnColourId, Colours::red.brighter().withAlpha(0.8f));
