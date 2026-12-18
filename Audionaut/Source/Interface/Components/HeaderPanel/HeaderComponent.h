@@ -48,6 +48,9 @@ private:
     int lastBeatsValue = 0;
     int lastBarsValue = 0;
     int lastClicksValue = 0;
+
+    /// The position number that is being dragged (or turned by the wheel), nullptr otherwise.
+    juce::Slider* draggedPositionSlider = nullptr;
     
     std::unique_ptr<juce::DrawableButton> playButton;
     std::unique_ptr<juce::DrawableButton> stopButton;

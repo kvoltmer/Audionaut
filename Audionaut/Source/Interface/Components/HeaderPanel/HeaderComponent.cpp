@@ -180,9 +180,15 @@ std::unique_ptr<juce::Slider> HeaderComponent::makePositionSlider (const juce::S
     // The timer moves the value without notification, so remember where a
     // drag starts and move the play position by the dragged difference. A
     // step by arrow key has no drag start: the timer keeps lastValue at the
-    // number shown (showPosition), so the step counts from there.
-    s->onDragStart = [s, &lastValue]() {
+    // number shown (showPosition), so the step counts from there. During a
+    // drag the timer leaves lastValue alone: the dragged value runs on past
+    // the bar line while the number shown starts again at one.
+    s->onDragStart = [this, s, &lastValue]() {
         lastValue = static_cast<int> (s->getValue());
+        draggedPositionSlider = s;
+    };
+    s->onDragEnd = [this]() {
+        draggedPositionSlider = nullptr;
     };
     s->onValueChange = [s, &lastValue, scheduler, unitsToClocks]() {
         auto diff = static_cast<int> (s->getValue()) - lastValue;
@@ -273,9 +279,9 @@ void HeaderComponent::timerCallback()
     
     auto positionInClocks = scheduler->getAbsolutePosition(audium::clocks);
     
-    const auto showPosition = [] (juce::Slider& slider, int& lastValue, double value) {
+    const auto showPosition = [this] (juce::Slider& slider, int& lastValue, double value) {
         slider.setValue (value, juce::dontSendNotification);
-        if (! slider.isMouseButtonDown())   // a drag counts from its own start
+        if (&slider != draggedPositionSlider)   // a drag counts from its own start
             lastValue = static_cast<int> (slider.getValue());
     };
 

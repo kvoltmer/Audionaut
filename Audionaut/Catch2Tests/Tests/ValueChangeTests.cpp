@@ -91,6 +91,44 @@ SCENARIO ("a position number stepped by key moves the play position by one unit"
                 }
             }
         }
+
+        // The dragged value runs on (3, 4, 5) while the number shown starts again at the bar line: the timer
+        // must not take the shown number as where the drag counts from.
+        GIVEN ("the position at the fourth beat of the first bar, shown by the header's timer")
+        {
+            scheduler->setAbsoluteStartPosition (audium::TempoProvider::beatsToClocks (3.0), audium::clocks);
+            header.timerCallback();
+            REQUIRE (beats->getValue() == 3.0);
+
+            WHEN ("the beat is dragged up two steps, the timer showing the position in between")
+            {
+                beats->onDragStart();
+                beats->setValue (4.0, sendNotificationSync);
+                header.timerCallback();
+                REQUIRE (bars->getValue() == 1.0);
+                REQUIRE (beats->getValue() == 0.0);
+                beats->setValue (5.0, sendNotificationSync);
+                beats->onDragEnd();
+
+                THEN ("the position is two beats on, in the second bar")
+                {
+                    REQUIRE_THAT (scheduler->getAbsoluteStartPosition (audium::clocks),
+                                  WithinAbs (audium::TempoProvider::beatsToClocks (5.0), 1.0e-6));
+                }
+
+                AND_WHEN ("the beat is then stepped up by key")
+                {
+                    header.timerCallback();
+                    changeByKey (*beats, beats->getValue() + 1.0);
+
+                    THEN ("the position is one beat on")
+                    {
+                        REQUIRE_THAT (scheduler->getAbsoluteStartPosition (audium::clocks),
+                                      WithinAbs (audium::TempoProvider::beatsToClocks (6.0), 1.0e-6));
+                    }
+                }
+            }
+        }
     }
 
     LookAndFeel::setDefaultLookAndFeel (nullptr);

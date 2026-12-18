@@ -157,6 +157,50 @@ SCENARIO ("a tap of the Alt key is told from Alt as a modifier", "[interface][ac
             REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
         }
     }
+
+    GIVEN ("Alt pressed, and a key that the focused control used")
+    {
+        REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+        tap.otherInput();
+
+        THEN ("releasing Alt is no tap")
+        {
+            REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+        }
+    }
+
+    GIVEN ("Alt pressed, and the window left with Alt+Tab")
+    {
+        REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+        tap.focusChanged (true);    // the focus is gone, Alt still down
+
+        WHEN ("the window is back with Alt still held")
+        {
+            tap.focusChanged (true);
+            REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+
+            THEN ("releasing Alt is no tap")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+            }
+        }
+
+        WHEN ("the window is back after Alt was let go")
+        {
+            tap.focusChanged (false);
+
+            THEN ("the release that still arrives is no tap")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (0)));
+            }
+
+            THEN ("the next tap counts")
+            {
+                REQUIRE_FALSE (tap.modifiersChanged (keys (alt)));
+                REQUIRE (tap.modifiersChanged (keys (0)));
+            }
+        }
+    }
 }
 
 // Every list said "Row 1", "Row 2": the models now name the track, channel,
@@ -410,6 +454,53 @@ SCENARIO ("the selected tracks are record-enabled from the keyboard", "[interfac
             THEN ("nothing is armed")
             {
                 REQUIRE_FALSE (first->isRecordEnabled());
+            }
+        }
+    }
+
+    GIVEN ("two selected tracks of two channels, with an input for the first channel only")
+    {
+        auto second = engine.tracks()->createNewAudioTrack ("Second");
+        REQUIRE (second != nullptr);
+        first->ensureNumChannels (2);
+        second->ensureNumChannels (2);
+        first->setSelected (true);
+        second->setSelected (true);
+
+        const auto firstChannelOnly = [] (const std::shared_ptr<audium::AudioTrack>&, int channel) { return channel == 0; };
+        auto undoManager = engine.tracks()->getUndoManager();
+        undoManager->clearUndoHistory();
+
+        WHEN ("the command runs")
+        {
+            ChannelActions::toggleRecordEnabledOfSelectedTracks (engine.ptr(), firstChannelOnly);
+
+            THEN ("the channels with an input are armed and the others are not")
+            {
+                REQUIRE (first->isRecordEnabled (0));
+                REQUIRE_FALSE (first->isRecordEnabled (1));
+                REQUIRE (second->isRecordEnabled (0));
+                REQUIRE_FALSE (second->isRecordEnabled (1));
+            }
+
+            THEN ("one undo disarms both tracks")
+            {
+                REQUIRE (undoManager->undo());
+                REQUIRE_FALSE (undoManager->canUndo());
+
+                for (auto& track : engine.tracks()->getAudioTracks())
+                    REQUIRE_FALSE (track->isRecordEnabled());
+            }
+
+            AND_WHEN ("it runs again")
+            {
+                ChannelActions::toggleRecordEnabledOfSelectedTracks (engine.ptr(), firstChannelOnly);
+
+                THEN ("both tracks are disarmed")
+                {
+                    REQUIRE_FALSE (first->isRecordEnabled());
+                    REQUIRE_FALSE (second->isRecordEnabled());
+                }
             }
         }
     }
