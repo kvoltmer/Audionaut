@@ -576,12 +576,52 @@ SCENARIO("a hosted transport moves the open document's transport, without an und
                 REQUIRE (envelope["result"]["playing"] == true);
                 REQUIRE (envelope["result"]["recording"] == false);
 
+                AND_THEN("asking at once reports the start that was asked for") {
+                    REQUIRE (run ("").exitCode == exitOk);
+                    REQUIRE (envelope["result"]["playing"] == true);
+                }
+
                 REQUIRE (run ("--stop").exitCode == exitOk);
                 REQUIRE (envelope["result"]["playing"] == false);
+
+                // a start right behind a stop is a start, whatever Link's session still says
+                REQUIRE (run ("--play").exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (run ("--stop").exitCode == exitOk);
 
                 REQUIRE_FALSE (undoManager->canUndo());
                 REQUIRE (mutations == 0);
             }
+        }
+
+        WHEN("the transport is armed with no channel record-enabled, and an agent plays") {
+            scheduler->setRecordingArmed (true);
+            auto outcome = run ("--play");
+
+            THEN("it plays, and no take that is none lands in the undo list") {
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (envelope["result"]["recording"] == false);
+                REQUIRE_FALSE (undoManager->canUndo());
+            }
+
+            run ("--stop");
+        }
+
+        WHEN("an agent records on a transport that already runs") {
+            engine->getAudioTrackContainer()->getAudioTrack (0)->setRecordEnabled (0, true);
+            REQUIRE (run ("--play").exitCode == exitOk);
+            REQUIRE_FALSE (undoManager->canUndo());
+
+            auto outcome = run ("--record");
+
+            THEN("the take it punches in is one undo step") {
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["recording"] == true);
+                REQUIRE (undoManager->getUndoDescriptions() == juce::StringArray { "Record" });
+            }
+
+            run ("--stop");
         }
 
         WHEN("an agent asks to record with no channel record-enabled") {
@@ -605,6 +645,7 @@ SCENARIO("a hosted transport moves the open document's transport, without an und
                 REQUIRE (envelope["result"]["recording"] == true);
                 REQUIRE (envelope["result"]["recordArmed"] == true);
                 REQUIRE (scheduler->isRecording());
+                REQUIRE (undoManager->getUndoDescriptions() == juce::StringArray { "Record" });
 
                 AND_THEN("the verb still gets through to report and to stop it") {
                     REQUIRE (run ("").exitCode == exitOk);

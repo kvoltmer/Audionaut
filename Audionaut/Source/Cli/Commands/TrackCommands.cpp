@@ -4,7 +4,7 @@
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
 #include <cmath>
-#include <iostream>
+#include <limits>
 
 #include "Cli/Commands/Commands.h"
 #include "Engine/Project/ProjectFileStore.h"
@@ -17,7 +17,6 @@
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Playback/PlaybackDefines.h"
 #include "Engine/Provider/TempoProvider.h"
-#include "Engine/Undo/UndoableEdit.h"
 
 namespace audium {
 namespace cli {
@@ -310,33 +309,23 @@ int runSetTempo (const juce::ArgumentList& args, CliContext& context)
     });
 }
 
-/** Starts the transport the way the play button does: a transport armed for recording starts its take
-    with it, as one undo step. */
-static void startTransport (ProjectSession& session)
-{
-    auto scheduler = session->getPlayListScheduler();
-    if (scheduler->isPlaying())
-        return;
-
-    if (scheduler->isRecordingArmed())
-        applyAsUndoableEdit (*session->getAudioTrackContainer(),
-                             [&scheduler] { scheduler->startRecording(); return true; },
-                             "Record", false);
-    scheduler->startPlaying();
-}
-
 int runTransport (const juce::ArgumentList& args, CliContext& context)
 {
     auto working = args;
     const auto moves = working.containsOption ("--to");
-    auto toValue = takeOptionValue (working, "--to");
+    auto toValue = takeOptionValue (working, "--to").trim();
     auto unit = takeOptionValue (working, "--unit", "bars");
     const auto play = working.removeOptionIfFound ("--play");
     const auto stop = working.removeOptionIfFound ("--stop");
     const auto record = working.removeOptionIfFound ("--record");
 
-    if (moves && (! toValue.containsAnyOf ("0123456789") || ! std::isfinite (toValue.getDoubleValue())))
+    // the bounds are the unit's, checked where the position is read
+    auto toNumber = 0.0;
+    std::string error;
+    if (moves && ! parseNumericOption ("--to", toValue, std::numeric_limits<double>::lowest(), false, toNumber, error))
         return context.fail (exitUsage, "usage", "--to must be a timeline position");
+    if (! juce::StringArray { "bars", "beats", "seconds", "clocks" }.contains (unit))
+        return context.fail (exitUsage, "usage", "--unit must be bars, beats, seconds or clocks");
     if (play + stop + record > 1)
         return context.fail (exitUsage, "usage", "--play, --stop and --record exclude each other");
 
@@ -372,7 +361,6 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
 
     if (moves) {
         double positionClocks = 0.0;
-        std::string error;
         if (! parseMusicalPosition (toValue, unit, *tempoProvider, positionClocks, error))
             return context.fail (exitUsage, "usage", error);
 
@@ -385,48 +373,36 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
         }
     }
 
-    // The audio thread takes a start or a stop up with its next block, so the
-    // result says what was asked for rather than what the transport does yet.
-    auto playing = live && scheduler->isPlaying();
-
+    // what the transport buttons do
     if (play) {
-        startTransport (session);
-        playing = true;
+        scheduler->startTransport();
     }
     else if (stop) {
         scheduler->stopPlaying(); // ends a take as well
-        playing = false;
     }
     else if (record) {
-        // what the record button does: arm, then punch in on a running transport or start one
-        scheduler->setRecordingArmed (true);
-        if (! scheduler->isPlaying())
-            startTransport (session);
-        else if (! scheduler->isRecording())
-            scheduler->startRecording();
-        playing = true;
+        scheduler->armRecording();   // punches in on a running transport
+        scheduler->startTransport(); // or starts one, the take with it
     }
 
-    const auto startClocks = scheduler->getAbsoluteStartPosition (audium::clocks);
-    const auto playheadClocks = scheduler->getAbsolutePosition (audium::clocks);
+    const auto positionSeconds = tempoProvider->clocksToSeconds (scheduler->getAbsoluteStartPosition (audium::clocks));
+    const auto positionBars = TempoProvider::clocksToBars (scheduler->getAbsoluteStartPosition (audium::clocks)) + 1.0;
+    const auto playheadSeconds = tempoProvider->clocksToSeconds (scheduler->getAbsolutePosition (audium::clocks));
+    const auto playing = live && scheduler->isPlayingOrStarting();
+    const auto recording = scheduler->isRecording();
 
-    const nlohmann::json result = { { "positionSeconds", tempoProvider->clocksToSeconds (startClocks) },
-                                    { "positionBars", TempoProvider::clocksToBars (startClocks) + 1.0 },
-                                    { "playheadSeconds", tempoProvider->clocksToSeconds (playheadClocks) },
-                                    { "playing", playing },
-                                    { "recording", scheduler->isRecording() },
-                                    { "recordArmed", scheduler->isRecordingArmed() } };
+    // The state for a reader as well: the envelope is all a hosted run hands
+    // back, and without --json nobody prints it.
+    context.log ("transport: position " + juce::String (positionSeconds, 3) + " s (bar " + juce::String (positionBars, 3)
+                 + "), playhead " + juce::String (playheadSeconds, 3) + " s, "
+                 + (recording ? "recording" : playing ? "playing" : "stopped"));
 
-    if (moves)
-        context.log ("transport set to " + juce::String (tempoProvider->clocksToSeconds (startClocks), 3) + " s");
-    if (play || stop || record)
-        context.log (play ? "transport started" : stop ? "transport stopped" : "recording started");
-
-    if (context.json)
-        return context.ok (result);
-
-    std::cout << result.dump (2) << std::endl;
-    return exitOk;
+    return context.ok ({ { "positionSeconds", positionSeconds },
+                         { "positionBars", positionBars },
+                         { "playheadSeconds", playheadSeconds },
+                         { "playing", playing },
+                         { "recording", recording },
+                         { "recordArmed", scheduler->isRecordingArmed() } });
 }
 
 int runCreateTrack (const juce::ArgumentList& args, CliContext& context)

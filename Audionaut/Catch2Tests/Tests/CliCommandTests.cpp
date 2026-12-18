@@ -2562,7 +2562,16 @@ SCENARIO ("cli transport", "[cli][transport]")
         };
 
         THEN ("the transport is at the start") {
+            juce::StringArray log;
+            context.quiet = false;
+            context.logSink = [&log] (const juce::String& line) { log.add (line); };
             REQUIRE (transport() == cli::exitOk);
+            context.logSink = nullptr;
+            context.quiet = true;
+
+            // the state as a line as well, for a run without --json
+            REQUIRE (log.joinIntoString ("\n").contains ("transport: position 0.000 s (bar 1.000), playhead 0.000 s, stopped"));
+
             REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (0.0));
             REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
             REQUIRE (envelope["result"]["playing"] == false);
@@ -2618,6 +2627,12 @@ SCENARIO ("cli transport", "[cli][transport]")
                 REQUIRE (transport ("--to 1 --unit miles") == cli::exitUsage);
                 REQUIRE (cli::runTransport (makeArgs ("transport --to 1"), context) == cli::exitUsage);
                 REQUIRE (transport ("--play --stop") == cli::exitUsage);
+
+                // a position that is only partly a number, and a unit nothing reads
+                REQUIRE (transport ("--to 1:30 --unit seconds") == cli::exitUsage);
+                REQUIRE (transport ("--to x9 --unit seconds") == cli::exitUsage);
+                REQUIRE (transport ("--unit miles") == cli::exitUsage);
+                REQUIRE (transport ("--unit miles --play") == cli::exitUsage);
 
                 REQUIRE (transport() == cli::exitOk);
                 REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (2.0));
