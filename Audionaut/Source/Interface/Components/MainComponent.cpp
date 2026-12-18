@@ -214,6 +214,8 @@ void MainComponent::actionListenerCallback (const juce::String& message)
         rightPanelComponent->updateUI(SelectionContext);
     }
     else if (message == audium::recordingFinishedAction) {
+        // The take was finished where it stopped; this is for one stopped off the
+        // message thread (a bounce stops the transport), and does nothing otherwise.
         audiumEngine->getRecordingActionHandler()->onRecordingFinished();
         audiumEngine->getPlayListScheduler()->commitPlayListData();
         updateUI();

@@ -147,6 +147,11 @@ double AudioResource::getFileLength(audium::TimeContextType context) const
 
 double AudioResource::getRecordedLength(audium::TimeContextType context) const
 {
+    // a finished take: its file says how long it is. The channel's recorder
+    // may be gone by now (its record button switched off) or on the next take.
+    if (! isRecording() && ! isMissing())
+        return getFileLength(context);
+
     auto outChannel = getOutputChannelNumber();
     auto audioBusInterface = getAudioTrack()->getAudioTrackContainer().audioBusInterface;
     auto length = audioBusInterface->getRecordedLength(outChannel);
