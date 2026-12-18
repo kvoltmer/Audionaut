@@ -730,19 +730,36 @@ juce::Result AudioTrackContainer::relocateAudioFile(const juce::File& currentFil
         };
         std::vector<Opened> opened;
 
+        const auto audioDirectory = audioResourceContainer->getCurrentAudioFileDirectory();
+        const auto filesBefore = audioDirectory.findChildFiles(juce::File::findFiles, false);
+        std::vector<juce::File> filesInProject;
+
+        // a failure takes the copies it made out of the project again: they
+        // belong to nothing, and would only be found as redundant files later
+        auto failed = [&]
+        {
+            // the readers hold the files open
+            opened.clear();
+            for (const auto& file : filesInProject)
+                if (file.isAChildOf(audioDirectory) && ! filesBefore.contains(file))
+                    file.deleteFile();
+            return false;
+        };
+
         // every file is copied and opened before a resource is touched, so a
         // failure leaves the project as it was
         for (const auto& relocation : relocations) {
             // url is changed if the audio file was copied to our Media/Audio directory
             auto url = juce::URL(relocation.to);
             audioResourceContainer->copyToAudioFileDirectoryIfNeeded(url);
-            if (! url.getLocalFile().existsAsFile()
-                || ! url.getLocalFile().isAChildOf(audioResourceContainer->getCurrentAudioFileDirectory()))
-                return false;
+            filesInProject.push_back(url.getLocalFile());
+
+            if (! url.getLocalFile().existsAsFile() || ! url.getLocalFile().isAChildOf(audioDirectory))
+                return failed();
 
             auto reader = audioResourceContainer->getAudioFormatReaderForUrl(url);
             if (reader == nullptr)
-                return false;
+                return failed();
 
             opened.push_back({ relocation.from, url, reader });
         }
