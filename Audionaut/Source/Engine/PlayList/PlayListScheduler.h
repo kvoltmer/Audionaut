@@ -270,6 +270,11 @@ public:
     };
     
     std::function<void()> onRecordingStartedFunction;
+
+    /// Called by stopRecording() once the recorders have closed their files
+    /// and before it returns: what finishes the take - its clips' lengths,
+    /// its files - does so here, at the position the take stopped at.
+    std::function<void()> onRecordingStoppedFunction;
     
 private:
     /// Starts the take as the undo step "Record".

@@ -1029,19 +1029,23 @@ void PlayListScheduler::startRecording(const int channelNumber)
 
 void PlayListScheduler::stopRecording(const int channelNumber)
 {
+    // the recorders first: each flushes and closes its file in here
+    audioBusInterface->record(false, channelNumber);
+
+    // The take is finished now, not when the message below arrives: until
+    // then another take could start on the channel, and the transport and
+    // the loop move on from where this one stopped.
+    NullCheckedInvocation::invoke (onRecordingStoppedFunction);
+
     if (channelNumber < 0) {
         data.isRecording = false;
         setRecordingArmed(false);
-        audioBusInterface->record(false);
     }
-    else {
-        audioBusInterface->record(false, channelNumber);
-        if (not audioBusInterface->anyChannelRecording()) {
-            data.isRecording = false;
-        }
+    else if (not audioBusInterface->anyChannelRecording()) {
+        data.isRecording = false;
     }
     
-    // tigger async message to load recorded audio files and create transport sources
+    // async: the finished take's clips are committed for playback and the views re-read
     audioTrackContainer->sendActionMessage(audium::recordingFinishedAction);
 
 }

@@ -30,6 +30,9 @@ public:
     void onPlayListItemUpdate();
     
 private:
+    /// Sizes every clip of a running take to what its recorders have written.
+    void updateRecordingItemLengths();
+
     std::shared_ptr<AudioTrackContainer> audioTrackContainer;
     std::shared_ptr<AudioResourceContainer> audioResourceContainer;
     std::shared_ptr<TransportLoop> transportLoop;

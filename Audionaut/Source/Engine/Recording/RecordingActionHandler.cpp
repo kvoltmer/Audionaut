@@ -27,6 +27,7 @@ RecordingActionHandler::RecordingActionHandler(std::shared_ptr<AudioTrackContain
 #endif
     
     playListScheduler->onRecordingStartedFunction = [this] { onRecordingStarted(); };
+    playListScheduler->onRecordingStoppedFunction = [this] { onRecordingFinished(); };
 }
 
 void RecordingActionHandler::onRecordingStarted()
@@ -63,6 +64,10 @@ void RecordingActionHandler::onRecordingStarted()
 
 void RecordingActionHandler::onRecordingFinished()
 {
+    // the last word on the clips' lengths: what was recorded since the last
+    // update is in the files, and would stay outside the clips
+    updateRecordingItemLengths();
+
     auto context = audium::seconds;
     audioResourceContainer->onRecordingFinished();
 
@@ -210,55 +215,58 @@ void RecordingActionHandler::onLoopAction()
 
 void RecordingActionHandler::onPlayListItemUpdate()
 {
-    if (playListScheduler->isRecording()) {
-        
-        auto context = audium::clocks;
-        
-        for (auto track : audioTrackContainer->getAudioTracks()) {
-            for (auto item : track->getPlayListContainer()->getPlayListItems()) {
-                if (item->needsLengthUpdate) {
+    if (playListScheduler->isRecording())
+        updateRecordingItemLengths();
+}
+
+void RecordingActionHandler::updateRecordingItemLengths()
+{
+    auto context = audium::clocks;
+    
+    for (auto track : audioTrackContainer->getAudioTracks()) {
+        for (auto item : track->getPlayListContainer()->getPlayListItems()) {
+            if (item->needsLengthUpdate) {
+                
+                // length is the recorded length less the region start
+                auto length = item->getRecordedLength(context) - item->getRegionData(context).getStart();
+                auto itemRange = item->getAbsolutePositionRange(context);
+                if (itemRange.getLength() < length) {
+                    itemRange.setLength(length);
+                }
+                
+                if (transportLoop->isLoopActive() &&
+                    transportLoop->isWithinLoop()) {
                     
-                    // length is the recorded length less the region start
-                    auto length = item->getRecordedLength(context) - item->getRegionData(context).getStart();
-                    auto itemRange = item->getAbsolutePositionRange(context);
-                    if (itemRange.getLength() < length) {
-                        itemRange.setLength(length);
-                    }
+                    auto loopRange = transportLoop->getLoopPositionRange(context);
                     
-                    if (transportLoop->isLoopActive() &&
-                        transportLoop->isWithinLoop()) {
-                        
-                        auto loopRange = transportLoop->getLoopPositionRange(context);
-                        
-                        // length must not exceed loop end
-                        if (itemRange.intersects(loopRange)) {
-                            if (itemRange.getEnd() > loopRange.getEnd()) {
-                                itemRange.setEnd(loopRange.getEnd());
-                            }
-                        }
-                        
-                        auto currPos = transportLoop->getCurrentPosition(context);
-                        
-                        auto currLength = currPos - loopRange.getStart();
-                        if (currLength < 0.0) {
-                            currLength = 0.0;
-                        }
-                        
-                        if (item->isFirstPartInLoop) {
-                            itemRange.setLength(currLength);
-                        }
-                        else if (item->isSecondPartInLoop) {
-                            item->setAbsoluteStartPosition(currPos, context);
-                            // continue to skip length update
-                            continue;
+                    // length must not exceed loop end
+                    if (itemRange.intersects(loopRange)) {
+                        if (itemRange.getEnd() > loopRange.getEnd()) {
+                            itemRange.setEnd(loopRange.getEnd());
                         }
                     }
                     
-                    // !!! set the length of the play list item
-                    auto currentLength = item->getRegion()->getRegionData(context).getLength();
-                    if (not exactlyEqual (currentLength, itemRange.getLength())) {
-                        item->getRegion()->setRegionLength(itemRange.getLength(), context);
+                    auto currPos = transportLoop->getCurrentPosition(context);
+                    
+                    auto currLength = currPos - loopRange.getStart();
+                    if (currLength < 0.0) {
+                        currLength = 0.0;
                     }
+                    
+                    if (item->isFirstPartInLoop) {
+                        itemRange.setLength(currLength);
+                    }
+                    else if (item->isSecondPartInLoop) {
+                        item->setAbsoluteStartPosition(currPos, context);
+                        // continue to skip length update
+                        continue;
+                    }
+                }
+                
+                // !!! set the length of the play list item
+                auto currentLength = item->getRegion()->getRegionData(context).getLength();
+                if (not exactlyEqual (currentLength, itemRange.getLength())) {
+                    item->getRegion()->setRegionLength(itemRange.getLength(), context);
                 }
             }
         }

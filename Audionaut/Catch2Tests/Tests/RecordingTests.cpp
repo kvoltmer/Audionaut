@@ -482,6 +482,163 @@ SCENARIO("disarming the transport while it records ends the take, not the playba
     MessageManager::deleteInstance();
 }
 
+// A take is finished where it stops: stopRecording() sizes the clip to what
+// the recorder wrote and loads the file before it returns. It used to leave
+// both to a message handled later - the clip kept the length of its last
+// refresh, and a take started on the channel in between took the first
+// take's place when the files were loaded.
+SCENARIO("a take is complete when it stops", "[engine][recording]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock(Thread::getCurrentThread());
+
+    const auto blockSize = 512;
+    const auto sampleRate = 44100.0;
+
+    // what the clip plays of its file, in samples
+    auto clipSamples = [sampleRate] (const std::shared_ptr<PlayListItem>& item) {
+        return static_cast<int>(std::llround(item->getAbsolutePositionRange(audium::seconds).getLength() * sampleRate));
+    };
+    auto fileOf = [] (const std::shared_ptr<PlayListItem>& item) {
+        return juce::File(item->getRegion()->getAudioResources().front()->getFullPathName());
+    };
+
+    GIVEN("a mono track with a record-enabled channel, fed with blocks by hand")
+    {
+        auto engine = AudiumFactory::createAudiumEngine();
+        engine->getProjectSerializer()->createNewProject(1);
+        auto scheduler = engine->getPlayListScheduler();
+        auto bus = scheduler->getAudioBusInterface();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+
+        bus->setPumpsCommandsSynchronously(false);
+        scheduler->prepareToPlay(blockSize, sampleRate);
+        scheduler->setAbsoluteStartPosition(0.0, audium::seconds);
+
+        AudioBuffer<float> inBuffer(1, blockSize);
+        AudioBuffer<float> outBuffer(1, blockSize);
+        juce::dsp::AudioBlock<float> inBlock (inBuffer);
+        juce::dsp::AudioBlock<float> outBlock (outBuffer);
+        juce::dsp::ProcessContextNonReplacing<float> context (inBlock, outBlock);
+        for (auto s = 0; s < blockSize; ++s)
+            inBuffer.setSample(0, s, 0.5f);
+
+        auto positionBeats = 0.0;
+        const auto beatsPerBlock = TempoProvider::clocksToBeats(
+            scheduler->getTempoProvider()->secondsToClocks(static_cast<double>(blockSize) / sampleRate));
+
+        auto processBlocks = [&] (int numBlocks) {
+            for (auto b = 0; b < numBlocks; ++b) {
+                outBlock.clear();
+                scheduler->process(context, true, positionBeats, blockSize);
+                positionBeats += beatsPerBlock;
+                juce::Thread::sleep (1); // let the disk thread keep up
+            }
+        };
+
+        track->setRecordEnabled(0, true);
+        processBlocks(1); // drains the arm command
+
+        WHEN("a take of twenty blocks ends with the transport, and nothing else is called")
+        {
+            const auto takeBlocks = 20;
+            scheduler->armRecording();
+            REQUIRE(scheduler->startTransport());
+            processBlocks(takeBlocks);
+            scheduler->stopPlaying();
+
+            THEN("its clip is as long as its file, and ready to play")
+            {
+                auto& items = track->getPlayListContainer()->getPlayListItems();
+                REQUIRE(items.size() == 1);
+                auto item = items.front();
+
+                REQUIRE_FALSE(item->isRecording());
+                REQUIRE_FALSE(item->needsLengthUpdate);
+                REQUIRE(item->getVoiceSources().size() > 0);
+
+                const auto file = fileOf(item);
+                REQUIRE(file.existsAsFile());
+                REQUIRE(audioFileToAudioBuffer(file).getNumSamples() == takeBlocks * blockSize);
+                REQUIRE(clipSamples(item) == takeBlocks * blockSize);
+            }
+        }
+
+        track = nullptr;
+        bus = nullptr;
+        scheduler = nullptr;
+        engine = nullptr;
+    }
+
+    // two takes need a transport that plays on between them, which is Link's to say
+    GIVEN("a mono track with a record-enabled channel on a device driven by hand")
+    {
+        auto engine = AudiumFactory::createAudiumEngine();
+        engine->getProjectSerializer()->createNewProject(1);
+        auto scheduler = engine->getPlayListScheduler();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+
+        {
+            audium::test::FakeAudioIODevice device (sampleRate, blockSize, 1, 2);
+            audium::test::LiveBlockDriver driver (*engine, device);
+            driver.pumpEveryBlocks = 0; // no message reaches anyone between the takes
+
+            track->setRecordEnabled(0, true);
+            driver.idle(2);
+
+            WHEN("a take is ended by disarming and the next one started at once")
+            {
+                scheduler->armRecording();
+                REQUIRE(scheduler->startTransport());
+                auto blocksBefore = driver.blocksRendered();
+                driver.render(0.2);
+                const auto firstBlocks = driver.blocksRendered() - blocksBefore;
+                REQUIRE(driver.lastIsPlaying());
+
+                scheduler->disarmRecording();
+                scheduler->armRecording();
+                REQUIRE(scheduler->isRecording());
+
+                blocksBefore = driver.blocksRendered();
+                driver.render(0.4);
+                const auto secondBlocks = driver.blocksRendered() - blocksBefore;
+                driver.stop();
+
+                THEN("each take has its own clip and its own file")
+                {
+                    auto& items = track->getPlayListContainer()->getPlayListItems();
+                    REQUIRE(items.size() == 2);
+
+                    // by position: the first take starts where the transport did
+                    auto first = items[0], second = items[1];
+                    if (second->getAbsolutePosition(audium::seconds) < first->getAbsolutePosition(audium::seconds))
+                        std::swap(first, second);
+
+                    REQUIRE_FALSE(first->isRecording());
+                    REQUIRE_FALSE(second->isRecording());
+                    REQUIRE(fileOf(first) != fileOf(second));
+
+                    const auto firstSamples = audioFileToAudioBuffer(fileOf(first)).getNumSamples();
+                    const auto secondSamples = audioFileToAudioBuffer(fileOf(second)).getNumSamples();
+                    REQUIRE(firstSamples == firstBlocks * blockSize);
+                    REQUIRE(secondSamples >= secondBlocks * blockSize); // and the block the stop is taken in
+                    REQUIRE(clipSamples(first) == firstSamples);
+                    REQUIRE(clipSamples(second) == secondSamples);
+                }
+            }
+        }
+
+        track = nullptr;
+        scheduler = nullptr;
+        engine = nullptr;
+    }
+
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
 // The same through the device callback, where Link says whether the transport
 // plays: the scheduler's own word for it stands for a second after a start
 // and proves nothing about what a disarm did.

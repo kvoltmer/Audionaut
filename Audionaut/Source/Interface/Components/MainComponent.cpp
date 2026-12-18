@@ -214,7 +214,7 @@ void MainComponent::actionListenerCallback (const juce::String& message)
         rightPanelComponent->updateUI(SelectionContext);
     }
     else if (message == audium::recordingFinishedAction) {
-        audiumEngine->getRecordingActionHandler()->onRecordingFinished();
+        // the take itself was finished when it stopped (RecordingActionHandler::onRecordingFinished)
         audiumEngine->getPlayListScheduler()->commitPlayListData();
         updateUI();
     }
