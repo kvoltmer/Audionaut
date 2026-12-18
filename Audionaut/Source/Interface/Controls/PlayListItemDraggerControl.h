@@ -9,7 +9,7 @@
 
 #include "Engine/PlayList/PlayListItem.h"
 #include "Engine/PlayList/PlayListContainer.h"
-#include "Interface/Controls/ClipExportMenu.h"
+#include "Interface/Controls/ClipContextMenu.h"
 #include "Engine/Analysis/AnalysisProvider.h"
 
 class PlayListItemDraggerControl : public DraggerControl,
@@ -197,7 +197,7 @@ private:
 
     std::shared_ptr<audium::PlayListContainer> playListContainer;
     std::shared_ptr<audium::PlayListItem> playListItem;
-    ClipExportMenu exportMenu;
+    ClipContextMenu contextMenu;
 
     // the fades of every clip on the dragged clips' playlists at drag start
     std::vector<std::pair<std::weak_ptr<audium::PlayListItem>, json>> dragStartDynamics;

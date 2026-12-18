@@ -13,6 +13,7 @@
 #include "Engine/PlayList/TransportLoop.h"
 #include "Engine/Recording/RecordingActionHandler.h"
 #include "Engine/Undo/UndoableEdit.h"
+#include "Engine/Undo/UndoableTempoAction.h"
 
 #include "Interface/Controls/DefaultLabel.h"
 #include "Interface/ColourIds.h"
@@ -50,9 +51,21 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     audium::keyboardFocus::makeKeyboardReachable (*tempoSlider);
     tempoSlider->setVelocityModeParameters(1.0, 2, 0.001);
     tempoSlider->setNormalisableRange(NormalisableRange<double>(30, 999, 0.01));
-    auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider().get();
+    // One undo step per gesture: a drag from where it started to where it
+    // ended, a typed value at once.
+    auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider();
+    tempoSlider->onDragStart = [this, tempoProvider]() {
+        tempoAtDragStart = tempoProvider->getTempo();
+    };
     tempoSlider->onValueChange = [this, tempoProvider]() {
+        const auto tempoBefore = tempoProvider->getTempo();
         tempoProvider->setTempo(tempoSlider->getValue());
+        if (! tempoAtDragStart.has_value())
+            commitTempoEdit(tempoBefore);
+    };
+    tempoSlider->onDragEnd = [this]() {
+        if (const auto tempoBefore = std::exchange(tempoAtDragStart, std::nullopt))
+            commitTempoEdit(*tempoBefore);
     };
 
     // Position: bars, beats and clicks of the play position
@@ -83,7 +96,7 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     playButton->setImages(&playImage);
     playButton->onClick = [this, scheduler]() {
         if (playButton->getToggleState())
-            scheduler->startPlayingOrRecording();
+            scheduler->startTransport();
     };
     playButton->setClickingTogglesState(true);
     playButton->setColour (TextButton::buttonOnColourId, Colour (audium::toggledOnColour));
@@ -113,7 +126,10 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     recImage.setFill (FillType(Colours::red.darker().darker()));
     recordButton->setImages(&recImage);
     recordButton->onClick = [this, scheduler]() {
-        scheduler->armRecording (recordButton->getToggleState());
+        if (recordButton->getToggleState())
+            scheduler->armRecording();
+        else
+            scheduler->disarmRecording();
     };
     recordButton->setClickingTogglesState(true);
     recordButton->setColour (TextButton::buttonOnColourId, Colours::red.brighter().withAlpha(0.8f));
@@ -254,6 +270,20 @@ void HeaderComponent::updateUI()
     
     linkButton->setToggleState(audiumEngine->getPlayListScheduler()->getLinkEngine()->isEnabled(), dontSendNotification);
     
+}
+
+void HeaderComponent::commitTempoEdit (double tempoBefore)
+{
+    auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider();
+
+    // with Link on the tempo is the session's, and no step of ours
+    const auto tempoNow = tempoProvider->getTempo();
+    if (juce::exactlyEqual (tempoNow, tempoBefore) || tempoProvider->isLinkEnabled())
+        return;
+
+    auto undoManager = audiumEngine->getUndoManager();
+    undoManager->beginNewTransaction();
+    undoManager->perform (new audium::UndoableTempoAction (tempoProvider, tempoBefore, tempoNow), "Set Tempo");
 }
 
 void HeaderComponent::timerCallback()

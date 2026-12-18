@@ -31,30 +31,30 @@ struct ChainTarget
 {
     InsertChain* chain = nullptr;
     InsertChainAddress address;
-    nlohmann::json where;   // {"track": N} / {"aux": A} / {"master": true}
+    nlohmann::json where;   // {"track": N} / {"aux": A} / {"main": true}
 };
 
 /**
- * Resolves `--master`, `--aux ID` (an aux bus's inserts) or `--track N` (the
+ * Resolves `--main` (the main mix's inserts), `--aux ID` (an aux bus's inserts) or `--track N` (the
  * track's inserts) to a chain. Reports a usage or lookup failure through the
  * context and returns false.
  */
 bool resolveTarget (CliContext& context, AudioTrackContainer& container,
-                    const juce::String& trackValue, const juce::String& auxValue, bool master,
+                    const juce::String& trackValue, const juce::String& auxValue, bool mainMix,
                     ChainTarget& target, int& failure)
 {
     failure = exitOk;
 
-    const auto named = (master ? 1 : 0) + (trackValue.isNotEmpty() ? 1 : 0) + (auxValue.isNotEmpty() ? 1 : 0);
+    const auto named = (mainMix ? 1 : 0) + (trackValue.isNotEmpty() ? 1 : 0) + (auxValue.isNotEmpty() ? 1 : 0);
     if (named != 1)
     {
-        failure = context.fail (exitUsage, "usage", "name the chain: --master, --aux <id> or --track <id>");
+        failure = context.fail (exitUsage, "usage", "name the chain: --main, --aux <id> or --track <id>");
         return false;
     }
 
-    if (master)
+    if (mainMix)
     {
-        target = { &container.getMasterInserts(), InsertChainAddress::ofMaster(), { { "master", true } } };
+        target = { &container.getMasterInserts(), InsertChainAddress::ofMaster(), { { "main", true } } };
         return true;
     }
 
@@ -111,6 +111,15 @@ bool takeFlag (juce::ArgumentList& args, juce::StringRef option)
     return present;
 }
 
+/// Takes the flag that names the main mix's chain. `--master` is its former
+/// name, still read: an MCP server older than this app sends it.
+bool takeMainFlag (juce::ArgumentList& args)
+{
+    const auto current = takeFlag (args, "--main");
+    const auto former = takeFlag (args, "--master");
+    return current || former;
+}
+
 } // namespace
 
 int runAddInsert (const juce::ArgumentList& args, CliContext& context)
@@ -120,7 +129,7 @@ int runAddInsert (const juce::ArgumentList& args, CliContext& context)
     auto auxValue = takeOptionValue (working, "--aux");
     auto typeValue = takeOptionValue (working, "--type");
     auto atValue = takeOptionValue (working, "--at");
-    const auto master = takeFlag (working, "--master");
+    const auto mainMix = takeMainFlag (working);
 
     if (namesAChannel (working))
         return context.fail (exitUsage, "usage", channelOptionMessage);
@@ -138,7 +147,7 @@ int runAddInsert (const juce::ArgumentList& args, CliContext& context)
 
         int failure = exitOk;
         ChainTarget target;
-        if (! resolveTarget (context, container, trackValue, auxValue, master, target, failure))
+        if (! resolveTarget (context, container, trackValue, auxValue, mainMix, target, failure))
             return failure;
 
         const auto at = atValue.isEmpty() ? -1 : atValue.getIntValue();
@@ -166,7 +175,7 @@ int runRemoveInsert (const juce::ArgumentList& args, CliContext& context)
     auto trackValue = takeOptionValue (working, "--track");
     auto auxValue = takeOptionValue (working, "--aux");
     auto indexValue = takeOptionValue (working, "--index");
-    const auto master = takeFlag (working, "--master");
+    const auto mainMix = takeMainFlag (working);
 
     if (namesAChannel (working))
         return context.fail (exitUsage, "usage", channelOptionMessage);
@@ -180,7 +189,7 @@ int runRemoveInsert (const juce::ArgumentList& args, CliContext& context)
         auto& container = *session->getAudioTrackContainer();
         int failure = exitOk;
         ChainTarget target;
-        if (! resolveTarget (context, container, trackValue, auxValue, master, target, failure))
+        if (! resolveTarget (context, container, trackValue, auxValue, mainMix, target, failure))
             return failure;
 
         const auto index = indexValue.getIntValue();
@@ -208,7 +217,7 @@ int runSetInsert (const juce::ArgumentList& args, CliContext& context)
     auto paramValue = takeOptionValue (working, "--param");
     auto valueValue = takeOptionValue (working, "--value");
     auto enabledValue = takeOptionValue (working, "--enabled");
-    const auto master = takeFlag (working, "--master");
+    const auto mainMix = takeMainFlag (working);
 
     if (namesAChannel (working))
         return context.fail (exitUsage, "usage", channelOptionMessage);
@@ -228,7 +237,7 @@ int runSetInsert (const juce::ArgumentList& args, CliContext& context)
         auto& container = *session->getAudioTrackContainer();
         int failure = exitOk;
         ChainTarget target;
-        if (! resolveTarget (context, container, trackValue, auxValue, master, target, failure))
+        if (! resolveTarget (context, container, trackValue, auxValue, mainMix, target, failure))
             return failure;
 
         const auto index = indexValue.getIntValue();

@@ -3655,6 +3655,7 @@
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableChannelAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableEffectParameterAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableSendAction.h"/>
+    <ClInclude Include="..\..\Source\Engine\Undo\UndoableTempoAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoableEdit.h"/>
     <ClInclude Include="..\..\Source\Engine\Undo\UndoablePlayListItemAction.h"/>
     <ClInclude Include="..\..\Source\Engine\Project\ProjectDirectories.h"/>
@@ -3676,6 +3677,7 @@
     <ClInclude Include="..\..\Source\Interface\Dialogs\StemSeparationDialog.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\AutoEditSettingsComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ProjectSettingsComponent.h"/>
+    <ClInclude Include="..\..\Source\Interface\Dialogs\AudioFileLocator.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ImportOptionsComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\PrivacySettingsComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\AssembleDialog.h"/>
@@ -3749,7 +3751,7 @@
     <ClInclude Include="..\..\Source\Interface\Controls\AudiumLabel.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\DragZoomControl.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\PlayListItemDraggerControl.h"/>
-    <ClInclude Include="..\..\Source\Interface\Controls\ClipExportMenu.h"/>
+    <ClInclude Include="..\..\Source\Interface\Controls\ClipContextMenu.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\DraggerControl.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\LevelMeter.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\LoadMeter.h"/>

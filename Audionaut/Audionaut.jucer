@@ -602,6 +602,8 @@
                 file="Source/Engine/Undo/UndoableEffectParameterAction.h"/>
           <FILE id="UndSnd" name="UndoableSendAction.h" compile="0" resource="0"
                 file="Source/Engine/Undo/UndoableSendAction.h"/>
+          <FILE id="UndTmp" name="UndoableTempoAction.h" compile="0" resource="0"
+                file="Source/Engine/Undo/UndoableTempoAction.h"/>
           <FILE id="UndEdt" name="UndoableEdit.h" compile="0" resource="0"
                 file="Source/Engine/Undo/UndoableEdit.h"/>
           <FILE id="UndPLI" name="UndoablePlayListItemAction.h" compile="0" resource="0"
@@ -658,6 +660,8 @@
                 file="Source/Interface/Dialogs/AutoEditSettingsComponent.h"/>
           <FILE id="GnrSt1" name="ProjectSettingsComponent.h" compile="0" resource="0"
                 file="Source/Interface/Dialogs/ProjectSettingsComponent.h"/>
+          <FILE id="AuFLo1" name="AudioFileLocator.h" compile="0" resource="0"
+                file="Source/Interface/Dialogs/AudioFileLocator.h"/>
           <FILE id="ImpOp1" name="ImportOptionsComponent.h" compile="0" resource="0"
                 file="Source/Interface/Dialogs/ImportOptionsComponent.h"/>
           <FILE id="PrvSt1" name="PrivacySettingsComponent.h" compile="0" resource="0"
@@ -890,8 +894,8 @@
                 resource="0" file="Source/Interface/Controls/PlayListItemDraggerControl.cpp"/>
           <FILE id="tIrkcV" name="PlayListItemDraggerControl.h" compile="0" resource="0"
                 file="Source/Interface/Controls/PlayListItemDraggerControl.h"/>
-          <FILE id="cXpM3n" name="ClipExportMenu.h" compile="0" resource="0"
-                file="Source/Interface/Controls/ClipExportMenu.h"/>
+          <FILE id="cXpM3n" name="ClipContextMenu.h" compile="0" resource="0"
+                file="Source/Interface/Controls/ClipContextMenu.h"/>
           <FILE id="OBwQux" name="DraggerControl.cpp" compile="1" resource="0"
                 file="Source/Interface/Controls/DraggerControl.cpp"/>
           <FILE id="s7vYjW" name="DraggerControl.h" compile="0" resource="0"

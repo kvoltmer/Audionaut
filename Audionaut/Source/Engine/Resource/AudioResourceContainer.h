@@ -195,6 +195,8 @@ public:
      * @param resourceGroup A shared pointer to the associated `ResourceGroup`.
      * @param destChannel The destination channel index (default: -1).
      * @param sourceChannel The source channel index (default: -1).
+     * @param missing True for a file the project names but that could not be
+     *        opened (no reader then); false with no reader is a recording placeholder.
      * @return A shared pointer to the created `AudioResource`.
      */
     std::shared_ptr<AudioResource> addAudioResource(juce::URL url,
@@ -202,7 +204,13 @@ public:
                                                     std::shared_ptr<AudioTrack> track,
                                                     std::shared_ptr<ResourceGroup> resourceGroup,
                                                     int destChannel = -1,
-                                                    int sourceChannel = -1);
+                                                    int sourceChannel = -1,
+                                                    bool missing = false);
+
+    /**
+     * @brief The files the project names but that could not be opened, each once.
+     */
+    std::vector<juce::File> getMissingAudioFiles() const;
 
     /**
      * @brief Creates a transport source for the specified audio resource.

@@ -239,8 +239,10 @@ private:
     }
 
     /** Splits the multichannel WAV intermediate into -01, -02, ... files of
-        the target format beside the target file. All or nothing: a failure
-        or a cancel also removes the mono files written so far. */
+        the target format beside the target file. All or nothing: every
+        channel is written to a temporary file first and the lot is moved
+        into place at the end, so a failure or a cancel on the way leaves
+        the files of an earlier export under these names as they were. */
     bool splitIntoMonoFiles(const juce::File &intermediate, const std::function<void()> &updateProgress)
     {
         using Failure = ExportAudioConfig::Failure;
@@ -262,7 +264,7 @@ private:
         reader.reset(); // release the file before it is deleted
 
         auto monoFormat = createAudioFormat(config->format);
-        juce::Array<juce::File> monoFiles;
+        std::vector<std::unique_ptr<juce::TemporaryFile>> temps;   // each deletes its file unless moved into place
         auto ok = true;
 
         for (auto c = 0; c < numChannels; c++) {
@@ -273,8 +275,8 @@ private:
 
             auto monoFile = monoFileFor(config->fileName, c + 1, config->format);
 
-            juce::TemporaryFile temp (monoFile);
-            std::unique_ptr<juce::OutputStream> out (temp.getFile().createOutputStream());
+            auto temp = std::make_unique<juce::TemporaryFile> (monoFile);
+            std::unique_ptr<juce::OutputStream> out (temp->getFile().createOutputStream());
             if (out == nullptr) {
                 ok = fail(Failure::cannotOpenOutput, "could not open " + monoFile.getFullPathName() + " for writing");
                 break;
@@ -292,18 +294,28 @@ private:
             auto written = monoWriter->writeFromAudioSampleBuffer(monoBuf, 0, monoBuf.getNumSamples());
             monoWriter.reset();
 
-            if (! written || ! temp.overwriteTargetFileWithTemporary()) {
+            if (! written) {
                 ok = fail(Failure::writeFailed, "could not write " + monoFile.getFullPathName());
                 break;
             }
 
-            monoFiles.add(monoFile);
+            temps.push_back(std::move(temp));
         }
 
-        if (! ok || config->userCanceled) {
-            for (auto& monoFile : monoFiles)
-                monoFile.deleteFile();
+        if (! ok || config->userCanceled)
             return false;
+
+        // all written: only now do they take the place of what was there
+        juce::Array<juce::File> monoFiles;
+        for (auto& temp : temps) {
+            if (! temp->overwriteTargetFileWithTemporary()) {
+                fail(Failure::writeFailed, "could not replace " + temp->getTargetFile().getFullPathName());
+                for (auto& monoFile : monoFiles)
+                    monoFile.deleteFile();
+                return false;
+            }
+
+            monoFiles.add(temp->getTargetFile());
         }
 
         return true;

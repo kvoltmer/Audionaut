@@ -20,8 +20,10 @@
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Group/AudioTrack.h"
+#include "Engine/Link/LinkAudioDevice.h"
 #include "Engine/PlayList/PlayListContainer.h"
 #include "Engine/PlayList/PlayListScheduler.h"
+#include "Engine/Provider/TempoProvider.h"
 #include "TestPluginInstance.h"
 
 using namespace audium;
@@ -403,6 +405,256 @@ SCENARIO("the hosted verbs of one agent task become one undo step",
                 THEN("it is a step of its own") {
                     REQUIRE (undoManager->getUndoDescriptions().size() == 2);
                     REQUIRE (undoManager->getUndoDescription() == "Agent edits");
+                }
+            }
+        }
+
+        host.setProject (juce::File());
+    }
+
+    engine = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// The tempo is not part of the track container, which is what most edits
+// change: it has to travel in the applied state like the rest. And while Link
+// is on, an applied state leaves the tempo to the Link session - a set-tempo
+// that went through would report a tempo the document never got.
+SCENARIO("a hosted set-tempo changes the open document's tempo, unless Link has it",
+         "[cli][agent][routing][set-tempo]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto package = workDir.getChildFile ("tempo.audium");
+    auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+
+    CliContext setup;
+    setup.quiet = true;
+    REQUIRE (runCreate (argsFor ("create " + package.getFullPathName()), setup) == exitOk);
+
+    auto engine = AudiumFactory::createAudiumEngine();
+    REQUIRE (engine->getProjectFileStore()->open (projectJson, nullptr));
+    auto undoManager = engine->getUndoManager();
+    auto tempoProvider = engine->getAudioTrackContainer()->getTempoProvider();
+    REQUIRE (tempoProvider->getTempo() == Catch::Approx (120.0));
+    const auto savedAt = projectJson.getLastModificationTime();
+
+    CliContext context;
+    context.quiet = true;
+    context.json = true;
+    json envelope;
+    context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+    const auto setTempo = argsFor ("set-tempo " + package.getFullPathName() + " --bpm 90");
+
+    GIVEN("the app hosting it") {
+        agent::AgentHost host (engine, inlineExecutor());
+        host.setProject (projectJson);
+        REQUIRE (host.isHosting());
+
+        WHEN("an agent sets the tempo") {
+            auto outcome = agent::routeCommand (setTempo, "set-tempo", agent::isHostableVerb ("set-tempo"), context);
+
+            THEN("the document has it as one undo step, and the file is untouched") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["tempoBpm"].get<double>() == Catch::Approx (90.0));
+                REQUIRE (envelope["result"]["previousTempoBpm"].get<double>() == Catch::Approx (120.0));
+                REQUIRE (tempoProvider->getTempo() == Catch::Approx (90.0));
+                REQUIRE (undoManager->getUndoDescriptions().size() == 1);
+                REQUIRE (projectJson.getLastModificationTime() == savedAt);
+
+                AND_THEN("undo brings the old tempo back") {
+                    REQUIRE (undoManager->undo());
+                    REQUIRE (tempoProvider->getTempo() == Catch::Approx (120.0));
+                }
+            }
+        }
+
+        WHEN("Link is on and an agent sets the tempo") {
+            auto* link = engine->getLinkAudioDevice()->getLinkEngine();
+            link->enableLink (true);
+            REQUIRE (link->isEnabled());
+
+            auto outcome = agent::routeCommand (setTempo, "set-tempo", agent::isHostableVerb ("set-tempo"), context);
+            link->enableLink (false);
+
+            THEN("it is refused, and the tempo stays") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "link_enabled");
+                REQUIRE (tempoProvider->getTempo() == Catch::Approx (120.0));
+                REQUIRE_FALSE (undoManager->canUndo());
+            }
+        }
+
+        host.setProject (juce::File());
+    }
+
+    engine = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// The transport is no part of the document: a hosted `transport` moves the
+// live one, the way a click in the timeline ruler does, and leaves no undo step.
+SCENARIO("a hosted transport moves the open document's transport, without an undo step",
+         "[cli][agent][routing][transport]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto package = workDir.getChildFile ("transport.audium");
+    auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+
+    CliContext setup;
+    setup.quiet = true;
+    REQUIRE (runCreate (argsFor ("create " + package.getFullPathName()), setup) == exitOk);
+
+    auto engine = AudiumFactory::createAudiumEngine();
+    REQUIRE (engine->getProjectFileStore()->open (projectJson, nullptr));
+    auto undoManager = engine->getUndoManager();
+    auto scheduler = engine->getPlayListScheduler();
+    REQUIRE (scheduler->getAbsoluteStartPosition (audium::seconds) == Catch::Approx (0.0));
+    const auto savedAt = projectJson.getLastModificationTime();
+
+    CliContext context;
+    context.quiet = true;
+    context.json = true;
+    json envelope;
+    context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+    GIVEN("the app hosting it") {
+        agent::AgentHost host (engine, inlineExecutor());
+        auto mutations = 0;
+        host.onProjectMutated = [&mutations] { ++mutations; };
+        host.setProject (projectJson);
+        REQUIRE (host.isHosting());
+
+        WHEN("an agent sets the transport to one minute") {
+            auto outcome = agent::routeCommand (argsFor ("transport " + package.getFullPathName() + " --to 60 --unit seconds"),
+                                                "transport", agent::isHostableVerb ("transport"), context);
+
+            THEN("the live transport is there, and the document and the file are untouched") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["playing"] == false);
+                REQUIRE (scheduler->getAbsoluteStartPosition (audium::seconds) == Catch::Approx (60.0));
+                REQUIRE (scheduler->getAbsolutePosition (audium::seconds) == Catch::Approx (60.0));
+                REQUIRE_FALSE (undoManager->canUndo());
+                REQUIRE (mutations == 0);
+                REQUIRE (projectJson.getLastModificationTime() == savedAt);
+
+                AND_THEN("asking for it reports the same") {
+                    envelope = {};
+                    outcome = agent::routeCommand (argsFor ("transport " + package.getFullPathName()),
+                                                   "transport", agent::isHostableVerb ("transport"), context);
+                    REQUIRE (outcome.exitCode == exitOk);
+                    REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                }
+            }
+        }
+
+        auto run = [&] (const juce::String& options) {
+            envelope = {};
+            return agent::routeCommand (argsFor ("transport " + package.getFullPathName() + " " + options),
+                                        "transport", agent::isHostableVerb ("transport"), context);
+        };
+
+        // No audio device runs here, and it is the audio thread that takes a
+        // start up: the result says what was asked for.
+        WHEN("an agent starts and stops the transport") {
+            THEN("both are taken, and neither is an edit") {
+                REQUIRE (run ("--play").exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (envelope["result"]["recording"] == false);
+
+                AND_THEN("asking at once reports the start that was asked for") {
+                    REQUIRE (run ("").exitCode == exitOk);
+                    REQUIRE (envelope["result"]["playing"] == true);
+                }
+
+                REQUIRE (run ("--stop").exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == false);
+
+                // a start right behind a stop is a start, whatever Link's session still says
+                REQUIRE (run ("--play").exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (run ("--stop").exitCode == exitOk);
+
+                REQUIRE_FALSE (undoManager->canUndo());
+                REQUIRE (mutations == 0);
+            }
+        }
+
+        WHEN("the transport is armed with no channel record-enabled, and an agent plays") {
+            scheduler->setRecordingArmed (true);
+            auto outcome = run ("--play");
+
+            THEN("it plays, and no take that is none lands in the undo list") {
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (envelope["result"]["recording"] == false);
+                REQUIRE_FALSE (undoManager->canUndo());
+            }
+
+            run ("--stop");
+        }
+
+        WHEN("an agent records on a transport that already runs") {
+            engine->getAudioTrackContainer()->getAudioTrack (0)->setRecordEnabled (0, true);
+            REQUIRE (run ("--play").exitCode == exitOk);
+            REQUIRE_FALSE (undoManager->canUndo());
+
+            auto outcome = run ("--record");
+
+            THEN("the take it punches in is one undo step") {
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["recording"] == true);
+                REQUIRE (undoManager->getUndoDescriptions() == juce::StringArray { "Record" });
+            }
+
+            run ("--stop");
+        }
+
+        WHEN("an agent asks to record with no channel record-enabled") {
+            auto outcome = run ("--to 60 --unit seconds --record");
+
+            THEN("it is refused, and the transport is neither armed nor moved") {
+                REQUIRE (outcome.exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "nothing_record_enabled");
+                REQUIRE_FALSE (scheduler->isRecordingArmed());
+                REQUIRE (scheduler->getAbsoluteStartPosition (audium::seconds) == Catch::Approx (0.0));
+            }
+        }
+
+        WHEN("an agent records with a channel record-enabled") {
+            engine->getAudioTrackContainer()->getAudioTrack (0)->setRecordEnabled (0, true);
+            auto outcome = run ("--record");
+
+            THEN("the transport is armed and the take runs") {
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (envelope["result"]["recording"] == true);
+                REQUIRE (envelope["result"]["recordArmed"] == true);
+                REQUIRE (scheduler->isRecording());
+                REQUIRE (undoManager->getUndoDescriptions() == juce::StringArray { "Record" });
+
+                AND_THEN("the verb still gets through to report and to stop it") {
+                    REQUIRE (run ("").exitCode == exitOk);
+                    REQUIRE (envelope["result"]["recording"] == true);
+
+                    REQUIRE (run ("--stop").exitCode == exitOk);
+                    REQUIRE (envelope["result"]["recording"] == false);
+                    REQUIRE (envelope["result"]["recordArmed"] == false);
+                    REQUIRE_FALSE (scheduler->isRecording());
                 }
             }
         }
@@ -888,6 +1140,208 @@ SCENARIO("a hosted verb that waits for a plugin does not run over what the user 
     track = nullptr;
     engine = nullptr;
     pluginHost = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// An agent that aborts its tool call ends its client. The host has to notice:
+// a separation runs for minutes, would land on the document all the same and
+// keeps every other command out meanwhile.
+SCENARIO("a hosted verb stops when its client goes away",
+         "[cli][agent][routing][cancel]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto package = workDir.getChildFile ("cancel.audium");
+    auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+
+    CliContext setup;
+    setup.quiet = true;
+
+    REQUIRE (runCreate (argsFor ("create " + package.getFullPathName() + " --channels 1"), setup) == exitOk);
+    const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/sine-0dB.wav";
+    REQUIRE (runImport (argsFor ("import " + package.getFullPathName() + " " + sourceAudio), setup) == exitOk);
+
+    const auto separate = "separate " + package.getFullPathName() + " --track 1 --backend fake --threads 1";
+
+    GIVEN("a verb whose caller has given up") {
+        CliContext context;
+        context.quiet = true;
+        context.json = true;
+
+        json envelope;
+        context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+        context.cancelCheck = [] { return true; };
+
+        // by content: a file's time of change is too coarse to tell a write
+        // within the same second
+        const auto savedProject = projectJson.loadFileAsString();
+
+        WHEN("it separates a clip") {
+            const auto exitCode = runSeparate (argsFor (separate), context);
+
+            THEN("it ends as cancelled and the project is not written") {
+                REQUIRE (exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "cancelled");
+                REQUIRE (projectJson.loadFileAsString() == savedProject);
+            }
+        }
+
+        WHEN("it exports the project") {
+            const auto output = workDir.getChildFile ("cancelled.wav");
+            const auto exitCode = runExport (argsFor ("export " + package.getFullPathName()
+                                                      + " -o " + output.getFullPathName()), context);
+
+            THEN("it ends as cancelled and leaves no file") {
+                REQUIRE (exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "cancelled");
+                REQUIRE_FALSE (output.existsAsFile());
+            }
+        }
+
+        WHEN("it analyzes the project") {
+            const auto exitCode = runAnalyze (argsFor ("analyze " + package.getFullPathName()), context);
+
+            THEN("it ends as cancelled") {
+                REQUIRE (exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "cancelled");
+            }
+        }
+    }
+
+    GIVEN("a verb that fails of itself, and a caller who gives up only then") {
+        CliContext context;
+        context.quiet = true;
+        context.json = true;
+
+        json envelope;
+        context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+        // nobody has given up while the verb looks; whoever asks afterwards
+        // would hear otherwise
+        auto asked = 0;
+        context.cancelCheck = [&asked] { ++asked; return false; };
+
+        WHEN("an export cannot open its output") {
+            const auto output = workDir.getChildFile ("no-such-directory").getChildFile ("out.wav");
+            const auto exitCode = runExport (argsFor ("export " + package.getFullPathName()
+                                                      + " -o " + output.getFullPathName()), context);
+            const auto askedByTheVerb = asked;
+            context.cancelCheck = [] { return true; };
+
+            THEN("the real error is reported, not a cancel") {
+                INFO (envelope.dump());
+                REQUIRE (exitCode != exitOk);
+                REQUIRE (envelope["error"]["code"] != "cancelled");
+                REQUIRE_FALSE (context.wasCancelled());
+                REQUIRE (asked == askedByTheVerb);
+            }
+        }
+    }
+
+    GIVEN("the app hosting the project, and a client that leaves as its verb starts") {
+        auto engine = AudiumFactory::createAudiumEngine();
+        REQUIRE (engine->getProjectFileStore()->open (projectJson, nullptr));
+        const auto tracksBefore = engine->getAudioTrackContainer()->getNumItems();
+
+        struct LeavingClient final : juce::InterprocessConnection
+        {
+            LeavingClient() : juce::InterprocessConnection (false) {}
+            ~LeavingClient() override { disconnect(); }
+            void connectionMade() override {}
+            void connectionLost() override {}
+            void messageReceived (const juce::MemoryBlock&) override {}
+        };
+
+        LeavingClient client;
+
+        // The host's second trip to the message thread runs the verb: the
+        // client is gone by then, so the verb finds out at its first report.
+        int trips = 0;
+        juce::WaitableEvent verbDone;
+        agent::AgentHost host (engine, [&] (std::function<void()> task) {
+            if (++trips == 2) {
+                client.disconnect();
+
+                // The close has to reach the host's socket, which nothing
+                // here can watch. Should it be late for the verb's reports,
+                // the host still looks once more before it applies anything.
+                juce::Thread::sleep (250);
+            }
+
+            task();
+
+            if (trips == 2)
+                verbDone.signal();
+        });
+
+        auto mutated = false;
+        host.onProjectMutated = [&mutated] { mutated = true; };
+        host.setProject (projectJson);
+        REQUIRE (host.isHosting());
+
+        REQUIRE (client.connectToSocket ("127.0.0.1", host.boundPort(), 2000));
+
+        auto runAndLeave = [&] (const juce::String& commandLine) {
+            juce::StringArray argv;
+            for (auto& argument : argsFor (commandLine).arguments)
+                argv.add (argument.text);
+
+            REQUIRE (client.sendMessage (agent::toBlock (
+                agent::makeCommand (projectJson, juce::File::getCurrentWorkingDirectory(), argv))));
+            REQUIRE (verbDone.wait (30000));
+        };
+
+        WHEN("an agent sets a clip gain, a verb with no point to stop at") {
+            runAndLeave ("clip-gain " + package.getFullPathName() + " --at 1 --gain 0.5");
+
+            THEN("it runs to its end and still nothing lands on the document") {
+                REQUIRE_FALSE (engine->getUndoManager()->canUndo());
+                REQUIRE_FALSE (mutated);
+            }
+        }
+
+        WHEN("an agent separates a clip") {
+            runAndLeave (separate);
+
+            THEN("nothing lands on the document") {
+                REQUIRE (engine->getAudioTrackContainer()->getNumItems() == tracksBefore);
+                REQUIRE_FALSE (engine->getUndoManager()->canUndo());
+                REQUIRE_FALSE (mutated);
+            }
+
+            THEN("the host takes the next command") {
+                CliContext context;
+                context.quiet = true;
+                context.json = true;
+
+                json envelope;
+                context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+                // the host is free a moment after the verb returned: it
+                // still answers the client that left
+                agent::RouteOutcome outcome;
+                for (auto attempt = 0; attempt < 50; ++attempt) {
+                    outcome = agent::routeCommand (argsFor ("info " + package.getFullPathName()),
+                                                   "info", true, context);
+                    if (outcome.exitCode == exitOk)
+                        break;
+                    juce::Thread::sleep (100);
+                }
+
+                INFO (envelope.dump());
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+            }
+        }
+
+        host.setProject (juce::File());
+        engine = nullptr;
+    }
+
     workDir.deleteRecursively();
     DeletedAtShutdown::deleteAll();
     MessageManager::deleteInstance();

@@ -5,12 +5,19 @@
 
 #include "WaveFormViewBase.h"
 
+#include "Interface/Controls/LevelMeter.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 
 
 void WaveFormViewBase::paint (juce::Graphics& g)
 {
     paintBackground(g);
+
+    // no waveform to show: the row says which file it is waiting for
+    if (audioResource != nullptr && audioResource->isMissing()) {
+        paintMissingFileLabel(g);
+        return;
+    }
     
     if (audioThumbnail != nullptr &&
         audioThumbnail->getTotalLength() > 0.0) {
@@ -118,24 +125,30 @@ void WaveFormViewBase::paintBackground (juce::Graphics& g)
         g.fillRect (0.0f, y - 0.5f, static_cast<float> (getWidth()), 1.0f);
 }
 
-void WaveFormViewBase::paintFileNameLabel (juce::Graphics& g)
+void WaveFormViewBase::paintMissingFileLabel (juce::Graphics& g)
 {
-    /// draw filename label
-    /// offset is x = 5, y = 5
-    /// background is expanded by 2 pixels
-    
-    g.setFont (12.0f);
-    auto label = audioResource->getFileNameWithoutExtension();
-    juce::Rectangle<int> bonds(5,
-                               5,
-                               GlyphArrangement::getStringWidth (g.getCurrentFont(), label),
-                               g.getCurrentFont().getHeight());
-    
-    g.setColour(juce::Colours::black.withAlpha(0.25f));
-    g.fillRoundedRectangle (bonds.expanded(2, 2).toFloat(), 3.0f);
-    
-    g.setColour (findColour(audium::defaultTextColourId));
-    g.drawFittedText (audioResource->getFileNameWithoutExtension(), bonds, juce::Justification::topLeft, 1);
+    constexpr auto inset = 5;
+    constexpr auto markerSize = 6;
+    constexpr auto gap = 4;
+    constexpr auto narrowestText = 24;
+
+    // at the left of what is visible of the clip, so the label stays in view
+    // while the clip's start is scrolled out
+    auto area = getClippedDrawingArea().toNearestInt().reduced(inset, 0);
+    if (area.getWidth() < markerSize)
+        return;
+
+    g.setColour(MeterColours::orange.withAlpha(0.9f));
+    g.fillEllipse(area.removeFromLeft(markerSize).withSizeKeepingCentre(markerSize, markerSize).toFloat());
+
+    area.removeFromLeft(gap);
+    if (area.getWidth() < narrowestText)
+        return;
+
+    g.setFont(juce::FontOptions(12.0f));
+    g.setColour(findColour(audium::defaultTextColourId));
+    g.drawText(TRANS("Missing: ") + audioResource->getLocalFile().getFileName(),
+               area, juce::Justification::centredLeft, true);
 }
 
 // returns the drawing area clipped with the visible area of the viewport
@@ -178,6 +191,10 @@ void WaveFormViewBase::createThumbnailCache()
         if (audioResource->audioFormatReader != nullptr) {
             audioThumbnail = audiumEngine->getAudioResourceContainer()->getThumbnailForResource(audioResource);
             jassert(audioThumbnail);
+        }
+        else if (audioResource->isMissing()) {
+            // nothing to draw from, and nothing being recorded either: paint() names the file
+            audioThumbnail = nullptr;
         }
         else {
             // get the thumbnail from the recorder

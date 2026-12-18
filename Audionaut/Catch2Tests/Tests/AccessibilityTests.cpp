@@ -394,13 +394,13 @@ SCENARIO ("starting the transport records when recording is armed", "[engine][ac
     GIVEN ("a record-enabled channel and recording armed")
     {
         track->setRecordEnabled (0, true);
-        scheduler->armRecording (true);
+        scheduler->armRecording();
         REQUIRE (scheduler->isRecordingArmed());
         REQUIRE_FALSE (track->isRecording (0));   // armed while stopped: nothing runs yet
 
         WHEN ("the transport is started")
         {
-            scheduler->startPlayingOrRecording();
+            scheduler->startTransport();
 
             // (whether it plays is the Link session's to say, and that needs a running device)
             THEN ("the take starts, as one undo step")
@@ -420,7 +420,7 @@ SCENARIO ("starting the transport records when recording is armed", "[engine][ac
 
         WHEN ("the transport is started")
         {
-            scheduler->startPlayingOrRecording();
+            scheduler->startTransport();
 
             THEN ("no take starts and no step is recorded")
             {

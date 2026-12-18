@@ -20,7 +20,7 @@ juce::File ClipTempo::sourceFile (const PlayListItem& item)
         return {};
 
     for (const auto& resource : region->getAudioResources())
-        if (resource != nullptr && ! resource->isRecording())
+        if (resource != nullptr && ! resource->isRecording() && ! resource->isMissing())
             return resource->getLocalFile();
 
     return {};

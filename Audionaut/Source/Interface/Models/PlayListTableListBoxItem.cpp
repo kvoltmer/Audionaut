@@ -349,7 +349,7 @@ void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
     }
 
     if (e.mods.isPopupMenu())
-        exportMenu.show (*this, getPlayListModel()->getAudiumEngine(), [this] { return getPlayListItem(); });
+        contextMenu.show (*this, getPlayListModel()->getAudiumEngine(), [this] { return getPlayListItem(); });
 
     auto container = track->getPlayListContainer();
 

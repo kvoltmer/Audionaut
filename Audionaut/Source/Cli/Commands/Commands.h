@@ -92,11 +92,11 @@ int runRemoveChannel (const juce::ArgumentList& args, CliContext& context);
 
 /** `track-pan <project> --track N --pan P [--channel C]` - pan a track's channel strips. */
 int runTrackPan (const juce::ArgumentList& args, CliContext& context);
-/** `add-insert <project> (--track N [--channel C | --all-channels] | --master) --type T [--at I]` - insert an effect. */
+/** `add-insert <project> (--track N [--channel C | --all-channels] | --main) --type T [--at I]` - insert an effect. */
 int runAddInsert (const juce::ArgumentList& args, CliContext& context);
-/** `remove-insert <project> (--track N [--channel C] | --master) --index I` - remove an insert. */
+/** `remove-insert <project> (--track N [--channel C] | --main) --index I` - remove an insert. */
 int runRemoveInsert (const juce::ArgumentList& args, CliContext& context);
-/** `set-insert <project> (--track N [--channel C] | --master) --index I [--param ID --value V] [--enabled on|off]` */
+/** `set-insert <project> (--track N [--channel C] | --main) --index I [--param ID --value V] [--enabled on|off]` */
 int runSetInsert (const juce::ArgumentList& args, CliContext& context);
 /** `list-effects [--type ID]` - the effect types; with --type one type's parameters. */
 int runListEffects (const juce::ArgumentList& args, CliContext& context);
@@ -120,6 +120,18 @@ int runRemoveSend (const juce::ArgumentList& args, CliContext& context);
 
 /** `track-volume <project> [--track N] [--channel C] --gain G [--db] [--relative]` - set the channel strips' volume. */
 int runTrackVolume (const juce::ArgumentList& args, CliContext& context);
+
+/** `create-track <project> [--channels N] [--name NAME]` - a new, empty track. */
+int runCreateTrack (const juce::ArgumentList& args, CliContext& context);
+/** `set-track <project> --track N [--name NAME] [--colour RRGGBB] [--mute on|off] [--solo on|off] [--channel C]` */
+int runSetTrack (const juce::ArgumentList& args, CliContext& context);
+/** `set-tempo <project> --bpm B` - the project's tempo. */
+int runSetTempo (const juce::ArgumentList& args, CliContext& context);
+/** `transport <project> [--to P] [--unit ...] [--play | --stop | --record]` - the transport: its position,
+    and in the open app play, stop and record. Without options it reports the state. */
+int runTransport (const juce::ArgumentList& args, CliContext& context);
+/** `set-main-gain <project> --gain G [--db] [--relative]` - the gain of the main mix. */
+int runSetMainGain (const juce::ArgumentList& args, CliContext& context);
 
 /** `clip-speed <project> (--at P | --region N) (--ratio R | --semitones N | --length L)` - re-pitch a clip. */
 int runClipSpeed (const juce::ArgumentList& args, CliContext& context);

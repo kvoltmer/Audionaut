@@ -100,7 +100,7 @@ SCENARIO("the engine asks its host before moving the user's files to the trash",
             THEN("it was asked once, naming the count, and the file stays") {
                 REQUIRE (host->questions.size() == 1);
                 REQUIRE (host->questions.front().contains ("1 files"));
-                REQUIRE (host->questions.front().contains (stray.getFullPathName()));
+                REQUIRE (host->questions.front().contains (stray.getFileName()));
                 REQUIRE (host->messages.empty());
                 REQUIRE (stray.existsAsFile());
             }

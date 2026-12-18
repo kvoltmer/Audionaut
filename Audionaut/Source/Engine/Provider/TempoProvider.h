@@ -60,6 +60,14 @@ public:
     }
     
     /**
+     * @brief Whether Ableton Link is on, and the tempo with it the Link session's.
+     */
+    bool isLinkEnabled() const
+    {
+        return linkEngine != nullptr && linkEngine->isEnabled();
+    }
+
+    /**
      * @brief Handles changes to the tempo.
      * @param newTempo The new tempo value.
      */

@@ -13,12 +13,14 @@
 #include "Engine/AudiumEngine.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
+#include "Engine/Link/LinkAudioDevice.h"
 #include "Engine/Playback/AudioBusInterface.h"
 #include "Engine/PlayList/PlayListScheduler.h"
 
 #if JUCE_WINDOWS
  #include <windows.h>
 #else
+ #include <csignal>
  #include <unistd.h>
 #endif
 
@@ -27,6 +29,13 @@ namespace cli {
 namespace agent {
 
 namespace {
+
+/** The transport verb works the live transport and nothing of the document:
+    it needs no copy of it, and it is what stops a take. */
+bool worksTheTransportOnly (const juce::String& verb)
+{
+    return verb == "transport";
+}
 
 int hostProcessId()
 {
@@ -177,7 +186,7 @@ private:
 
         host.messageThreadExecutor ([&] {
             refusal = host.refusalFor (argv[0]);
-            if (refusal.message.empty())
+            if (refusal.message.empty() && ! worksTheTransportOnly (argv[0]))
                 host.engine->getProjectSerializer()->writeToJson (liveState);
         });
 
@@ -198,6 +207,12 @@ private:
             // the client re-renders it for whoever actually asked.
             context.json = true;
             context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+            // A client that went away has given up on the verb: an agent's
+            // aborted tool call ends its client, and a separation would
+            // otherwise run on for minutes and land on the document.
+            clientGone = false;
+            context.cancelCheck = [this] { return hasClientGone(); };
 
             if (stream) {
                 // A separation runs for minutes; the client hears about it
@@ -226,9 +241,20 @@ private:
             juce::ArgumentList arguments ("audionaut", argv);
             exitCode = performCliCommand (arguments, context);
 
-            if (exitCode == exitOk && HostedSessionScope::hasStagedState())
-                applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
-                             exitCode, envelope);
+            if (exitCode == exitOk && HostedSessionScope::hasStagedState()) {
+                // Whatever the verb, and however far it got: a change is not
+                // put on the document for a client that is no longer there
+                // to hear of it. Most verbs have no point to stop at, and one
+                // that has may have passed its last before the client left.
+                if (hasClientGone()) {
+                    exitCode = exitFailure;
+                    envelope = errorEnvelope (CliContext::cancelledCode, CliContext::cancelledMessage);
+                }
+                else {
+                    applyStaged (argv[0], liveState, HostedSessionScope::takeStagedState(), group,
+                                 exitCode, envelope);
+                }
+            }
         });
 
         if (! refusal.message.empty()) {
@@ -241,6 +267,25 @@ private:
 
         reply (exitCode, envelope, log);
     }
+
+    /**
+     * Whether the client closed the connection while its verb runs.
+     *
+     * The connection's thread waits in messageReceived for the verb, so
+     * nothing reads the socket meanwhile, and a client sends nothing after
+     * its command: a socket with something to read - the end of the stream -
+     * or one in error is a client that is gone. Once seen, it stays.
+     */
+    bool hasClientGone()
+    {
+        if (! clientGone)
+            if (auto* socket = getSocket())
+                clientGone = socket->waitUntilReady (true, 0) != 0;
+
+        return clientGone;
+    }
+
+    std::atomic<bool> clientGone { false };
 
     /** Message thread. Puts the verb's result on the live document, in the
         undo step of the task it belongs to - unless the user changed the
@@ -325,6 +370,14 @@ AgentHost::AgentHost (std::shared_ptr<AudiumEngine> engine_,
     engine (std::move (engine_)),
     messageThreadExecutor (std::move (messageThreadExecutor_))
 {
+   #if ! JUCE_WINDOWS
+    // A client may be gone by the time we answer it - one that gave up on its
+    // verb always is. Writing to its closed socket raises SIGPIPE, which ends
+    // the process unless it is ignored; the write then fails instead, and a
+    // failed send is nothing to us.
+    std::signal (SIGPIPE, SIG_IGN);
+   #endif
+
     if (! messageThreadExecutor)
         messageThreadExecutor = [] (std::function<void()> task) {
             if (juce::MessageManager::getInstance()->isThisTheMessageThread())
@@ -403,7 +456,7 @@ AgentHost::Refusal AgentHost::refusalFor (const juce::String& verb) const
 
 AgentHost::Refusal AgentHost::documentRefusalFor (const juce::String& verb) const
 {
-    if (engine->getAudioBusInterface()->anyChannelRecording())
+    if (! worksTheTransportOnly (verb) && engine->getAudioBusInterface()->anyChannelRecording())
         return { "recording_in_progress",
                  "Audionaut is recording; applying a change would stop the take" };
 
@@ -414,6 +467,12 @@ AgentHost::Refusal AgentHost::documentRefusalFor (const juce::String& verb) cons
     if (engine->getPlayListScheduler()->isOfflineRendering())
         return { "render_in_progress",
                  "Audionaut is exporting; wait for it to finish, then run the command again" };
+
+    // While Link is on, the tempo is the Link session's: an applied state
+    // leaves it alone, so the verb would report a tempo the document never got.
+    if (verb == "set-tempo" && engine->getLinkAudioDevice()->getLinkEngine()->isEnabled())
+        return { "link_enabled",
+                 "Ableton Link sets the tempo; turn Link off in Audionaut to set it here" };
 
     // RenderTiming's offline flag is process-wide: a bounce would stretch the
     // live engine's read-ahead timeout from milliseconds to seconds while the

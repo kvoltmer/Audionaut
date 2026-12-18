@@ -152,7 +152,7 @@ SCENARIO ("the announcer says each change of the engine's transport once", "[int
 
     WHEN ("recording is armed")
     {
-        scheduler->armRecording (true);
+        scheduler->armRecording();
         announcer.poll();
 
         THEN ("that is said once")

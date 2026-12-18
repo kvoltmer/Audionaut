@@ -512,25 +512,6 @@ double PlayListScheduler::getTotalLength(audium::TimeContextType context, bool a
     return totalLength;
 }
 
-void PlayListScheduler::armRecording (bool bArmed)
-{
-    setRecordingArmed (bArmed);
-
-    if (isPlaying())
-        startRecording();
-}
-
-void PlayListScheduler::startPlayingOrRecording()
-{
-    if (isRecordingArmed()) {
-        applyAsUndoableEdit (*audioTrackContainer,
-                             [this] { startRecording(); return true; },
-                             "Record", false);
-    }
-
-    startPlaying();
-}
-
 void PlayListScheduler::startPlaying()
 {
     if (linkEngine != nullptr) {
@@ -538,6 +519,7 @@ void PlayListScheduler::startPlaying()
         primeStandbyAtPlayStart();
         linkEngine->setStartPlayingTime(tempoProvider->clocksToBeats(data.startPositionClocks));
         linkEngine->startPlaying();
+        playRequest = PlayRequest { true, juce::Time::getMillisecondCounter() };
         transportLoop->reset();
         transportLoop->setAbsoluteStartPosition(data.startPositionClocks, audium::clocks);
         audioBusInterface->resetGains();
@@ -548,13 +530,72 @@ void PlayListScheduler::stopPlaying()
 {
     if (linkEngine != nullptr) {
         linkEngine->stopPlaying();
+        playRequest = PlayRequest { false, juce::Time::getMillisecondCounter() };
     }
     
-    if (isRecordingArmed()) {
+    // a take ends with the transport, armed or not: one that was left running
+    // disarmed would have nothing left to end it
+    if (isRecordingArmed() || isRecording()) {
         stopRecording();
     }
     
     audioBusInterface->stopAllVoices();
+}
+
+bool PlayListScheduler::isPlayingOrStarting() const
+{
+    const auto playing = isPlaying();
+
+    if (playRequest.has_value()) {
+        // Long enough for any audio block. After it the session speaks for
+        // itself again: no device runs, or a Link peer had the last word.
+        constexpr juce::uint32 requestLifetimeMs = 1000;
+
+        if (playing != playRequest->playing
+            && juce::Time::getMillisecondCounter() - playRequest->askedAt < requestLifetimeMs)
+            return playRequest->playing;
+
+        playRequest.reset();
+    }
+
+    return playing;
+}
+
+bool PlayListScheduler::startTransport()
+{
+    if (isPlayingOrStarting())
+        return false;
+
+    // armed with nothing to record into: plain playback, and no undo step for a take that is none
+    if (isRecordingArmed() && anyTrackRecordEnabled())
+        startRecordingAsUndoableEdit();
+
+    startPlaying();
+    return true;
+}
+
+void PlayListScheduler::armRecording()
+{
+    setRecordingArmed(true);
+
+    if (isPlayingOrStarting() && ! isRecording() && anyTrackRecordEnabled())
+        startRecordingAsUndoableEdit();
+}
+
+void PlayListScheduler::disarmRecording()
+{
+    // ending the take disarms as well, and its undo step is the one it started with
+    if (isRecording())
+        stopRecording();
+    else
+        setRecordingArmed(false);
+}
+
+void PlayListScheduler::startRecordingAsUndoableEdit()
+{
+    applyAsUndoableEdit(*getAudioTrackContainer(),
+                        [this] { startRecording(); return true; },
+                        "Record", false);
 }
 
 bool PlayListScheduler::isPlaying() const
@@ -957,7 +998,9 @@ void PlayListScheduler::startRecording(const int channelNumber)
     // only start recording one of the tracks is record-enabled
     if (anyTrackRecordEnabled()) {
         
-        if (not isPlaying()) {
+        // a start or a stop that the audio thread has not taken up yet: the
+        // transport position is not where the take begins
+        if (not (isPlaying() && isPlayingOrStarting())) {
             // record from start position
             data.recordingStartPositionClocks = data.startPositionClocks;
         }

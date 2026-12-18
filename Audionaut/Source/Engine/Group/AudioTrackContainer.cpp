@@ -562,7 +562,7 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
             const auto fileName = resource->getLocalFile().getFileName();
             if (resource->isRecording())
                 return juce::Result::fail(what + " cannot be " + how + " while " + fileName + " is being recorded.");
-            if (!resource->getLocalFile().existsAsFile())
+            if (resource->isMissing() || !resource->getLocalFile().existsAsFile())
                 return juce::Result::fail(what + " cannot be " + how + ": the file " + fileName + " is missing.");
         }
     }
@@ -625,6 +625,175 @@ juce::Result AudioTrackContainer::transferChannels(const std::vector<std::shared
     const auto applied = getUndoManager()->perform(action.release(), transactionName);
     getUndoManager()->beginNewTransaction();
     return applied ? juce::Result::ok() : juce::Result::fail(what + " could not be " + how + ".");
+}
+
+juce::Result AudioTrackContainer::relocateAudioFile(const juce::File& currentFile,
+                                                    const juce::File& newFile,
+                                                    const std::vector<juce::File>& furtherFiles)
+{
+    auto resourcesPlaying = [this] (const juce::File& file)
+    {
+        std::vector<std::shared_ptr<AudioResource>> resources;
+        for (const auto& track : audioTracks)
+            for (const auto& resource : track->getAudioResources())
+                if (resource->getLocalFile() == file)
+                    resources.push_back(resource);
+        return resources;
+    };
+
+    if (currentFile == juce::File() || resourcesPlaying(currentFile).empty())
+        return juce::Result::fail(currentFile.getFileName() + " is not used in the project.");
+
+    if (! newFile.existsAsFile())
+        return juce::Result::fail(newFile.getFileName() + " does not exist.");
+
+    // Whether `to` can stand in for `from`, with the reason for the user when
+    // it cannot: not audio, fewer channels than the project plays of the file,
+    // or so short that a region would lie wholly past its end.
+    auto canStandIn = [&] (const juce::File& from, const juce::File& to) -> juce::Result
+    {
+        std::unique_ptr<juce::AudioFormatReader> reader(audioResourceContainer->getAudioFormatManager()->createReaderFor(to));
+        if (reader == nullptr || reader->sampleRate <= 0.0)
+            return juce::Result::fail(to.getFileName() + " cannot be read as audio.");
+
+        const auto resources = resourcesPlaying(from);
+
+        auto channelsNeeded = 0;
+        for (const auto& resource : resources)
+            channelsNeeded = std::max(channelsNeeded, resource->getChannelMapping().getSourceChannel() + 1);
+
+        const auto numChannels = static_cast<int>(reader->numChannels);
+        if (numChannels < channelsNeeded)
+            return juce::Result::fail(to.getFileName() + " has " + juce::String(numChannels)
+                                      + (numChannels == 1 ? " channel" : " channels") + ", the project uses "
+                                      + juce::String(channelsNeeded) + " of " + from.getFileName() + ".");
+
+        const auto newLength = static_cast<double>(reader->lengthInSamples) / reader->sampleRate;
+        for (const auto& resource : resources) {
+            const auto resourceGroup = resource->getResourceGroup();
+
+            // the group is as long as its longest file
+            auto lengthAfter = newLength;
+            for (const auto& other : resourceGroup->getAudioResources())
+                if (other->getLocalFile() != from)
+                    lengthAfter = std::max(lengthAfter, other->getFileLength(audium::seconds));
+
+            for (const auto& region : resourceGroup->getAudioRegionContainer()->getObjects())
+                if (region->getRegionData(audium::seconds).getStart() >= lengthAfter)
+                    return juce::Result::fail(to.getFileName() + " is too short: the region " + region->getName()
+                                              + " starts after its end.");
+        }
+        return juce::Result::ok();
+    };
+
+    const auto standsIn = canStandIn(currentFile, newFile);
+    if (standsIn.failed())
+        return standsIn;
+
+    struct Relocation
+    {
+        juce::File from, to;
+    };
+    std::vector<Relocation> relocations { { currentFile, newFile } };
+
+    const auto missingFiles = audioResourceContainer->getMissingAudioFiles();
+    const auto wasMissing = std::find(missingFiles.begin(), missingFiles.end(), currentFile) != missingFiles.end();
+
+    // The other missing files are located along with it, each under its own
+    // name: from the files handed in, or - a folder moved as a whole - from
+    // beside the file located.
+    if (wasMissing) {
+        for (const auto& missingFile : missingFiles) {
+            if (missingFile == currentFile || missingFile == juce::File())
+                continue;
+
+            auto candidate = newFile.getSiblingFile(missingFile.getFileName());
+            for (const auto& furtherFile : furtherFiles)
+                if (furtherFile != newFile && furtherFile.getFileName() == missingFile.getFileName())
+                    candidate = furtherFile;
+
+            if (candidate.existsAsFile() && canStandIn(missingFile, candidate).wasOk())
+                relocations.push_back({ missingFile, candidate });
+        }
+    }
+
+    // The resources are pointed at their new files, and the undo step applies
+    // that state by reading the project once: voices, thumbnails and analysis
+    // come from the one path that opens a project.
+    auto relocate = [&]
+    {
+        struct Opened
+        {
+            juce::File from;
+            juce::URL url;
+            std::shared_ptr<juce::AudioFormatReader> reader;
+        };
+        std::vector<Opened> opened;
+
+        const auto audioDirectory = audioResourceContainer->getCurrentAudioFileDirectory();
+        const auto filesBefore = audioDirectory.findChildFiles(juce::File::findFiles, false);
+        std::vector<juce::File> filesInProject;
+
+        // a failure takes the copies it made out of the project again: they
+        // belong to nothing, and would only be found as redundant files later
+        auto failed = [&]
+        {
+            // the readers hold the files open
+            opened.clear();
+            for (const auto& file : filesInProject)
+                if (file.isAChildOf(audioDirectory) && ! filesBefore.contains(file))
+                    file.deleteFile();
+            return false;
+        };
+
+        // every file is copied and opened before a resource is touched, so a
+        // failure leaves the project as it was
+        for (const auto& relocation : relocations) {
+            // url is changed if the audio file was copied to our Media/Audio directory
+            auto url = juce::URL(relocation.to);
+            audioResourceContainer->copyToAudioFileDirectoryIfNeeded(url);
+            filesInProject.push_back(url.getLocalFile());
+
+            if (! url.getLocalFile().existsAsFile() || ! url.getLocalFile().isAChildOf(audioDirectory))
+                return failed();
+
+            auto reader = audioResourceContainer->getAudioFormatReaderForUrl(url);
+            if (reader == nullptr)
+                return failed();
+
+            opened.push_back({ relocation.from, url, reader });
+        }
+
+        std::vector<std::shared_ptr<ResourceGroup>> relocatedGroups;
+        for (const auto& file : opened) {
+            for (const auto& resource : resourcesPlaying(file.from)) {
+                resource->relocate(file.url, file.reader);
+
+                const auto resourceGroup = resource->getResourceGroup();
+                if (std::find(relocatedGroups.begin(), relocatedGroups.end(), resourceGroup) == relocatedGroups.end())
+                    relocatedGroups.push_back(resourceGroup);
+            }
+        }
+
+        // a shorter file: a region reaching past its end is cut back to it,
+        // and starts where it started
+        for (const auto& resourceGroup : relocatedGroups) {
+            const auto length = resourceGroup->getMaxLength(audium::seconds);
+            for (const auto& region : resourceGroup->getAudioRegionContainer()->getObjects()) {
+                auto range = region->getRegionData(audium::seconds);
+                if (range.getEnd() > length) {
+                    range.setEnd(std::max(range.getStart(), length));
+                    region->setRegionData(range, audium::seconds);
+                }
+            }
+        }
+        return true;
+    };
+
+    if (! applyAsUndoableEdit(*this, relocate, wasMissing ? "Locate Audio File" : "Replace Audio File"))
+        return juce::Result::fail(currentFile.getFileName() + " could not be replaced by " + newFile.getFileName() + ".");
+
+    return juce::Result::ok();
 }
 
 bool AudioTrackContainer::addAudioFiles(const juce::StringArray& filenames,

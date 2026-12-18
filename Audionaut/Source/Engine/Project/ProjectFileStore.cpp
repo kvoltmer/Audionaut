@@ -207,9 +207,6 @@ bool ProjectFileStore::open (juce::File inFile, std::function<void (std::string)
                     refreshDiskStamps();
                     changedExternally = false;
                     viewChanged = false;
-
-                    auto audioDir = AudioResourceContainer::getAudioFileDirectory(getProjectDirectory());
-                    audioResourceContainer->deleteObsoleteAudioFiles(audioDir);
                     return true;
                 }
             }

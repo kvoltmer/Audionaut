@@ -248,6 +248,38 @@ SCENARIO("FLAC export", "[engine][export][flac]")
         }
     }
 
+    GIVEN("a multi-mono export over the files of an earlier one, cancelled between two channels")
+    {
+        auto config = makeConfig("stems.flac", ExportFormat::flac);
+        config->multiMono = true;
+        config->numChannels = 2;
+
+        // how often a whole export asks whether to go on: per block of the
+        // bounce, then once per channel of the split
+        auto asked = 0;
+        REQUIRE(AudioExporter(*engine, config).bounce([&asked] (double) { ++asked; return true; }));
+
+        const auto first = AudioExporter::monoFileFor(config->fileName, 1, ExportFormat::flac);
+        const auto second = AudioExporter::monoFileFor(config->fileName, 2, ExportFormat::flac);
+        REQUIRE(first.replaceWithText("the first channel of an earlier export"));
+        REQUIRE(second.replaceWithText("the second channel of an earlier export"));
+
+        // the last question is the one before the second channel: the first is written by then
+        const auto cancelAt = asked;
+        auto askedNow = 0;
+        const auto succeeded = AudioExporter(*engine, config).bounce([&] (double) { return ++askedNow < cancelAt; });
+
+        THEN("the earlier files are as they were, and nothing else is left")
+        {
+            REQUIRE_FALSE(succeeded);
+            REQUIRE(config->userCanceled);
+            REQUIRE(askedNow == cancelAt);
+            REQUIRE(first.loadFileAsString() == "the first channel of an earlier export");
+            REQUIRE(second.loadFileAsString() == "the second channel of an earlier export");
+            REQUIRE(workDir.getNumberOfChildFiles(File::findFiles) == 2);
+        }
+    }
+
     workDir.deleteRecursively();
     if (inputFile.existsAsFile())
         inputFile.deleteFile();

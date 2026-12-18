@@ -200,7 +200,10 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress (' ', none, 0) }, {}, {}, {},
           [this] {
               if (auto scheduler = getEngine()->getPlayListScheduler()) {
-                  scheduler->isPlaying() ? scheduler->stopPlaying() : scheduler->startPlayingOrRecording();
+                  if (scheduler->isPlaying())
+                      scheduler->stopPlaying();
+                  else
+                      scheduler->startTransport();
               }
               mainComponent->updateUI();
           } },
@@ -209,7 +212,10 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           {}, [this] { return getEngine()->getPlayListScheduler()->isRecordingArmed(); }, {},
           [this] {
               auto scheduler = getEngine()->getPlayListScheduler();
-              scheduler->armRecording (! scheduler->isRecordingArmed());
+              if (scheduler->isRecordingArmed())
+                  scheduler->disarmRecording();
+              else
+                  scheduler->armRecording();
               mainComponent->updateUI();
           } },
         { CommandIDs::announcePosition, "Say Position", "Says the play position, time and bar, through the screen reader", CommandCategories::transport,
