@@ -19,6 +19,7 @@
 #include "Engine/AudiumEngine.h"
 #include "Engine/Region/AudioRegion.h"
 #include "Engine/PlayList/PositionableBase.h"
+#include "Interface/Accessibility/AccessibleControls.h"
 
 class DraggerControl  : public juce::Component,
                         public juce::ChangeBroadcaster,
@@ -209,6 +210,15 @@ public:
     virtual void shiftSelect() = 0;
     
     virtual const juce::String getLabelString() const = 0;
+
+    /// What a screen reader says for the control. A click gives it the keyboard focus, and without a name it
+    /// was read as "unknown".
+    virtual juce::String getSpokenName() const { return getLabelString(); }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return audium::accessibleControls::makeText (*this, [this] { return getSpokenName(); });
+    }
 
     /** @brief Secondary label text drawn after the main label at a reduced alpha. */
     virtual const juce::String getLabelSuffix() const { return {}; }

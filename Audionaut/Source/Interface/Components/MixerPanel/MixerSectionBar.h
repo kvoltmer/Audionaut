@@ -28,11 +28,11 @@ public:
 
     MixerSectionBar()
     {
-        add (MixerLayout::Section::io, TRANS ("Input and output"));
-        add (MixerLayout::Section::inserts, TRANS ("Inserts"));
-        add (MixerLayout::Section::sends, TRANS ("Sends"));
-        add (MixerLayout::Section::pan, TRANS ("Pan"));
-        add (MixerLayout::Section::buttons, TRANS ("Record, monitor, solo and mute"));
+        add (MixerLayout::Section::io, TRANS ("Input and output"), TRANS ("Show input and output"));
+        add (MixerLayout::Section::inserts, TRANS ("Inserts"), TRANS ("Show inserts"));
+        add (MixerLayout::Section::sends, TRANS ("Sends"), TRANS ("Show sends"));
+        add (MixerLayout::Section::pan, TRANS ("Pan"), TRANS ("Show pan"));
+        add (MixerLayout::Section::buttons, TRANS ("Record, monitor, solo and mute"), TRANS ("Show record, monitor, solo and mute"));
     }
 
     int getSections() const noexcept { return sections; }
@@ -81,16 +81,20 @@ private:
     /// One section's glyph, drawn like the buttons that show and hide the
     /// window's panels: fine rounded outlines with one solid part, in the
     /// accent colour while the section is shown and in the dimmed text
-    /// colour while it is hidden.
+    /// colour while it is hidden. To a screen reader it is a toggle button
+    /// that says what it shows, "Show pan", and whether it is on: the
+    /// section's name alone, "Pan", read like the strips' own control.
     class Toggle : public juce::Button
     {
     public:
-        Toggle (MixerLayout::Section section_, const juce::String& tooltip) :
+        Toggle (MixerLayout::Section section_, const juce::String& tooltip, const juce::String& spokenName) :
             juce::Button (tooltip),
             section (section_)
         {
             setClickingTogglesState (false);   // the owner flips the mask and sets the state back
+            setToggleable (true);              // so a screen reader says on or off
             setTooltip (tooltip);
+            setTitle (spokenName);
         }
 
         void paintButton (juce::Graphics& g, bool highlighted, bool down) override
@@ -201,9 +205,10 @@ private:
         }
     };
 
-    void add (MixerLayout::Section section, const juce::String& tooltip)
+    void add (MixerLayout::Section section, const juce::String& tooltip, const juce::String& spokenName)
     {
-        auto toggle = std::make_unique<Toggle> (section, tooltip);
+        auto toggle = std::make_unique<Toggle> (section, tooltip, spokenName);
+        toggle->setToggleState ((sections & section) != 0, juce::dontSendNotification);
         toggle->onClick = [this, section]
         {
             sections ^= section;

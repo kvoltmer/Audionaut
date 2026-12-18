@@ -84,6 +84,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
             b->setPan (value);
     };
     pan.onDragEnd = [this] { endValueEdit (isMaster() ? "Set Master Pan" : "Set Aux Pan"); };
+    context.markKeyChangesUnsaved (pan);
 
     // "Pan" over the dial, captioned as a channel's pan
     panRoom.addAndMakeVisible (pan);
@@ -148,14 +149,15 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
         readout.refresh();
     };
     fader.onDragEnd = [this] { endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain"); };
+    context.markKeyChangesUnsaved (fader);
     addAndMakeVisible (fader);
 
     // a level typed into the readout is one undo step, as a fader drag
     readout.onEdit = [this] (double decibels)
     {
-        beginValueEdit();
+        fader.onDragStart();
         fader.setValue (decibels, juce::sendNotificationSync);
-        endValueEdit (isMaster() ? "Set Master Gain" : "Set Aux Gain");
+        fader.onDragEnd();
     };
     addAndMakeVisible (readout);
 

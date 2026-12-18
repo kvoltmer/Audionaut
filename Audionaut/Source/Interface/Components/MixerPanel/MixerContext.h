@@ -48,6 +48,34 @@ struct MixerContext
             store->markViewChanged();
     }
 
+    /// To call once a slider's onDragStart, onValueChange and onDragEnd are set. A drag, the wheel and a screen
+    /// reader's change come between drag start and drag end, which make their undo step. The arrow keys change the
+    /// value with neither, so no step stands for it: that change marks the project as having something to save.
+    void markKeyChangesUnsaved (juce::Slider& slider) const
+    {
+        auto bracketed = std::make_shared<bool> (false);
+        slider.onDragStart = [bracketed, start = std::move (slider.onDragStart)]
+        {
+            *bracketed = true;
+            if (start != nullptr)
+                start();
+        };
+        slider.onDragEnd = [bracketed, end = std::move (slider.onDragEnd)]
+        {
+            if (end != nullptr)
+                end();
+            *bracketed = false;
+        };
+        slider.onValueChange = [bracketed, engine = engine, change = std::move (slider.onValueChange)]
+        {
+            if (change != nullptr)
+                change();
+            if (! *bracketed)
+                if (auto store = engine->getProjectFileStore())
+                    store->markViewChanged();
+        };
+    }
+
     /// The chain an address names right now, nullptr once its owner is gone.
     audium::InsertChain* chain (const audium::InsertChainAddress& address) const { return address.resolve (container()); }
 
