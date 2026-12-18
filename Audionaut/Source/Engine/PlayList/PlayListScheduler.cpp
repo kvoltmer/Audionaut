@@ -580,6 +580,15 @@ void PlayListScheduler::armRecording()
         startRecordingAsUndoableEdit();
 }
 
+void PlayListScheduler::disarmRecording()
+{
+    // ending the take disarms as well, and its undo step is the one it started with
+    if (isRecording())
+        stopRecording();
+    else
+        setRecordingArmed(false);
+}
+
 void PlayListScheduler::startRecordingAsUndoableEdit()
 {
     applyAsUndoableEdit(*getAudioTrackContainer(),

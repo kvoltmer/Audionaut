@@ -328,6 +328,115 @@ SCENARIO("recorders are never built or torn down inside a processed block", "[en
     MessageManager::deleteInstance();
 }
 
+// Switching the record button off while a take runs ends the take and
+// leaves the transport playing. It used to start the take a second time and
+// leave it running disarmed, where stopping the transport no longer ended it.
+SCENARIO("disarming the transport while it records ends the take, not the playback", "[engine][recording]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock(Thread::getCurrentThread());
+
+    GIVEN("a mono track with a record-enabled channel, fed with blocks by hand")
+    {
+        auto engine = AudiumFactory::createAudiumEngine();
+        engine->getProjectSerializer()->createNewProject(1);
+        auto scheduler = engine->getPlayListScheduler();
+        auto bus = scheduler->getAudioBusInterface();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+
+        bus->setPumpsCommandsSynchronously(false);
+
+        const auto blockSize = 512;
+        const auto sampleRate = 44100.0;
+        scheduler->prepareToPlay(blockSize, sampleRate);
+        scheduler->setAbsoluteStartPosition(0.0, audium::seconds);
+
+        AudioBuffer<float> inBuffer(1, blockSize);
+        AudioBuffer<float> outBuffer(1, blockSize);
+        juce::dsp::AudioBlock<float> inBlock (inBuffer);
+        juce::dsp::AudioBlock<float> outBlock (outBuffer);
+        juce::dsp::ProcessContextNonReplacing<float> context (inBlock, outBlock);
+        for (auto s = 0; s < blockSize; ++s)
+            inBuffer.setSample(0, s, 0.5f);
+
+        auto positionBeats = 0.0;
+        const auto beatsPerBlock = TempoProvider::clocksToBeats(
+            scheduler->getTempoProvider()->secondsToClocks(static_cast<double>(blockSize) / sampleRate));
+
+        auto processBlocks = [&] (int numBlocks) {
+            for (auto b = 0; b < numBlocks; ++b) {
+                outBlock.clear();
+                scheduler->process(context, true, positionBeats, blockSize);
+                positionBeats += beatsPerBlock;
+                juce::Thread::sleep (1); // let the disk thread keep up
+            }
+        };
+
+        track->setRecordEnabled(0, true);
+        processBlocks(1); // drains the arm command
+
+        WHEN("the transport is armed and started, and disarmed twenty blocks in")
+        {
+            const auto takeBlocks = 20;
+            scheduler->armRecording();
+            REQUIRE(scheduler->startTransport());
+            REQUIRE(scheduler->isRecording());
+            REQUIRE(track->isRecording(0));
+            processBlocks(takeBlocks);
+
+            scheduler->disarmRecording();
+
+            THEN("the take has ended, and the transport plays on")
+            {
+                REQUIRE_FALSE(scheduler->isRecording());
+                REQUIRE_FALSE(scheduler->isRecordingArmed());
+                REQUIRE_FALSE(track->isRecording(0));
+                REQUIRE(scheduler->isPlayingOrStarting());
+
+                const auto take = bus->getRecordedAudioFile(0);
+                REQUIRE(take.existsAsFile());
+                REQUIRE(audioFileToAudioBuffer(take).getNumSamples() == takeBlocks * blockSize);
+
+                AND_THEN("what plays after it is not recorded, and stopping starts no other take")
+                {
+                    processBlocks(10);
+                    scheduler->stopPlaying();
+                    processBlocks(1);
+
+                    REQUIRE_FALSE(scheduler->isRecording());
+                    REQUIRE(bus->getRecordedAudioFile(0) == take);
+                    REQUIRE(audioFileToAudioBuffer(take).getNumSamples() == takeBlocks * blockSize);
+                }
+            }
+        }
+
+        WHEN("an armed transport that stands still is disarmed")
+        {
+            scheduler->armRecording();
+            REQUIRE(scheduler->isRecordingArmed());
+            REQUIRE_FALSE(scheduler->isRecording());
+
+            scheduler->disarmRecording();
+
+            THEN("it is disarmed, and that is all")
+            {
+                REQUIRE_FALSE(scheduler->isRecordingArmed());
+                REQUIRE_FALSE(scheduler->isRecording());
+                REQUIRE_FALSE(scheduler->isPlayingOrStarting());
+            }
+        }
+
+        track = nullptr;
+        bus = nullptr;
+        scheduler = nullptr;
+        engine = nullptr;
+    }
+
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
 // A clip that is still recording has a resource without a URL. Its path
 // getter reports a placeholder that is not an absolute path, and passing
 // that to juce::File asserts - which the UI's analysis refresh did on every
