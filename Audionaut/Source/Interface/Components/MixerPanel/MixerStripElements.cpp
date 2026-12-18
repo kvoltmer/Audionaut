@@ -195,6 +195,7 @@ StripPan::StripPan (StripChannel channel_) : channel (std::move (channel_))
     slider.onDragStart = [this] { channel.track->onDragStart (channel.channelNumber); };
     slider.onValueChange = [this] { channel.track->setPan (static_cast<float> (slider.getValue()), channel.channelNumber); };
     slider.onDragEnd = [this] { channel.track->onDragEnd ("Set Pan"); };
+    channel.context.markKeyChangesUnsaved (slider);
     addAndMakeVisible (slider);
 }
 
@@ -450,14 +451,15 @@ StripFader::StripFader (StripChannel channel_) : channel (std::move (channel_))
         readout.refresh();
     };
     fader.onDragEnd = [this] { channel.track->onDragEnd ("Set Gain"); };
+    channel.context.markKeyChangesUnsaved (fader);
     addAndMakeVisible (fader);
 
     // a level typed into the readout is one undo step, as a fader drag
     readout.onEdit = [this] (double decibels)
     {
-        channel.track->onDragStart (channel.channelNumber);
+        fader.onDragStart();
         fader.setValue (decibels, juce::sendNotificationSync);
-        channel.track->onDragEnd ("Set Gain");
+        fader.onDragEnd();
     };
     addAndMakeVisible (readout);
 
