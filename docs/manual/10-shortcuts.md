@@ -10,6 +10,7 @@ Shortcuts marked *Ctrl* use the Control key on every platform.
 | Play / Stop | Space |
 | Record (arm the transport) | R |
 | Record-Enable Selected Tracks | Shift+R |
+| Say Position | Cmd+I |
 | Loop Selection | Cmd+L |
 
 With recording armed, **Space** starts the take as the Play button does.
@@ -90,3 +91,26 @@ Tab or F6 has been used and goes away with the next mouse click. While a
 fader or a list has the focus, the arrow keys are its own, and ← / → do not
 page the arrangement. A value changed by arrow key is not an undo step. The
 send knobs are not reached with Tab.
+
+## Using Audionaut with a screen reader
+
+Audionaut is tested with NVDA on Windows. The arrangement itself, the clips
+on the timeline, is not yet worked by keyboard.
+
+- **Getting around.** F6 goes from panel to panel and the screen reader
+  says its name: Transport, Tracks, Arrangement, Mixer, Playlists and
+  regions. Tab walks the controls of the panel. Every control says what it
+  is and which track, channel or bus it belongs to.
+- **Every command** is in the menu bar: F10 or a tap of Alt.
+- **The transport is spoken.** "Playing", "Stopped", "Recording", "Record
+  armed", "Record disarmed", "Loop on" and "Loop off" are said when they
+  happen. So a recording that has started can be told from a transport
+  that is only armed.
+- **The position on request.** Cmd+I (Transport > Say Position) says the
+  play position: the time, then bar and beat, as in "1 minute 23 seconds,
+  bar 12 beat 3".
+- **Recording.** R arms the transport, Shift+R record-enables the selected
+  tracks, and Space then starts the take.
+
+On Windows these announcements are spoken by the Windows voice, not by the
+screen reader's own, and only while a screen reader is running.

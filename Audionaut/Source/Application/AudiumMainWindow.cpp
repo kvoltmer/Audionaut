@@ -209,6 +209,9 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
               scheduler->armRecording (! scheduler->isRecordingArmed());
               mainComponent->updateUI();
           } },
+        { CommandIDs::announcePosition, "Say Position", "Says the play position, time and bar, through the screen reader", CommandCategories::transport,
+          { KeyPress ('i', cmd, 0) }, {}, {}, {},
+          [this] { mainComponent->announcePosition(); } },
         { CommandIDs::recordEnableSelectedTracks, "Record-Enable Selected Tracks", "Arms the channels of the selected tracks for recording, or disarms them", CommandCategories::transport,
           { KeyPress ('r', shift, 0) },
           [this] {

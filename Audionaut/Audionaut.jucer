@@ -697,6 +697,8 @@
                 file="Source/Interface/Accessibility/KeyboardFocus.cpp"/>
           <FILE id="KbdFcH" name="KeyboardFocus.h" compile="0" resource="0"
                 file="Source/Interface/Accessibility/KeyboardFocus.h"/>
+          <FILE id="TrnAnn" name="TransportAnnouncer.h" compile="0" resource="0"
+                file="Source/Interface/Accessibility/TransportAnnouncer.h"/>
         </GROUP>
         <GROUP id="{5B27ED8A-CA94-0C20-47D2-019C8929A810}" name="Widgets">
           <FILE id="SSghHx" name="audium_ListBox.cpp" compile="1" resource="0"

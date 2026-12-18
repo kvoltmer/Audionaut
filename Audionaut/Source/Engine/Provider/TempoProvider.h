@@ -265,6 +265,49 @@ public:
         juce::String timeFormated = juce::String(h) + ":" + mm1 + ":" + ss1;
         return timeFormated;
     }
+
+    /**
+     * @brief A position as a screen reader should say it.
+     *
+     * The time in words, then bar and beat counted from one, as the header shows them:
+     * "1 minute 23 seconds, bar 12 beat 3". Hours and minutes only from the first one on.
+     * @param tempo The tempo in beats per minute.
+     * @param clocks The position in clocks.
+     */
+    static juce::String positionToSpokenString(double tempo, double clocks)
+    {
+        clocks = juce::jmax(0.0, clocks);
+        const auto nudge = 1.0e-6;   // a position meant as a whole second or bar must not fall just short of it
+
+        const auto totalSeconds = static_cast<juce::int64>(std::floor(clocksToSeconds(tempo, clocks) + nudge));
+        const auto hours = totalSeconds / 3600;
+        const auto minutes = (totalSeconds / 60) % 60;
+        const auto seconds = totalSeconds % 60;
+
+        const auto counted = [](juce::int64 number, const char* one, const char* several) {
+            return juce::String(number) + " " + (number == 1 ? TRANS(one) : TRANS(several));
+        };
+
+        juce::StringArray time;
+        if (hours > 0)
+            time.add(counted(hours, "hour", "hours"));
+        if (hours > 0 || minutes > 0)
+            time.add(counted(minutes, "minute", "minutes"));
+        time.add(counted(seconds, "second", "seconds"));
+
+        const auto bars = std::floor(clocksToBars(clocks) + nudge);
+        const auto beats = std::floor(clocksToBeats(juce::jmax(0.0, clocks - barsToClocks(bars))) + nudge);
+
+        return time.joinIntoString(" ") + ", "
+               + TRANS("bar") + " " + juce::String(static_cast<juce::int64>(bars) + 1) + " "
+               + TRANS("beat") + " " + juce::String(static_cast<juce::int64>(beats) + 1);
+    }
+
+    /** @brief The position at the current tempo, as a screen reader should say it. */
+    juce::String positionToSpokenString(double clocks) const
+    {
+        return positionToSpokenString(getTempo(), clocks);
+    }
     
     
 private:

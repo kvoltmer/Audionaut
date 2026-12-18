@@ -3692,6 +3692,7 @@
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleControls.h"/>
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h"/>
     <ClInclude Include="..\..\Source\Interface\Accessibility\KeyboardFocus.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\TransportAnnouncer.h"/>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\SnapToGridHandler.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\ZoomHandler.h"/>
