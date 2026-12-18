@@ -3,6 +3,9 @@
 //
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
+#include <cmath>
+#include <limits>
+
 #include "Cli/Commands/Commands.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Cli/CommandSession.h"
@@ -11,6 +14,7 @@
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Channel/AudioChannel.h"
 #include "Engine/PlayList/PlayListContainer.h"
+#include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Playback/PlaybackDefines.h"
 #include "Engine/Provider/TempoProvider.h"
 
@@ -303,6 +307,102 @@ int runSetTempo (const juce::ArgumentList& args, CliContext& context)
                            { "previousTempoBpm", previous } };
         return exitOk;
     });
+}
+
+int runTransport (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    const auto moves = working.containsOption ("--to");
+    auto toValue = takeOptionValue (working, "--to").trim();
+    auto unit = takeOptionValue (working, "--unit", "bars");
+    const auto play = working.removeOptionIfFound ("--play");
+    const auto stop = working.removeOptionIfFound ("--stop");
+    const auto record = working.removeOptionIfFound ("--record");
+
+    // the bounds are the unit's, checked where the position is read
+    auto toNumber = 0.0;
+    std::string error;
+    if (moves && ! parseNumericOption ("--to", toValue, std::numeric_limits<double>::lowest(), false, toNumber, error))
+        return context.fail (exitUsage, "usage", "--to must be a timeline position");
+    if (! juce::StringArray { "bars", "beats", "seconds", "clocks" }.contains (unit))
+        return context.fail (exitUsage, "usage", "--unit must be bars, beats, seconds or clocks");
+    if (play + stop + record > 1)
+        return context.fail (exitUsage, "usage", "--play, --stop and --record exclude each other");
+
+    auto projectFile = resolveProjectFile (working);
+    if (projectFile == juce::File())
+        return context.fail (exitUsage, "usage", "transport requires an existing <project.audium>");
+
+    // The transport is no part of the document. In the app the verb works the
+    // live one, as the timeline ruler and the transport buttons do: no copy to
+    // edit, nothing to apply. A project file keeps the position, so there a
+    // move is saved like an edit - and there is nothing to play.
+    const auto live = isHostedExecution();
+
+    if ((play || stop || record) && ! live)
+        return context.fail (exitFailure, "not_open",
+                             "--play, --stop and --record need the project open in Audionaut");
+
+    ScopedCoutToStderr guard (context.json);
+    int openFailure = exitFailure;
+    auto session = openProjectSession (projectFile,
+                                       moves && ! live ? CommandAccess::mutating : CommandAccess::readOnly,
+                                       context, openFailure);
+    if (! session)
+        return openFailure;
+
+    auto scheduler = session->getPlayListScheduler();
+    auto tempoProvider = session->getAudioTrackContainer()->getTempoProvider();
+
+    // asked before anything moves: a refused record leaves the transport where it was
+    if (record && ! scheduler->anyTrackRecordEnabled())
+        return context.fail (exitFailure, "nothing_record_enabled",
+                             "no channel is record-enabled; switch on a channel's record button in Audionaut first");
+
+    if (moves) {
+        double positionClocks = 0.0;
+        if (! parseMusicalPosition (toValue, unit, *tempoProvider, positionClocks, error))
+            return context.fail (exitUsage, "usage", error);
+
+        // while it plays, this is where the next start begins - the playhead runs on
+        scheduler->setAbsoluteStartPosition (positionClocks, audium::clocks);
+
+        if (! live) {
+            if (! session.commit (error))
+                return context.fail (exitFailure, "save_failed", error.empty() ? "failed to save project" : error);
+        }
+    }
+
+    // what the transport buttons do
+    if (play) {
+        scheduler->startTransport();
+    }
+    else if (stop) {
+        scheduler->stopPlaying(); // ends a take as well
+    }
+    else if (record) {
+        scheduler->armRecording();   // punches in on a running transport
+        scheduler->startTransport(); // or starts one, the take with it
+    }
+
+    const auto positionSeconds = tempoProvider->clocksToSeconds (scheduler->getAbsoluteStartPosition (audium::clocks));
+    const auto positionBars = TempoProvider::clocksToBars (scheduler->getAbsoluteStartPosition (audium::clocks)) + 1.0;
+    const auto playheadSeconds = tempoProvider->clocksToSeconds (scheduler->getAbsolutePosition (audium::clocks));
+    const auto playing = live && scheduler->isPlayingOrStarting();
+    const auto recording = scheduler->isRecording();
+
+    // The state for a reader as well: the envelope is all a hosted run hands
+    // back, and without --json nobody prints it.
+    context.log ("transport: position " + juce::String (positionSeconds, 3) + " s (bar " + juce::String (positionBars, 3)
+                 + "), playhead " + juce::String (playheadSeconds, 3) + " s, "
+                 + (recording ? "recording" : playing ? "playing" : "stopped"));
+
+    return context.ok ({ { "positionSeconds", positionSeconds },
+                         { "positionBars", positionBars },
+                         { "playheadSeconds", playheadSeconds },
+                         { "playing", playing },
+                         { "recording", recording },
+                         { "recordArmed", scheduler->isRecordingArmed() } });
 }
 
 int runCreateTrack (const juce::ArgumentList& args, CliContext& context)

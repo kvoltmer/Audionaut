@@ -31,10 +31,16 @@ gets a single *Undo Agent edits* entry for its whole session. An edit of your
 own, an undo, or ten idle minutes close that entry. Nothing is written to
 `Project.json`; saving stays yours to do.
 
+Working the transport is not an edit: `transport --to` sets the start position
+in the app at once, as a click in the timeline ruler does, and `--play`, `--stop`
+and `--record` do what the transport buttons do. Recording takes the channels you
+have record-enabled; the take is undone like one you recorded yourself.
+
 Your own edits take precedence. If you change the project while a command is
 running, its result is dropped and the agent is told to run it again rather
-than have your work replaced. Commands are refused while you are recording,
-and exports are refused while the transport is playing.
+than have your work replaced. Commands are refused while you are recording
+— all but `transport`, which is how an agent stops the take — and exports are
+refused while the transport is playing.
 
 With no app holding the project, verbs read and write the project file exactly
 as they always have.
@@ -104,6 +110,8 @@ create-track    add a new, empty track (--channels N, --name NAME)
 set-track       rename or colour a track (--name, --colour RRGGBB), mute or
                 solo its channel strips (--mute/--solo on|off, --channel C)
 set-tempo       set the project's tempo (--bpm B, 30 to 999)
+transport       the transport: report it, set its position (--to P, --unit ...),
+                play, stop or record in the open app (--play, --stop, --record)
 set-main-gain   set the gain of the main mix (--gain G, --db, --relative)
 add-insert      put an effect on a track, an aux bus or the main mix
 remove-insert   take an insert off a chain

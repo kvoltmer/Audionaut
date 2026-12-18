@@ -30,6 +30,13 @@ namespace agent {
 
 namespace {
 
+/** The transport verb works the live transport and nothing of the document:
+    it needs no copy of it, and it is what stops a take. */
+bool worksTheTransportOnly (const juce::String& verb)
+{
+    return verb == "transport";
+}
+
 int hostProcessId()
 {
 #if JUCE_WINDOWS
@@ -179,7 +186,7 @@ private:
 
         host.messageThreadExecutor ([&] {
             refusal = host.refusalFor (argv[0]);
-            if (refusal.message.empty())
+            if (refusal.message.empty() && ! worksTheTransportOnly (argv[0]))
                 host.engine->getProjectSerializer()->writeToJson (liveState);
         });
 
@@ -449,7 +456,7 @@ AgentHost::Refusal AgentHost::refusalFor (const juce::String& verb) const
 
 AgentHost::Refusal AgentHost::documentRefusalFor (const juce::String& verb) const
 {
-    if (engine->getAudioBusInterface()->anyChannelRecording())
+    if (! worksTheTransportOnly (verb) && engine->getAudioBusInterface()->anyChannelRecording())
         return { "recording_in_progress",
                  "Audionaut is recording; applying a change would stop the take" };
 

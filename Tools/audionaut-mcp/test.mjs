@@ -203,14 +203,14 @@ try {
   const { tools } = await client.listTools();
   const names = tools.map((tool) => tool.name).sort();
   check(
-    "all thirty-seven tools listed",
+    "all thirty-nine tools listed",
     JSON.stringify(names) ===
       JSON.stringify(["add_aux", "add_insert", "analyze", "assemble", "auto_edit", "cleanup_regions", "clip_fades",
                       "clip_gain", "clip_speed", "create_project", "create_region", "create_track", "export_audio",
-                      "get_project_info", "import_audio", "list_effects", "move_clip", "place_clip",
+                      "get_project_info", "get_transport_state", "import_audio", "list_effects", "move_clip", "place_clip",
                       "remove_aux", "remove_channel", "remove_clip", "remove_insert", "remove_send", "remove_track", "report_bug",
                       "request_feature", "separate_stems", "set_aux", "set_insert", "set_main_gain", "set_region", "set_send",
-                      "set_tempo", "set_track", "split", "track_pan", "track_volume"]),
+                      "set_tempo", "set_track", "split", "track_pan", "track_volume", "transport"]),
     names.join(",")
   );
 
@@ -439,6 +439,23 @@ try {
     "set_tempo",
     !tempoSet.isError && JSON.parse(tempoSet.content[0].text).tempoBpm === 96,
     tempoSet.content?.[0]?.text
+  );
+
+  const located = await client.callTool({ name: "transport", arguments: { project, to: 2, unit: "seconds" } });
+  const locatedAt = await client.callTool({ name: "get_transport_state", arguments: { project } });
+  check(
+    "transport",
+    !located.isError && JSON.parse(located.content[0].text).positionSeconds === 2 &&
+      !locatedAt.isError && JSON.parse(locatedAt.content[0].text).positionSeconds === 2,
+    located.content?.[0]?.text
+  );
+  await client.callTool({ name: "transport", arguments: { project, to: 0, unit: "seconds" } });
+
+  const played = await client.callTool({ name: "transport", arguments: { project, action: "play" } });
+  check(
+    "transport play needs the open app",
+    played.isError === true && played.content[0].text.includes("not_open"),
+    played.content?.[0]?.text
   );
 
   const mainSet = await client.callTool({ name: "set_main_gain", arguments: { project, gain: 0.5 } });

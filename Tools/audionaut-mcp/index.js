@@ -998,6 +998,56 @@ server.registerTool(
   withTask(async ({ project, bpm }) => runCli(["set-tempo", project, "--bpm", String(bpm)]))
 );
 
+// What the transport tools report; a start or stop is taken up by the app's
+// audio thread a moment later, so playing says what was asked for.
+const transportResult =
+  "The result gives positionSeconds and positionBars (1-based; where playback starts), playheadSeconds, " +
+  "playing, recording and recordArmed.";
+
+server.registerTool(
+  "get_transport_state",
+  {
+    title: "Get the transport state",
+    description:
+      "Reports the transport: its position, where the playhead is, and - for a project open in Audionaut - " +
+      "whether it is playing or recording. Changes nothing. " + transportResult,
+    inputSchema: { project: projectParam },
+  },
+  async ({ project }) => runCli(["transport", project])
+);
+
+server.registerTool(
+  "transport",
+  {
+    title: "Work the transport: position, play, stop, record",
+    description:
+      "Sets the transport position (to) and/or plays, stops or records (action). None of it is an edit of " +
+      "the project, so it takes no task. The position is where playback starts, the start marker of the " +
+      "timeline ruler: in the open app it moves at once, and while the app plays the playhead runs on and " +
+      "the next start begins there; on a project that is not open it is saved with the project file. The " +
+      "actions work the transport of the project open in Audionaut, as its buttons do, and fail with " +
+      "not_open otherwise: play starts at the position; stop stops, and ends a take; record arms the " +
+      "transport and starts it (or punches in while it plays), recording the channels that are " +
+      "record-enabled in the app - it fails with nothing_record_enabled without one, and the take lands " +
+      "in the project as new audio, undoable in the app. With both, the position is set first. " +
+      transportResult,
+    inputSchema: {
+      project: projectParam,
+      to: z.number().optional().describe("Timeline position to move to, e.g. 23 for bar 23"),
+      unit: unitParam,
+      action: z.enum(["play", "stop", "record"]).optional().describe("Play, stop or record in the open app"),
+    },
+  },
+  async ({ project, to, unit, action }) =>
+    runCli([
+      "transport",
+      project,
+      ...(to !== undefined ? ["--to", String(to)] : []),
+      ...(unit ? ["--unit", unit] : []),
+      ...(action ? [`--${action}`] : []),
+    ])
+);
+
 server.registerTool(
   "set_main_gain",
   {

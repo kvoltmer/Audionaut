@@ -85,15 +85,8 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     playImage.setFill (FillType(Colours::white));
     playButton->setImages(&playImage);
     playButton->onClick = [this, scheduler]() {
-        if (playButton->getToggleState()) {
-            
-            if (scheduler->isRecordingArmed()) {
-                audium::applyAsUndoableEdit(*audiumEngine->getAudioTrackContainer(),
-                                            [&scheduler] { scheduler->startRecording(); return true; },
-                                            "Record", false);
-            }
-            scheduler->startPlaying();
-        }
+        if (playButton->getToggleState())
+            scheduler->startTransport();
     };
     playButton->setClickingTogglesState(true);
     playButton->setColour (TextButton::buttonOnColourId, Colour (audium::toggledOnColour));
@@ -123,9 +116,14 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     recImage.setFill (FillType(Colours::red.darker().darker()));
     recordButton->setImages(&recImage);
     recordButton->onClick = [this, scheduler]() {
-        scheduler->setRecordingArmed(recordButton->getToggleState());
-        if (scheduler->isPlaying())
-            scheduler->startRecording();
+        if (recordButton->getToggleState()) {
+            scheduler->armRecording();
+        }
+        else {
+            scheduler->setRecordingArmed(false);
+            if (scheduler->isPlaying())
+                scheduler->startRecording();
+        }
     };
     recordButton->setClickingTogglesState(true);
     recordButton->setColour (TextButton::buttonOnColourId, Colours::red.brighter().withAlpha(0.8f));

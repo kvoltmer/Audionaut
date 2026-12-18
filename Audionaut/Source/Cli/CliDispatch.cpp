@@ -324,6 +324,22 @@ const std::vector<CliCommandSpec>& getCliCommands()
           "Link on in the app, Link sets the tempo and this is refused.",
           runSetTempo },
 
+        { "transport",
+          "transport <project.audium> [--to P] [--unit bars|beats|seconds|clocks]\n"
+          "                          [--play | --stop | --record] [--json]",
+          "Reads or works the transport: position, play, stop, record.",
+          "Without options, reports the transport: its position, whether it plays or records. --to sets the "
+          "position - where playback starts, the start marker of the timeline ruler - to P. Bars/beats are "
+          "1-based (bar 1 = timeline start, 4/4); seconds/clocks are absolute. Default unit: bars. On a "
+          "project open in the app the transport moves at once, without an undo step; while it plays, the "
+          "playhead runs on and the next start begins at P. On a project file the position is saved with "
+          "the project. --play, --stop and --record work the transport of the project open in the app, as "
+          "its buttons do, and fail with not_open on a project file: --record arms the transport and "
+          "starts it, or punches in while it plays, recording the channels that are record-enabled "
+          "(nothing_record_enabled without one); --stop ends a take as well. With --to, the position "
+          "is set first.",
+          runTransport },
+
         { "set-main-gain",
           "set-main-gain <project.audium> --gain G [--db] [--relative] [--json]",
           "Sets the gain of the main mix.",
