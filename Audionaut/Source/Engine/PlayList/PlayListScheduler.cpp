@@ -1029,19 +1029,31 @@ void PlayListScheduler::startRecording(const int channelNumber)
 
 void PlayListScheduler::stopRecording(const int channelNumber)
 {
+    const auto takeWasRunning = data.isRecording;
+
+    // the recorders first: each flushes and closes its file in here
+    audioBusInterface->record(false, channelNumber);
+
+    // before the take is finished below: what updates a running take's clips
+    // from the processing thread looks at this flag
     if (channelNumber < 0) {
         data.isRecording = false;
         setRecordingArmed(false);
-        audioBusInterface->record(false);
     }
-    else {
-        audioBusInterface->record(false, channelNumber);
-        if (not audioBusInterface->anyChannelRecording()) {
-            data.isRecording = false;
-        }
+    else if (not audioBusInterface->anyChannelRecording()) {
+        data.isRecording = false;
     }
+
+    // The take is finished now, not when the message below arrives: until
+    // then another take could start on the channel, and the transport and
+    // the loop move on from where this one stopped. Not for a stop that ended
+    // no take (a transport that was only armed), and not off the message
+    // thread, where a bounce stops the transport: the model is the message
+    // thread's, and the message below finishes the take there.
+    if (takeWasRunning && juce::MessageManager::existsAndIsCurrentThread())
+        NullCheckedInvocation::invoke (onRecordingStoppedFunction);
     
-    // tigger async message to load recorded audio files and create transport sources
+    // async: the finished take's clips are committed for playback and the views re-read
     audioTrackContainer->sendActionMessage(audium::recordingFinishedAction);
 
 }
