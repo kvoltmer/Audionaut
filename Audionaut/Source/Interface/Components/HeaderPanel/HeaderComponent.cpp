@@ -173,7 +173,9 @@ std::unique_ptr<juce::Slider> HeaderComponent::makePositionSlider (const juce::S
     s->setNormalisableRange (NormalisableRange<double> (0, maximum, 1));
 
     // The timer moves the value without notification, so remember where a
-    // drag starts and move the play position by the dragged difference.
+    // drag starts and move the play position by the dragged difference. A
+    // step by arrow key has no drag start: the timer keeps lastValue at the
+    // number shown (showPosition), so the step counts from there.
     s->onDragStart = [s, &lastValue]() {
         lastValue = static_cast<int> (s->getValue());
     };
@@ -266,16 +268,22 @@ void HeaderComponent::timerCallback()
     
     auto positionInClocks = scheduler->getAbsolutePosition(audium::clocks);
     
+    const auto showPosition = [] (juce::Slider& slider, int& lastValue, double value) {
+        slider.setValue (value, juce::dontSendNotification);
+        if (! slider.isMouseButtonDown())   // a drag counts from its own start
+            lastValue = static_cast<int> (slider.getValue());
+    };
+
     auto bars = std::floor(audium::TempoProvider::clocksToBars(positionInClocks));
-    barsSlider->setValue(bars, juce::dontSendNotification);
+    showPosition (*barsSlider, lastBarsValue, bars);
     
     positionInClocks -= audium::TempoProvider::barsToClocks(bars);
     auto beats = std::floor(audium::TempoProvider::clocksToBeats(positionInClocks));
-    beatsSlider->setValue(beats, juce::dontSendNotification);
+    showPosition (*beatsSlider, lastBeatsValue, beats);
                             
     positionInClocks -= audium::TempoProvider::beatsToClocks(beats);
     auto clicks = std::floor(audium::TempoProvider::clocksToClicks(positionInClocks));
-    clicksSlider->setValue(clicks, juce::dontSendNotification);
+    showPosition (*clicksSlider, lastClicksValue, clicks);
 
     for (auto c = 0; c < 2; ++c)
         stereoMeter->setLevel(c, scheduler->getAudioBusInterface()->getMasterLevel(c));
