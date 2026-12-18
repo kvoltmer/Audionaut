@@ -19,6 +19,7 @@
 #include "Interface/Components/HeaderPanel/HeaderComponent.h"
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
+#include "Interface/Components/MixerPanel/MixerSectionBar.h"
 #include "Interface/Components/MixerPanel/MixerStripComponent.h"
 #include "Interface/Controls/LevelMeter.h"
 #include "Interface/Controls/LoadMeter.h"
@@ -572,4 +573,56 @@ SCENARIO ("the painted parts of a mixer strip have spoken names", "[interface][a
     }
 
     LookAndFeel::setDefaultLookAndFeel (nullptr);
+}
+
+// The bar's toggles paint a glyph each. Named by their section alone they read
+// like the strips' own controls ("Pan"), and said nothing of being on or off.
+SCENARIO ("the mixer's section toggles say what they show and whether it is shown", "[interface][accessibility][controls]")
+{
+    GIVEN ("the bar at the mixer's left edge, every section shown")
+    {
+        MixerSectionBar bar;
+        int changedTo = -1;
+        bar.onChange = [&changedTo] (int sections) { changedTo = sections; };
+
+        const StringArray expected { "Show input and output", "Show inserts", "Show sends", "Show pan",
+                                     "Show record, monitor, solo and mute" };
+        REQUIRE (bar.getNumChildComponents() == expected.size());
+
+        THEN ("each toggle is named by what it shows, and is on")
+        {
+            for (int i = 0; i < expected.size(); ++i) {
+                auto handler = bar.getChildComponent (i)->createAccessibilityHandler();
+                REQUIRE (handler != nullptr);
+                REQUIRE (handler->getTitle() == expected[i]);
+                REQUIRE (handler->getCurrentState().isCheckable());
+                REQUIRE (handler->getCurrentState().isChecked());
+            }
+        }
+
+        WHEN ("a screen reader toggles the pan section")
+        {
+            auto handler = bar.getChildComponent (3)->createAccessibilityHandler();
+            REQUIRE (handler->getActions().invoke (AccessibilityActionType::toggle));
+
+            THEN ("the section is hidden, the owner is told, and the toggle is off")
+            {
+                REQUIRE (changedTo == (MixerLayout::allSections & ~MixerLayout::Section::pan));
+                REQUIRE (bar.getSections() == changedTo);
+                REQUIRE_FALSE (handler->getCurrentState().isChecked());
+            }
+
+            AND_WHEN ("it is pressed")
+            {
+                REQUIRE (handler->getActions().invoke (AccessibilityActionType::press));
+                MessageManager::getInstance()->runDispatchLoopUntil (50);
+
+                THEN ("the section is shown again")
+                {
+                    REQUIRE (bar.getSections() == MixerLayout::allSections);
+                    REQUIRE (handler->getCurrentState().isChecked());
+                }
+            }
+        }
+    }
 }
