@@ -449,7 +449,8 @@ AgentHost::Refusal AgentHost::refusalFor (const juce::String& verb) const
 
 AgentHost::Refusal AgentHost::documentRefusalFor (const juce::String& verb) const
 {
-    if (engine->getAudioBusInterface()->anyChannelRecording())
+    // the transport verb applies nothing to the document, and it is what stops the take
+    if (verb != "transport" && engine->getAudioBusInterface()->anyChannelRecording())
         return { "recording_in_progress",
                  "Audionaut is recording; applying a change would stop the take" };
 

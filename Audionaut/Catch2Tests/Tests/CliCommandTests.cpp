@@ -2593,6 +2593,20 @@ SCENARIO ("cli transport", "[cli][transport]")
             }
         }
 
+        WHEN ("it is asked to play, stop or record a project no app has open") {
+            THEN ("each is refused: a project file has no transport to run") {
+                for (auto option : { "--play", "--stop", "--record", "--to 2 --play" }) {
+                    REQUIRE (transport (option) == cli::exitFailure);
+                    REQUIRE (envelope["error"]["code"] == "not_open");
+                }
+
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
+                REQUIRE (envelope["result"]["recording"] == false);
+                REQUIRE (envelope["result"]["recordArmed"] == false);
+            }
+        }
+
         WHEN ("transport gets unusable options") {
             REQUIRE (transport ("--to 2") == cli::exitOk);
 
@@ -2603,6 +2617,7 @@ SCENARIO ("cli transport", "[cli][transport]")
                 REQUIRE (transport ("--to -1 --unit seconds") == cli::exitUsage);
                 REQUIRE (transport ("--to 1 --unit miles") == cli::exitUsage);
                 REQUIRE (cli::runTransport (makeArgs ("transport --to 1"), context) == cli::exitUsage);
+                REQUIRE (transport ("--play --stop") == cli::exitUsage);
 
                 REQUIRE (transport() == cli::exitOk);
                 REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (2.0));

@@ -562,6 +562,62 @@ SCENARIO("a hosted transport moves the open document's transport, without an und
             }
         }
 
+        auto run = [&] (const juce::String& options) {
+            envelope = {};
+            return agent::routeCommand (argsFor ("transport " + package.getFullPathName() + " " + options),
+                                        "transport", agent::isHostableVerb ("transport"), context);
+        };
+
+        // No audio device runs here, and it is the audio thread that takes a
+        // start up: the result says what was asked for.
+        WHEN("an agent starts and stops the transport") {
+            THEN("both are taken, and neither is an edit") {
+                REQUIRE (run ("--play").exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (envelope["result"]["recording"] == false);
+
+                REQUIRE (run ("--stop").exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == false);
+
+                REQUIRE_FALSE (undoManager->canUndo());
+                REQUIRE (mutations == 0);
+            }
+        }
+
+        WHEN("an agent asks to record with no channel record-enabled") {
+            auto outcome = run ("--to 60 --unit seconds --record");
+
+            THEN("it is refused, and the transport is neither armed nor moved") {
+                REQUIRE (outcome.exitCode == exitFailure);
+                REQUIRE (envelope["error"]["code"] == "nothing_record_enabled");
+                REQUIRE_FALSE (scheduler->isRecordingArmed());
+                REQUIRE (scheduler->getAbsoluteStartPosition (audium::seconds) == Catch::Approx (0.0));
+            }
+        }
+
+        WHEN("an agent records with a channel record-enabled") {
+            engine->getAudioTrackContainer()->getAudioTrack (0)->setRecordEnabled (0, true);
+            auto outcome = run ("--record");
+
+            THEN("the transport is armed and the take runs") {
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["playing"] == true);
+                REQUIRE (envelope["result"]["recording"] == true);
+                REQUIRE (envelope["result"]["recordArmed"] == true);
+                REQUIRE (scheduler->isRecording());
+
+                AND_THEN("the verb still gets through to report and to stop it") {
+                    REQUIRE (run ("").exitCode == exitOk);
+                    REQUIRE (envelope["result"]["recording"] == true);
+
+                    REQUIRE (run ("--stop").exitCode == exitOk);
+                    REQUIRE (envelope["result"]["recording"] == false);
+                    REQUIRE (envelope["result"]["recordArmed"] == false);
+                    REQUIRE_FALSE (scheduler->isRecording());
+                }
+            }
+        }
+
         host.setProject (juce::File());
     }
 

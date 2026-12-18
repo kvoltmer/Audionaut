@@ -17,6 +17,7 @@
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Playback/PlaybackDefines.h"
 #include "Engine/Provider/TempoProvider.h"
+#include "Engine/Undo/UndoableEdit.h"
 
 namespace audium {
 namespace cli {
@@ -309,25 +310,49 @@ int runSetTempo (const juce::ArgumentList& args, CliContext& context)
     });
 }
 
+/** Starts the transport the way the play button does: a transport armed for recording starts its take
+    with it, as one undo step. */
+static void startTransport (ProjectSession& session)
+{
+    auto scheduler = session->getPlayListScheduler();
+    if (scheduler->isPlaying())
+        return;
+
+    if (scheduler->isRecordingArmed())
+        applyAsUndoableEdit (*session->getAudioTrackContainer(),
+                             [&scheduler] { scheduler->startRecording(); return true; },
+                             "Record", false);
+    scheduler->startPlaying();
+}
+
 int runTransport (const juce::ArgumentList& args, CliContext& context)
 {
     auto working = args;
     const auto moves = working.containsOption ("--to");
     auto toValue = takeOptionValue (working, "--to");
     auto unit = takeOptionValue (working, "--unit", "bars");
+    const auto play = working.removeOptionIfFound ("--play");
+    const auto stop = working.removeOptionIfFound ("--stop");
+    const auto record = working.removeOptionIfFound ("--record");
 
     if (moves && (! toValue.containsAnyOf ("0123456789") || ! std::isfinite (toValue.getDoubleValue())))
         return context.fail (exitUsage, "usage", "--to must be a timeline position");
+    if (play + stop + record > 1)
+        return context.fail (exitUsage, "usage", "--play, --stop and --record exclude each other");
 
     auto projectFile = resolveProjectFile (working);
     if (projectFile == juce::File())
         return context.fail (exitUsage, "usage", "transport requires an existing <project.audium>");
 
-    // The transport is no part of the document. In the app the verb moves the
-    // live one, as a click in the timeline ruler does: no copy to edit, no undo
-    // step, nothing that marks the document changed. A project file keeps the
-    // position, so there the move is saved like an edit.
+    // The transport is no part of the document. In the app the verb works the
+    // live one, as the timeline ruler and the transport buttons do: no copy to
+    // edit, nothing to apply. A project file keeps the position, so there a
+    // move is saved like an edit - and there is nothing to play.
     const auto live = isHostedExecution();
+
+    if ((play || stop || record) && ! live)
+        return context.fail (exitFailure, "not_open",
+                             "--play, --stop and --record need the project open in Audionaut");
 
     ScopedCoutToStderr guard (context.json);
     int openFailure = exitFailure;
@@ -339,6 +364,11 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
 
     auto scheduler = session->getPlayListScheduler();
     auto tempoProvider = session->getAudioTrackContainer()->getTempoProvider();
+
+    // asked before anything moves: a refused record leaves the transport where it was
+    if (record && ! scheduler->anyTrackRecordEnabled())
+        return context.fail (exitFailure, "nothing_record_enabled",
+                             "no channel is record-enabled; switch on a channel's record button in Audionaut first");
 
     if (moves) {
         double positionClocks = 0.0;
@@ -355,16 +385,42 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
         }
     }
 
+    // The audio thread takes a start or a stop up with its next block, so the
+    // result says what was asked for rather than what the transport does yet.
+    auto playing = live && scheduler->isPlaying();
+
+    if (play) {
+        startTransport (session);
+        playing = true;
+    }
+    else if (stop) {
+        scheduler->stopPlaying(); // ends a take as well
+        playing = false;
+    }
+    else if (record) {
+        // what the record button does: arm, then punch in on a running transport or start one
+        scheduler->setRecordingArmed (true);
+        if (! scheduler->isPlaying())
+            startTransport (session);
+        else if (! scheduler->isRecording())
+            scheduler->startRecording();
+        playing = true;
+    }
+
     const auto startClocks = scheduler->getAbsoluteStartPosition (audium::clocks);
     const auto playheadClocks = scheduler->getAbsolutePosition (audium::clocks);
 
     const nlohmann::json result = { { "positionSeconds", tempoProvider->clocksToSeconds (startClocks) },
                                     { "positionBars", TempoProvider::clocksToBars (startClocks) + 1.0 },
                                     { "playheadSeconds", tempoProvider->clocksToSeconds (playheadClocks) },
-                                    { "playing", live && scheduler->isPlaying() } };
+                                    { "playing", playing },
+                                    { "recording", scheduler->isRecording() },
+                                    { "recordArmed", scheduler->isRecordingArmed() } };
 
     if (moves)
         context.log ("transport set to " + juce::String (tempoProvider->clocksToSeconds (startClocks), 3) + " s");
+    if (play || stop || record)
+        context.log (play ? "transport started" : stop ? "transport stopped" : "recording started");
 
     if (context.json)
         return context.ok (result);
