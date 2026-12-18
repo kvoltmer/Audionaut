@@ -9,6 +9,7 @@
 #include "Interface/Components/MixerPanel/EffectEditorComponent.h"
 #include "Interface/Components/MixerPanel/HostedEffectEditorComponent.h"
 #include "Interface/Dialogs/FloatingPanel.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 #ifndef AUDIONAUT_HEADLESS
  #include "Application/AudiumApplication.h"
  #include "Application/AudiumCommandIDs.h"
@@ -79,6 +80,8 @@ private:
 //==============================================================================
 MixerComponent::MixerComponent (std::shared_ptr<AudiumEngine> engine)
 {
+    audium::keyboardFocus::makeFocusPanel (*this, 4, TRANS ("Mixer"));
+
     context.engine = std::move (engine);
     context.openEditor = [safeThis = juce::Component::SafePointer<MixerComponent> (this)]
                          (const InsertChainAddress& address, std::shared_ptr<EffectSlot> slot, const juce::String& title)
@@ -97,6 +100,7 @@ MixerComponent::MixerComponent (std::shared_ptr<AudiumEngine> engine)
     viewport.setViewedComponent (content.get(), false);
     viewport.setScrollBarsShown (false, true, false, true);
     viewport.setScrollBarThickness (8);
+    viewport.setWantsKeyboardFocus (false);   // no stop of its own for Tab: the strips scroll into view as the focus reaches them
     addChildComponent (viewport);   // the body shows once resized() gives it room; until then the mixer is closed
 
     readPreferences();

@@ -10,6 +10,7 @@
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Accessibility/AccessibleTitles.h"
 #include "Interface/Accessibility/AccessibleControls.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -190,6 +191,7 @@ StripPan::StripPan (StripChannel channel_) : channel (std::move (channel_))
     slider.setRotaryParameters (AudiumLookAndFeel::dialStartAngle, AudiumLookAndFeel::dialEndAngle, true);
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setMouseDragSensitivity (120);
+    audium::keyboardFocus::makeKeyboardReachable (slider);
     slider.onDragStart = [this] { channel.track->onDragStart (channel.channelNumber); };
     slider.onValueChange = [this] { channel.track->setPan (static_cast<float> (slider.getValue()), channel.channelNumber); };
     slider.onDragEnd = [this] { channel.track->onDragEnd ("Set Pan"); };
@@ -330,6 +332,7 @@ StripLevelReadout::StripLevelReadout (juce::Slider& fader_) : fader (fader_)
     getProperties().set (AudiumLookAndFeel::valueLabelProperty, true);
     setJustificationType (juce::Justification::centred);
     setEditable (true, false, false);
+    setWantsKeyboardFocus (false);   // not a stop for Tab, which would open the editor on every strip it passes; the fader before it has the level
     setColour (juce::Label::textWhenEditingColourId, juce::Colours::white);
     setColour (juce::Label::backgroundWhenEditingColourId, juce::Colours::transparentBlack);
     setColour (juce::Label::outlineWhenEditingColourId, juce::Colours::transparentBlack);
@@ -414,6 +417,7 @@ void StripLevelReadout::editorShown (juce::TextEditor* editor)
     editor->setJustification (juce::Justification::centredRight);
     editor->setText (number(), false);
     editor->selectAll();
+    editor->setTitle (getTitle().isNotEmpty() ? getTitle() : TRANS ("Volume"));
 }
 
 void StripLevelReadout::textWasEdited()
@@ -438,6 +442,7 @@ StripFader::StripFader (StripChannel channel_) : channel (std::move (channel_))
 {
     AudiumLookAndFeel::configureFaderSlider (&fader);
     fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    audium::keyboardFocus::makeKeyboardReachable (fader);
     fader.onDragStart = [this] { channel.track->onDragStart (channel.channelNumber); };
     fader.onValueChange = [this]
     {

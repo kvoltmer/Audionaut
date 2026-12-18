@@ -61,6 +61,8 @@ namespace CommandIDs
         showRightPanel          = 0x30007e,
         showPluginManager       = 0x30007f,
         focusMenuBar            = 0x300080,   // builds with a menu bar in the window only
+        focusNextPanel          = 0x300081,
+        focusPreviousPanel      = 0x300082,
         
         createAudioTrack     = 0x300085,
         createAuxBus         = 0x300086,

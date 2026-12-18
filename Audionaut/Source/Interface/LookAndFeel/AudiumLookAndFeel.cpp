@@ -385,6 +385,13 @@ Label* AudiumLookAndFeel::createSliderTextBox (Slider& slider)
     // during playback, so they all want tabular figures.
     l->setFont (withTabularFigures (juce::FontOptions ((float) fontSize)));
     l->getProperties().set (valueLabelProperty, true);
+
+    // the field a typed value goes into says what it is for, as the slider does
+    l->onEditorShow = [l, &slider]
+    {
+        if (auto* editor = l->getCurrentTextEditor())
+            editor->setTitle (slider.getTitle());
+    };
     return l;
 }
 

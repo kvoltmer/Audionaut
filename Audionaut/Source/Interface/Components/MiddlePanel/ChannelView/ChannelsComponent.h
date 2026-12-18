@@ -12,6 +12,7 @@
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelsHeaderComponent.h"
 #include "Util/EngineAccess.h"
 #include "Engine/Group/AudioTrackContainer.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 class ChannelsComponent  : public juce::Component, public juce::DragAndDropTarget
 {
@@ -19,6 +20,8 @@ public:
     ChannelsComponent(std::shared_ptr<audium::AudiumEngine> audiumEngine) :
         audiumEngine(audiumEngine)
     {
+        audium::keyboardFocus::makeFocusPanel (*this, 2, TRANS ("Tracks"));
+
         audioChannelsListBox.reset(new audium::ListBox("Audio Group Listbox", nullptr));
         audioChannelsListBox->setTitle (TRANS ("Tracks"));
         audioChannelsListBoxModel.reset(new ChannelGroupListBoxModel(audioChannelsListBox,

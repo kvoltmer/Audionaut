@@ -73,3 +73,20 @@ arrow keys move between the menus and their items, **Return** picks one and
 **Esc** closes the menu. Every command of the app is in a menu, so this is
 the way to all of them without a mouse. On macOS the menu bar is the
 system's, with the system's own key for it.
+
+## Controls by keyboard
+
+The window has five panels: the transport in the header, the tracks' column,
+the arrangement, the mixer, and the playlists and regions on the right.
+
+| Action | Shortcut |
+|---|---|
+| Next / previous panel | F6 / Shift+F6 |
+| Next / previous control of the panel | Tab / Shift+Tab |
+| Change a fader, a pan or a position number | ← ↓ / → ↑ |
+
+An outline marks the control that has the keyboard focus; it shows once
+Tab or F6 has been used and goes away with the next mouse click. While a
+fader or a list has the focus, the arrow keys are its own, and ← / → do not
+page the arrangement. A value changed by arrow key is not an undo step. The
+send knobs are not reached with Tab.

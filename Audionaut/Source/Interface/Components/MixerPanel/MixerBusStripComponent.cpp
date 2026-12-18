@@ -9,6 +9,7 @@
 #include "Interface/Components/MixerPanel/MixerContext.h"
 #include "Engine/Playback/AudioBusInterface.h"
 #include "Interface/Accessibility/AccessibleTitles.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -72,6 +73,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
     pan.setRotaryParameters (AudiumLookAndFeel::dialStartAngle, AudiumLookAndFeel::dialEndAngle, true);
     pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     pan.setMouseDragSensitivity (120);
+    audium::keyboardFocus::makeKeyboardReachable (pan);
     pan.onDragStart = [this] { beginValueEdit(); };
     pan.onValueChange = [this]
     {
@@ -133,6 +135,7 @@ MixerBusStripComponent::MixerBusStripComponent (MixerContext context_, int auxId
 
     AudiumLookAndFeel::configureFaderSlider (&fader);
     fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    audium::keyboardFocus::makeKeyboardReachable (fader);
     fader.onDragStart = [this] { beginValueEdit(); };
     fader.onValueChange = [this]
     {
