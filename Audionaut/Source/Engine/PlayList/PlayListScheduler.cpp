@@ -533,7 +533,9 @@ void PlayListScheduler::stopPlaying()
         playRequest = PlayRequest { false, juce::Time::getMillisecondCounter() };
     }
     
-    if (isRecordingArmed()) {
+    // a take ends with the transport, armed or not: one that was left running
+    // disarmed would have nothing left to end it
+    if (isRecordingArmed() || isRecording()) {
         stopRecording();
     }
     

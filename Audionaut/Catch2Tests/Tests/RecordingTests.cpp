@@ -20,6 +20,7 @@
 #include "Engine/Recording/RecordingActionHandler.h"
 #include "Engine/Channel/AudioChannel.h"
 
+#include "LiveRenderHarness.h"
 #include "TestEngine.h"
 #include "TestUtils.h"
 
@@ -387,12 +388,11 @@ SCENARIO("disarming the transport while it records ends the take, not the playba
 
             scheduler->disarmRecording();
 
-            THEN("the take has ended, and the transport plays on")
+            THEN("the take has ended with the blocks fed so far")
             {
                 REQUIRE_FALSE(scheduler->isRecording());
                 REQUIRE_FALSE(scheduler->isRecordingArmed());
                 REQUIRE_FALSE(track->isRecording(0));
-                REQUIRE(scheduler->isPlayingOrStarting());
 
                 const auto take = bus->getRecordedAudioFile(0);
                 REQUIRE(take.existsAsFile());
@@ -408,6 +408,51 @@ SCENARIO("disarming the transport while it records ends the take, not the playba
                     REQUIRE(bus->getRecordedAudioFile(0) == take);
                     REQUIRE(audioFileToAudioBuffer(take).getNumSamples() == takeBlocks * blockSize);
                 }
+            }
+        }
+
+        // what record-enabling a channel does on an armed, running transport
+        WHEN("the take was started for the one channel, on a transport already armed and started")
+        {
+            track->setRecordEnabled(0, false);
+            processBlocks(1);
+            scheduler->armRecording();
+            REQUIRE(scheduler->startTransport());
+            REQUIRE_FALSE(scheduler->isRecording()); // nothing record-enabled: plain playback
+            processBlocks(5);
+
+            track->setRecordEnabled(0, true);
+            processBlocks(1);
+            scheduler->startRecording(track->getChannelOffset());
+            REQUIRE(track->isRecording(0));
+            processBlocks(10);
+
+            scheduler->disarmRecording();
+
+            THEN("disarming ends it all the same")
+            {
+                REQUIRE_FALSE(scheduler->isRecording());
+                REQUIRE_FALSE(scheduler->isRecordingArmed());
+                REQUIRE_FALSE(track->isRecording(0));
+                REQUIRE(bus->getRecordedAudioFile(0).existsAsFile());
+            }
+        }
+
+        // nothing clears the flag mid-take any more, but the flag is not what ends a take
+        WHEN("a take is left running on a transport that lost its arming, and the transport stops")
+        {
+            scheduler->armRecording();
+            REQUIRE(scheduler->startTransport());
+            processBlocks(10);
+            scheduler->setRecordingArmed(false);
+            REQUIRE(scheduler->isRecording());
+
+            scheduler->stopPlaying();
+
+            THEN("the take ends with it")
+            {
+                REQUIRE_FALSE(scheduler->isRecording());
+                REQUIRE_FALSE(track->isRecording(0));
             }
         }
 
@@ -429,6 +474,84 @@ SCENARIO("disarming the transport while it records ends the take, not the playba
 
         track = nullptr;
         bus = nullptr;
+        scheduler = nullptr;
+        engine = nullptr;
+    }
+
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// The same through the device callback, where Link says whether the transport
+// plays: the scheduler's own word for it stands for a second after a start
+// and proves nothing about what a disarm did.
+SCENARIO("disarming the transport leaves Link playing", "[engine][recording][live]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock(Thread::getCurrentThread());
+
+    GIVEN("a mono track on a device driven by hand")
+    {
+        auto engine = AudiumFactory::createAudiumEngine();
+        engine->getProjectSerializer()->createNewProject(1);
+        auto scheduler = engine->getPlayListScheduler();
+        auto track = engine->getAudioTrackContainer()->getAudioTrack(0);
+        REQUIRE(track != nullptr);
+
+        {
+            audium::test::FakeAudioIODevice device (44100.0, 512, 1, 2);
+            audium::test::LiveBlockDriver driver (*engine, device);
+
+            WHEN("a take is started and the transport disarmed while it runs")
+            {
+                track->setRecordEnabled(0, true);
+                driver.idle(2);
+
+                scheduler->armRecording();
+                REQUIRE(scheduler->startTransport());
+                driver.render(0.2);
+                REQUIRE(driver.lastIsPlaying());
+                REQUIRE(scheduler->isRecording());
+
+                scheduler->disarmRecording();
+                driver.render(0.2);
+
+                THEN("the take has ended and the transport still plays")
+                {
+                    REQUIRE_FALSE(scheduler->isRecording());
+                    REQUIRE_FALSE(scheduler->isRecordingArmed());
+                    REQUIRE_FALSE(track->isRecording(0));
+                    REQUIRE(driver.lastIsPlaying());
+                }
+
+                driver.stop();
+                REQUIRE_FALSE(driver.lastIsPlaying());
+            }
+
+            WHEN("an armed transport plays with nothing record-enabled, and is disarmed")
+            {
+                scheduler->armRecording();
+                REQUIRE(scheduler->startTransport());
+                driver.render(0.2);
+                REQUIRE(driver.lastIsPlaying());
+                REQUIRE_FALSE(scheduler->isRecording());
+
+                scheduler->disarmRecording();
+                driver.render(0.2);
+
+                THEN("it is disarmed, starts no take and plays on")
+                {
+                    REQUIRE_FALSE(scheduler->isRecordingArmed());
+                    REQUIRE_FALSE(scheduler->isRecording());
+                    REQUIRE_FALSE(track->isRecording(0));
+                    REQUIRE(driver.lastIsPlaying());
+                }
+
+                driver.stop();
+            }
+        }
+
+        track = nullptr;
         scheduler = nullptr;
         engine = nullptr;
     }
