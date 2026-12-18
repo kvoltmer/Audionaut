@@ -400,20 +400,72 @@ namespace ChannelActions
         setRecordEnabled (engine, audioTrack, channelNumber, bEnabled, ModifierKeys::currentModifiers.isShiftDown());
     }
 
-    /** The keyboard's way to the record buttons: arms every channel of the
-        selected tracks, or disarms them when one of them is armed already. */
-    inline void toggleRecordEnabledOfSelectedTracks (const std::shared_ptr<audium::AudiumEngine>& engine)
+    /** The keyboard's way to the record buttons: arms the channels of the
+        selected tracks, or disarms them when one of them is armed already.
+        All the tracks are one undo step. Each channel is asked for its own
+        input, and one without is left unarmed; when no channel has one, a
+        single warning says so. @p inputAvailable stands in for the audio
+        device in the tests, which have none. */
+    inline void toggleRecordEnabledOfSelectedTracks (const std::shared_ptr<audium::AudiumEngine>& engine,
+                                                     std::function<bool (const std::shared_ptr<audium::AudioTrack>&, int)> inputAvailable = {})
     {
+        if (inputAvailable == nullptr)
+            inputAvailable = [&engine] (const std::shared_ptr<audium::AudioTrack>& track, int channelNumber)
+            {
+                return audioInputAvailable (engine, track, channelNumber);
+            };
+
         std::vector<std::shared_ptr<audium::AudioTrack>> selected;
 
         for (auto& track : engine->getAudioTrackContainer()->getAudioTracks())
             if (track->isSelected())
                 selected.push_back (track);
 
-        const auto anyArmed = std::any_of (selected.begin(), selected.end(),
-                                           [] (const auto& track) { return track->isRecordEnabled(); });
+        if (selected.empty())
+            return;
+
+        const auto arm = std::none_of (selected.begin(), selected.end(),
+                                       [] (const auto& track) { return track->isRecordEnabled(); });
+
+        auto& container = *engine->getAudioTrackContainer();
+        auto scheduler = engine->getPlayListScheduler();
+        const auto onTheFly = scheduler->isPlaying() && scheduler->isRecordingArmed();
+
+        // Undo: store old state. As with the record button, a disarm is no step.
+        auto action = arm ? std::make_unique<audium::UndoableContainerAction> (container, false) : nullptr;
+        auto changed = 0;
 
         for (auto& track : selected)
-            setRecordEnabled (engine, track, 0, ! anyArmed, true);
+            for (int channelNumber = 0; channelNumber < track->getNumAudioTrackChannels(); ++channelNumber) {
+                if (track->isRecordEnabled (channelNumber) == arm || (arm && ! inputAvailable (track, channelNumber)))
+                    continue;
+
+                track->setRecordEnabled (channelNumber, arm);
+                ++changed;
+
+                // start or end the take on the fly, channel by channel
+                if (onTheFly) {
+                    if (arm)
+                        scheduler->startRecording (channelNumber + track->getChannelOffset());
+                    else
+                        scheduler->stopRecording (channelNumber + track->getChannelOffset());
+                }
+            }
+
+        if (action != nullptr && changed > 0) {
+            // Undo: store new state; applying it tells the views
+            action->storeNewState();
+            container.getUndoManager()->perform (action.release(), "Record");
+            container.getUndoManager()->beginNewTransaction();
+            return;
+        }
+
+        if (arm)
+            juce::NativeMessageBox::showMessageBoxAsync (MessageBoxIconType::WarningIcon,
+                                                         "No audio input available at these channels.",
+                                                         "Please check: Settings ... -> Audio Device Settings");
+
+        // no step, so no broadcast came from the container: the strips re-read the channels' state here
+        container.sendActionMessage (audium::updateChannelsAction);
     }
 }

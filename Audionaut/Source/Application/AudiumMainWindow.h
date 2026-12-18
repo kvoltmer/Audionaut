@@ -122,8 +122,38 @@ private:
         audium::AltKeyTap& tap;
     };
 
+    // The same for a key that the focused control uses itself (a letter typed with Alt in a name field, Alt and
+    // an arrow in a list): such a key never comes by the window, but a control's key listeners hear it before
+    // the control does. So this one listens at whatever has the focus, and tells the tap when the focus moves.
+    struct FocusedKeySpoiler : public juce::KeyListener, public juce::FocusChangeListener
+    {
+        explicit FocusedKeySpoiler (audium::AltKeyTap& tapToSpoil) : tap (tapToSpoil) {}
+        ~FocusedKeySpoiler() override { listenAt (nullptr); }
+
+        bool keyPressed (const juce::KeyPress&, juce::Component*) override { tap.otherInput(); return false; }
+
+        void globalFocusChanged (juce::Component* focused) override
+        {
+            listenAt (focused);
+            tap.focusChanged (juce::ModifierKeys::getCurrentModifiersRealtime().isAltDown());
+        }
+
+        void listenAt (juce::Component* component)
+        {
+            if (watched != nullptr)
+                watched->removeKeyListener (this);
+            watched = component;
+            if (watched != nullptr)
+                watched->addKeyListener (this);
+        }
+
+        audium::AltKeyTap& tap;
+        juce::Component::SafePointer<juce::Component> watched;
+    };
+
     audium::AltKeyTap altKeyTap;
     AltTapSpoiler altTapSpoiler { altKeyTap };
+    FocusedKeySpoiler focusedKeySpoiler { altKeyTap };
 
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<MainComponent> mainComponent;

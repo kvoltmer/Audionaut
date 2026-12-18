@@ -50,6 +50,15 @@ public:
     /** A key or a mouse button went down: Alt is a modifier this time. */
     void otherInput() { pending = false; }
 
+    /** The keyboard focus went elsewhere, or the window lost or got it back:
+        what Alt did in between was not seen, so an Alt that is down now is no
+        tap when it is let go (Alt+Tab to another window and back). */
+    void focusChanged (bool altIsDownNow)
+    {
+        pending = false;
+        altIsDown = altIsDownNow;
+    }
+
 private:
     bool altIsDown = false;
     bool pending = false;

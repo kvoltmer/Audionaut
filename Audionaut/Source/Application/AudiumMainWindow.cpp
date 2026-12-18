@@ -104,6 +104,7 @@ AudiumMainWindow::AudiumMainWindow (juce::String name, std::shared_ptr<audium::A
     // a tap of Alt opens the menu bar - see modifierKeysChanged()
     addKeyListener (&altTapSpoiler);
     Desktop::getInstance().addGlobalMouseListener (&altTapSpoiler);
+    Desktop::getInstance().addFocusChangeListener (&focusedKeySpoiler);
 #endif
     
     
@@ -134,6 +135,8 @@ AudiumMainWindow::~AudiumMainWindow()
 {
     AudiumApplication::getPreferences().setValue (PreferenceKeys::mainWindowState, getWindowStateAsString().toStdString());
 #if ! JUCE_MAC
+    Desktop::getInstance().removeFocusChangeListener (&focusedKeySpoiler);
+    focusedKeySpoiler.listenAt (nullptr);
     Desktop::getInstance().removeGlobalMouseListener (&altTapSpoiler);
     removeKeyListener (&altTapSpoiler);
     setMenuBar (nullptr);
