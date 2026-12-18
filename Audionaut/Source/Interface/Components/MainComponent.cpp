@@ -25,6 +25,7 @@
 
 #include "MainComponent.h"
 #include "Interface/Accessibility/KeyboardFocus.h"
+#include "Interface/Accessibility/TransportAnnouncer.h"
 
 using namespace audium;
 
@@ -69,6 +70,9 @@ MainComponent::MainComponent (std::shared_ptr<audium::AudiumEngine> audiumEngine
     // the panels of the middle come after the header and before the right panel, for a screen reader too
     middlePanelComponent->setExplicitFocusOrder (2);
     focusRing = std::make_unique<keyboardFocus::FocusRing> (*this);
+
+    transportAnnouncer = std::make_unique<TransportAnnouncer> (audiumEngine->getPlayListScheduler());
+    transportAnnouncer->start();
 
     resized();
 
@@ -330,6 +334,12 @@ void MainComponent::focusPanel (bool forwards)
 
     if (auto* control = keyboardFocus::focusPanelAfter (*this, Component::getCurrentlyFocusedComponent(), forwards))
         control->grabKeyboardFocus();
+}
+
+void MainComponent::announcePosition()
+{
+    auto scheduler = audiumEngine->getPlayListScheduler();
+    transportAnnouncer->say (scheduler->getTempoProvider()->positionToSpokenString (scheduler->getAbsolutePosition (audium::clocks)));
 }
 
 bool MainComponent::tabPressed (bool forwards)

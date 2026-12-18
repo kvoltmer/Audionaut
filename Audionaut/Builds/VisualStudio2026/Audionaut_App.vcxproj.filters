@@ -5508,6 +5508,9 @@
     <ClInclude Include="..\..\Source\Interface\Accessibility\KeyboardFocus.h">
       <Filter>Audionaut\Source\Interface\Accessibility</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\TransportAnnouncer.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h">
       <Filter>Audionaut\Source\Interface\Widgets</Filter>
     </ClInclude>

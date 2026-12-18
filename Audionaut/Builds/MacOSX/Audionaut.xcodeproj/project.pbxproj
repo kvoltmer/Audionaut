@@ -803,6 +803,7 @@
 		FA8649A2DA5195058DB8F983 /* AnalysisWorker.cpp */ /* AnalysisWorker.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AnalysisWorker.cpp; path = ../../Source/Engine/Analysis/AnalysisWorker.cpp; sourceTree = SOURCE_ROOT; };
 		FA93BF48B115085D2B707FEE /* README.md */ /* README.md */ = {isa = PBXFileReference; lastKnownFileType = file.md; name = README.md; path = ../../../README.md; sourceTree = SOURCE_ROOT; };
 		FB0750162E2E1E9CD9F14FDC /* reservoir.c */ /* reservoir.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = reservoir.c; path = ../../../ThirdParty/lame/libmp3lame/reservoir.c; sourceTree = SOURCE_ROOT; };
+		FB1B4FFF462743AF3DB576F3 /* TransportAnnouncer.h */ /* TransportAnnouncer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = TransportAnnouncer.h; path = ../../Source/Interface/Accessibility/TransportAnnouncer.h; sourceTree = SOURCE_ROOT; };
 		FB2CD60BFD48DCA05975881F /* CliDispatch.cpp */ /* CliDispatch.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CliDispatch.cpp; path = ../../Source/Cli/CliDispatch.cpp; sourceTree = SOURCE_ROOT; };
 		FCD67B95E8ED469C52987653 /* juce_audio_basics */ /* juce_audio_basics */ = {isa = PBXFileReference; lastKnownFileType = folder; name = juce_audio_basics; path = ../../../Submodules/JUCE/modules/juce_audio_basics; sourceTree = SOURCE_ROOT; };
 		FDFE789769BCFD4E70385207 /* ClipExportMenu.h */ /* ClipExportMenu.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClipExportMenu.h; path = ../../Source/Interface/Controls/ClipExportMenu.h; sourceTree = SOURCE_ROOT; };
@@ -975,6 +976,7 @@
 				513A9AD86922E0DB05BD7B8F,
 				BBA1B99360C2844B3EF20E95,
 				A1C67C08CC6B0387974BDE7E,
+				FB1B4FFF462743AF3DB576F3,
 			);
 			name = Accessibility;
 			sourceTree = "<group>";

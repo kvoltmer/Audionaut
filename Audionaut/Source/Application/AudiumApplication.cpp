@@ -980,6 +980,8 @@ PopupMenu AudiumApplication::createTransportMenu()
     menu.addSeparator();
     menu.addCommandItem (commandManager.get(), CommandIDs::recordArm);
     menu.addCommandItem (commandManager.get(), CommandIDs::recordEnableSelectedTracks);
+    menu.addSeparator();
+    menu.addCommandItem (commandManager.get(), CommandIDs::announcePosition);
     return menu;
 }
 
