@@ -363,6 +363,7 @@
     <ClCompile Include="..\..\Source\Engine\AudiumEngine.cpp"/>
     <ClCompile Include="..\..\Source\Interface\LookAndFeel\AudiumLookAndFeel.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Dialogs\FloatingPanel.cpp"/>
+    <ClCompile Include="..\..\Source\Interface\Accessibility\KeyboardFocus.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Widgets\audium_ListBox.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Handlers\SnapToGridHandler.cpp"/>
     <ClCompile Include="..\..\Source\Interface\Handlers\ZoomHandler.cpp"/>
@@ -3690,6 +3691,7 @@
     <ClInclude Include="..\..\Source\Interface\ColourIds.h"/>
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleControls.h"/>
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h"/>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\KeyboardFocus.h"/>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\SnapToGridHandler.h"/>
     <ClInclude Include="..\..\Source\Interface\Handlers\ZoomHandler.h"/>

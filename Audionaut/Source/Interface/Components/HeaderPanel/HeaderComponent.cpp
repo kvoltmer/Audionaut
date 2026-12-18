@@ -18,6 +18,7 @@
 #include "Interface/ColourIds.h"
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 using namespace juce;
 
@@ -25,6 +26,8 @@ using namespace juce;
 HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEngine_) :
     audiumEngine(audiumEngine_)
 {
+    audium::keyboardFocus::makeFocusPanel (*this, 1, TRANS ("Transport"));
+
     auto scheduler = audiumEngine->getPlayListScheduler().get();
     
     // Link
@@ -44,6 +47,7 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     tempoSlider->setTitle (TRANS ("Tempo"));   // the name above is the look and feel's, a screen reader reads the title
     addAndMakeVisible(tempoSlider.get());
     AudiumLookAndFeel::configureSlider(tempoSlider.get());
+    audium::keyboardFocus::makeKeyboardReachable (*tempoSlider);
     tempoSlider->setVelocityModeParameters(1.0, 2, 0.001);
     tempoSlider->setNormalisableRange(NormalisableRange<double>(30, 999, 0.01));
     auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider().get();
@@ -169,6 +173,7 @@ std::unique_ptr<juce::Slider> HeaderComponent::makePositionSlider (const juce::S
 
     addAndMakeVisible (s);
     AudiumLookAndFeel::configureSlider (s);
+    audium::keyboardFocus::makeKeyboardReachable (*s);
     s->setVelocityModeParameters (1.0, 1, 0.01);
     s->setNormalisableRange (NormalisableRange<double> (0, maximum, 1));
 

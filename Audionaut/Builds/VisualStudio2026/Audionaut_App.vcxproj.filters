@@ -1477,6 +1477,9 @@
     <ClCompile Include="..\..\Source\Interface\Dialogs\FloatingPanel_mac.mm">
       <Filter>Audionaut\Source\Interface\Dialogs</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Interface\Accessibility\KeyboardFocus.cpp">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Interface\Widgets\audium_ListBox.cpp">
       <Filter>Audionaut\Source\Interface\Widgets</Filter>
     </ClCompile>
@@ -5500,6 +5503,9 @@
       <Filter>Audionaut\Source\Interface\Accessibility</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Accessibility\AccessibleTitles.h">
+      <Filter>Audionaut\Source\Interface\Accessibility</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Accessibility\KeyboardFocus.h">
       <Filter>Audionaut\Source\Interface\Accessibility</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Widgets\audium_ListBox.h">

@@ -693,6 +693,10 @@
                 file="Source/Interface/Accessibility/AccessibleControls.h"/>
           <FILE id="AccTtl" name="AccessibleTitles.h" compile="0" resource="0"
                 file="Source/Interface/Accessibility/AccessibleTitles.h"/>
+          <FILE id="KbdFcC" name="KeyboardFocus.cpp" compile="1" resource="0"
+                file="Source/Interface/Accessibility/KeyboardFocus.cpp"/>
+          <FILE id="KbdFcH" name="KeyboardFocus.h" compile="0" resource="0"
+                file="Source/Interface/Accessibility/KeyboardFocus.h"/>
         </GROUP>
         <GROUP id="{5B27ED8A-CA94-0C20-47D2-019C8929A810}" name="Widgets">
           <FILE id="SSghHx" name="audium_ListBox.cpp" compile="1" resource="0"

@@ -24,6 +24,7 @@
 
 
 #include "MainComponent.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 using namespace audium;
 
@@ -64,6 +65,10 @@ MainComponent::MainComponent (std::shared_ptr<audium::AudiumEngine> audiumEngine
     addAndMakeVisible(middlePanelComponent.get());
     addAndMakeVisible(rightPanelComponent.get());
     addAndMakeVisible(rightPanelResizerBar.get());   // after its neighbours: it overlaps their edges
+
+    // the panels of the middle come after the header and before the right panel, for a screen reader too
+    middlePanelComponent->setExplicitFocusOrder (2);
+    focusRing = std::make_unique<keyboardFocus::FocusRing> (*this);
 
     resized();
 
@@ -317,6 +322,29 @@ void MainComponent::pageLeft()
 void MainComponent::pageRight()
 {
     middlePanelComponent->pageRight();
+}
+
+void MainComponent::focusPanel (bool forwards)
+{
+    focusRing->keyboardUsed();
+
+    if (auto* control = keyboardFocus::focusPanelAfter (*this, Component::getCurrentlyFocusedComponent(), forwards))
+        control->grabKeyboardFocus();
+}
+
+bool MainComponent::tabPressed (bool forwards)
+{
+    focusRing->keyboardUsed();
+
+    auto* focused = Component::getCurrentlyFocusedComponent();
+    if (keyboardFocus::findFocusPanelOf (focused) != nullptr)
+        return false;   // inside a panel: JUCE moves the focus to the next control of it
+
+    if (focused != nullptr && focused->getTopLevelComponent() != getTopLevelComponent())
+        return false;   // another window's: not ours to move
+
+    focusPanel (forwards);
+    return true;
 }
 
 void MainComponent::selectAll()

@@ -38,6 +38,7 @@ public:
     bool perform (const InvocationInfo& info) override;
 
     void modifierKeysChanged (const juce::ModifierKeys& modifiers) override;
+    bool keyPressed (const juce::KeyPress& key) override;
     
 private:
     // One entry per command: getAllCommands(), getCommandInfo() and perform()

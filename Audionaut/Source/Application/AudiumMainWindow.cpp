@@ -140,6 +140,17 @@ AudiumMainWindow::~AudiumMainWindow()
 #endif
 }
 
+bool AudiumMainWindow::keyPressed (const KeyPress& key)
+{
+    // a Tab no control used comes by here before JUCE moves the focus on - which it cannot from the window itself
+    const auto mods = key.getModifiers();
+    if (key.isKeyCode (KeyPress::tabKey) && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown()
+        && mainComponent != nullptr && mainComponent->tabPressed (! mods.isShiftDown()))
+        return true;
+
+    return DocumentWindow::keyPressed (key);
+}
+
 void AudiumMainWindow::modifierKeysChanged (const ModifierKeys& modifiers)
 {
 #if ! JUCE_MAC
@@ -336,6 +347,15 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           {}, {}, {},
           [this] { openMenuBar(); } },
 #endif
+        // the keyboard's way from panel to panel; Tab walks the controls of one
+        { CommandIDs::focusNextPanel, "Next Panel", "Moves the keyboard focus to the next panel of the window", CommandCategories::general,
+          { KeyPress (KeyPress::F6Key, none, 0) },
+          {}, {}, {},
+          [this] { mainComponent->focusPanel (true); } },
+        { CommandIDs::focusPreviousPanel, "Previous Panel", "Moves the keyboard focus to the previous panel of the window", CommandCategories::general,
+          { KeyPress (KeyPress::F6Key, ModifierKeys::shiftModifier, 0) },
+          {}, {}, {},
+          [this] { mainComponent->focusPanel (false); } },
 
         // The step's name follows the verb, as the undo history names it:
         // "Undo Move Clip", "Undo Agent: remove pauses". The menu is built
