@@ -9,7 +9,6 @@
 
 #include "Interface/Components/MixerPanel/MixerContext.h"
 #include "Interface/Components/MixerPanel/SlotEditor.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
 
 /**
  * The editor of one insert slot, generated from the effect's parameter
@@ -33,8 +32,7 @@
  *
  * A dial drag writes the live value into the effect and records one undo
  * step from the value before the drag to the value after; a typed or
- * double-clicked value is one step by itself, and so is a run of arrow keys
- * on a dial (UndoableSliderEdit). A parameter that moves the
+ * double-clicked value is one step by itself. A parameter that moves the
  * effect's latency (the compressor's look-ahead) is written at the drag's
  * end only, as every value would rebuild the plan around the slot. One
  * that moves other parameters with it (the delay's mode) records the
@@ -95,7 +93,6 @@ private:
         float valueAtDragStart = 0.0f;
         nlohmann::json stateAtDragStart;  ///< the effect's state then, where the parameter moves others with it
         bool shown = true;                ///< as the effect stands (Effect::isParameterShown); a hidden cell has no place in the grid
-        audium::UndoableSliderEdit edit;  ///< the dial's undo bracket, around a drag or a run of arrow keys
     };
 
     void timerCallback() override;

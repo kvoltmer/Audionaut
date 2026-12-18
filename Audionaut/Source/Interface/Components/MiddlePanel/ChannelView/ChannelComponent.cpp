@@ -12,7 +12,6 @@
 #include "Engine/Undo/UndoableContainerAction.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
 #include "Interface/Accessibility/AccessibleTitles.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
 #include "Engine/Undo/UndoableEdit.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Playback/AudioBusInterface.h"
@@ -47,7 +46,6 @@ ChannelComponent::ChannelComponent (std::shared_ptr<audium::AudioTrack> audioTra
     monitorButton.setColour (juce::TextButton::buttonOnColourId, findColour (audium::soloColourId));
     monitorButton.setClickingTogglesState (true);
     monitorButton.onClick = [this] {
-        audium::UndoableSliderEdit::finishAll();   // a key's step on a mixer slider first: the track's bracket holds one edit
         audioTrack->onDragStart (rowNumber);
         auto data = audioTrack->getChannelData (rowNumber);
         data.monitor = monitorButton.getToggleState();
@@ -61,7 +59,6 @@ ChannelComponent::ChannelComponent (std::shared_ptr<audium::AudioTrack> audioTra
     soloButton.setColour (juce::TextButton::buttonOnColourId, findColour (audium::soloColourId));
     soloButton.setClickingTogglesState (true);
     soloButton.onClick = [this] {
-        audium::UndoableSliderEdit::finishAll();
         audioTrack->onDragStart (rowNumber);
         audioTrack->setSolo (soloButton.getToggleState(), rowNumber);
         audioTrack->onDragEnd ("Solo");
@@ -73,7 +70,6 @@ ChannelComponent::ChannelComponent (std::shared_ptr<audium::AudioTrack> audioTra
     muteButton.setColour (juce::TextButton::buttonOnColourId, findColour (audium::muteColourId));
     muteButton.setClickingTogglesState (true);
     muteButton.onClick = [this] {
-        audium::UndoableSliderEdit::finishAll();
         audioTrack->onDragStart (rowNumber);
         audioTrack->setMute (muteButton.getToggleState(), rowNumber);
         audioTrack->onDragEnd ("Mute");

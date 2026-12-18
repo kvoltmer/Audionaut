@@ -89,40 +89,38 @@ EffectEditorComponent::EffectEditorComponent (MixerContext context_, InsertChain
         dial->setTitle (juce::String (info.name));   // the name is only painted over the dial
         addAndMakeVisible (dial.get());
 
-        // a drag, and a run of arrow keys as one: the bracket is the same
-        cell->edit.attach (*dial, {
-            [this, cellPtr, movesOthers = info.movesOthers]
-            {
-                if (auto slot = slotRef.lock()) {
-                    cellPtr->dragging = true;
-                    cellPtr->valueAtDragStart = slot->getEffect().getParameter (cellPtr->parameter);
-                    if (movesOthers)
-                        cellPtr->stateAtDragStart = slot->getEffect().getState();   // what the step goes back to
-                }
-            },
-            [this, cellPtr]
-            {
-                auto slot = slotRef.lock();
-                if (slot == nullptr)
-                    return;
-                const auto value = static_cast<float> (cellPtr->dial->getValue());
-                showValue (*cellPtr);
-                if (! cellPtr->dragging)
-                    commit (cellPtr->parameter, slot->getEffect().getParameter (cellPtr->parameter), value);
-                else if (cellPtr->heldWhileDragging)
-                    return;   // the dial shows it, the effect gets it at the drag's end
-                else if (auto* chain = context.chain (address))
-                    chain->setParameter (slotIndex(), cellPtr->parameter, value);   // live, the step comes at the drag's end
-            },
-            [this, cellPtr]
-            {
-                if (! cellPtr->dragging)
-                    return;
-                cellPtr->dragging = false;
-                if (slotRef.lock() != nullptr)
-                    commit (cellPtr->parameter, cellPtr->valueAtDragStart, static_cast<float> (cellPtr->dial->getValue()),   // what the dial shows: the effect's value live, the held one otherwise
-                            &cellPtr->stateAtDragStart);
-            } });
+        dial->onDragStart = [this, cellPtr, movesOthers = info.movesOthers]
+        {
+            if (auto slot = slotRef.lock()) {
+                cellPtr->dragging = true;
+                cellPtr->valueAtDragStart = slot->getEffect().getParameter (cellPtr->parameter);
+                if (movesOthers)
+                    cellPtr->stateAtDragStart = slot->getEffect().getState();   // what the step goes back to
+            }
+        };
+        dial->onValueChange = [this, cellPtr]
+        {
+            auto slot = slotRef.lock();
+            if (slot == nullptr)
+                return;
+            const auto value = static_cast<float> (cellPtr->dial->getValue());
+            showValue (*cellPtr);
+            if (! cellPtr->dragging)
+                commit (cellPtr->parameter, slot->getEffect().getParameter (cellPtr->parameter), value);
+            else if (cellPtr->heldWhileDragging)
+                return;   // the dial shows it, the effect gets it at the drag's end
+            else if (auto* chain = context.chain (address))
+                chain->setParameter (slotIndex(), cellPtr->parameter, value);   // live, the step comes at the drag's end
+        };
+        dial->onDragEnd = [this, cellPtr]
+        {
+            if (! cellPtr->dragging)
+                return;
+            cellPtr->dragging = false;
+            if (slotRef.lock() != nullptr)
+                commit (cellPtr->parameter, cellPtr->valueAtDragStart, static_cast<float> (cellPtr->dial->getValue()),   // what the dial shows: the effect's value live, the held one otherwise
+                        &cellPtr->stateAtDragStart);
+        };
         cell->dial = std::move (dial);
 
         // the value under the dial; a double-click types one in
@@ -135,7 +133,7 @@ EffectEditorComponent::EffectEditorComponent (MixerContext context_, InsertChain
         cell->value->onTextChange = [cellPtr]
         {
             auto& dial = *cellPtr->dial;
-            cellPtr->edit.asOneStep ([&] { dial.setValue (dial.getValueFromText (cellPtr->value->getText()), juce::sendNotificationSync); });
+            dial.setValue (dial.getValueFromText (cellPtr->value->getText()), juce::sendNotificationSync);
             cellPtr->value->setText (dial.getTextFromValue (dial.getValue()), juce::dontSendNotification);
         };
         addAndMakeVisible (cell->value.get());
@@ -153,8 +151,6 @@ EffectEditorComponent::EffectEditorComponent (MixerContext context_, InsertChain
 EffectEditorComponent::~EffectEditorComponent()
 {
     stopTimer();
-    for (auto& cell : cells)
-        cell->edit.finish();   // a step a key left open, while the editor is still whole
 }
 
 void EffectEditorComponent::arrange()

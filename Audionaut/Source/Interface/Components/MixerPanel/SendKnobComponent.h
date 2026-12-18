@@ -12,7 +12,6 @@
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Undo/UndoableSendAction.h"
 #include "Interface/Controls/LevelMeter.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
 
 /**
  * One bus channel's send into one aux bus, as a knob like the pan knob: the
@@ -24,8 +23,7 @@
  * to silence, the default. Right-click: pre-fader, mute, remove.
  *
  * Undo: a drag is one step from the values before to the values after (the
- * level moves live meanwhile), and so is a run of arrow keys on the knob
- * (UndoableSliderEdit); the toggles and the removal are one step each.
+ * level moves live meanwhile), an arrow key's change is one step, the toggles and the removal are one step each.
  * A click that moves nothing is no step and leaves no send behind.
  */
 class SendKnobComponent : public juce::Component,
@@ -52,7 +50,9 @@ public:
         knob.setDoubleClickReturnValue (false, 0.0);   // the double-click reset goes through performChange, see Knob
         knob.getProperties().set (AudiumLookAndFeel::dialArcFromProperty, 0.0);
         knob.getProperties().set (AudiumLookAndFeel::dialMarkProperty, 0.0);   // the mark at the default, silence
-        edit.attach (knob, { [this] { dragStarted(); }, [this] { dragged(); }, [this] { dragEnded(); } });
+        knob.onDragStart = [this] { dragStarted(); };
+        knob.onValueChange = [this] { valueChanged(); };
+        knob.onDragEnd = [this] { dragEnded(); };
         addAndMakeVisible (knob);
 
         setTooltip (TRANS ("Send to ") + auxName);
@@ -188,12 +188,24 @@ private:
             ch->sends.remove (auxId);
     }
 
-    /// The slider's mouse-down, or the first arrow key: a click without movement comes through here too, so nothing is made yet.
+    /// The slider's mouse-down: a click without movement comes through here too, so nothing is made yet.
     void dragStarted()
     {
         dragging = true;
         auto state = sendState();
         valuesAtDragStart = state != nullptr ? audium::UndoableSendAction::Values::of (*state) : audium::UndoableSendAction::Values();   // no send yet: silence
+    }
+
+    /// An arrow key changes the value with no drag around it: that change is a whole step of its own.
+    void valueChanged()
+    {
+        if (dragging) {
+            dragged();
+            return;
+        }
+        dragStarted();
+        dragged();
+        dragEnded();
     }
 
     void dragged()
@@ -256,7 +268,6 @@ private:
 
     void showMenu()
     {
-        audium::UndoableSliderEdit::finishAll();   // the menu's values are the send's as a key left it
         auto state = sendState();
         juce::PopupMenu menu;
         const auto values = state != nullptr ? audium::UndoableSendAction::Values::of (*state) : audium::UndoableSendAction::Values();
@@ -306,8 +317,6 @@ private:
     bool dragging = false;
     bool createdInThisStep = false;
     audium::UndoableSendAction::Values valuesAtDragStart;
-
-    audium::UndoableSliderEdit edit;   ///< last: an open step is recorded before the rest goes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SendKnobComponent)
 };

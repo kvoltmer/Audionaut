@@ -190,10 +190,9 @@ StripPan::StripPan (StripChannel channel_) : channel (std::move (channel_))
     slider.setRotaryParameters (AudiumLookAndFeel::dialStartAngle, AudiumLookAndFeel::dialEndAngle, true);
     slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     slider.setMouseDragSensitivity (120);
-    edit.attach (slider, {
-        [this] { channel.track->onDragStart (channel.channelNumber); },
-        [this] { channel.track->setPan (static_cast<float> (slider.getValue()), channel.channelNumber); },
-        [this] { channel.track->onDragEnd ("Set Pan"); } });
+    slider.onDragStart = [this] { channel.track->onDragStart (channel.channelNumber); };
+    slider.onValueChange = [this] { channel.track->setPan (static_cast<float> (slider.getValue()), channel.channelNumber); };
+    slider.onDragEnd = [this] { channel.track->onDragEnd ("Set Pan"); };
     addAndMakeVisible (slider);
 }
 
@@ -252,7 +251,6 @@ StripButtons::StripButtons (StripChannel channel_) : channel (std::move (channel
     styleSmallButton (monitor, findColour (audium::soloColourId));
     monitor.onClick = [this]
     {
-        audium::UndoableSliderEdit::finishAll();   // a key's step on a slider first: the track's bracket holds one edit
         channel.track->onDragStart (channel.channelNumber);
         auto data = channel.data();
         data.monitor = monitor.getToggleState();
@@ -264,7 +262,6 @@ StripButtons::StripButtons (StripChannel channel_) : channel (std::move (channel
     styleSmallButton (solo, findColour (audium::soloColourId));
     solo.onClick = [this]
     {
-        audium::UndoableSliderEdit::finishAll();
         channel.track->onDragStart (channel.channelNumber);
         channel.track->setSolo (solo.getToggleState(), channel.channelNumber);
         channel.track->onDragEnd ("Solo");
@@ -274,7 +271,6 @@ StripButtons::StripButtons (StripChannel channel_) : channel (std::move (channel
     styleSmallButton (mute, findColour (audium::muteColourId));
     mute.onClick = [this]
     {
-        audium::UndoableSliderEdit::finishAll();
         channel.track->onDragStart (channel.channelNumber);
         channel.track->setMute (mute.getToggleState(), channel.channelNumber);
         channel.track->onDragEnd ("Mute");
@@ -442,20 +438,21 @@ StripFader::StripFader (StripChannel channel_) : channel (std::move (channel_))
 {
     AudiumLookAndFeel::configureFaderSlider (&fader);
     fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    edit.attach (fader, {
-        [this] { channel.track->onDragStart (channel.channelNumber); },
-        [this]
-        {
-            channel.track->setGain (juce::Decibels::decibelsToGain (static_cast<float> (fader.getValue())), channel.channelNumber);
-            readout.refresh();
-        },
-        [this] { channel.track->onDragEnd ("Set Gain"); } });
+    fader.onDragStart = [this] { channel.track->onDragStart (channel.channelNumber); };
+    fader.onValueChange = [this]
+    {
+        channel.track->setGain (juce::Decibels::decibelsToGain (static_cast<float> (fader.getValue())), channel.channelNumber);
+        readout.refresh();
+    };
+    fader.onDragEnd = [this] { channel.track->onDragEnd ("Set Gain"); };
     addAndMakeVisible (fader);
 
     // a level typed into the readout is one undo step, as a fader drag
     readout.onEdit = [this] (double decibels)
     {
-        edit.asOneStep ([&] { fader.setValue (decibels, juce::sendNotificationSync); });
+        channel.track->onDragStart (channel.channelNumber);
+        fader.setValue (decibels, juce::sendNotificationSync);
+        channel.track->onDragEnd ("Set Gain");
     };
     addAndMakeVisible (readout);
 
@@ -475,7 +472,7 @@ void StripFader::refresh()
     titles::set (readout, titles::forChannelControl (titles::volume(), *channel.track, channel.channelNumber));
     busChannel = ch->getChannelNumber() + channel.track->getChannelOffset();
 
-    if (! fader.isMouseButtonDown() && ! edit.isOpen())   // a level being moved is the fader's own
+    if (! fader.isMouseButtonDown())
         fader.setValue (LevelMeter::gainToDecebel (channel.data().gain), juce::dontSendNotification);
     readout.refresh();
 }

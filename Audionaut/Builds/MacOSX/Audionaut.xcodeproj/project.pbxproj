@@ -298,7 +298,6 @@
 		16AA6E92464D4DF92E417ECA /* AgentProtocol.h */ /* AgentProtocol.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AgentProtocol.h; path = ../../Source/Cli/AgentProtocol.h; sourceTree = SOURCE_ROOT; };
 		16B66FB90C6D2B7EC813F8B4 /* FakeSeparationBackend.h */ /* FakeSeparationBackend.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = FakeSeparationBackend.h; path = ../../Source/Engine/Separation/FakeSeparationBackend.h; sourceTree = SOURCE_ROOT; };
 		175A9BF7D18C68220BDB66E6 /* quantize_pvt.c */ /* quantize_pvt.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = quantize_pvt.c; path = ../../../ThirdParty/lame/libmp3lame/quantize_pvt.c; sourceTree = SOURCE_ROOT; };
-		191B119E0735BC469BC60CE5 /* UndoableSliderEdit.h */ /* UndoableSliderEdit.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = UndoableSliderEdit.h; path = ../../Source/Interface/Controls/UndoableSliderEdit.h; sourceTree = SOURCE_ROOT; };
 		193E557D0B5F362A035F0D6D /* ResourceGroup.h */ /* ResourceGroup.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ResourceGroup.h; path = ../../Source/Engine/Group/ResourceGroup.h; sourceTree = SOURCE_ROOT; };
 		1AD66C0A3A125716F10C3818 /* MixPlanContainer.h */ /* MixPlanContainer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MixPlanContainer.h; path = ../../Source/Engine/Effects/MixPlanContainer.h; sourceTree = SOURCE_ROOT; };
 		1AE0078BCCC81F812D26BB9B /* OnsetSegmenter.h */ /* OnsetSegmenter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = OnsetSegmenter.h; path = ../../Source/Engine/Analysis/OnsetSegmenter.h; sourceTree = SOURCE_ROOT; };
@@ -1522,7 +1521,6 @@
 				1F0C9C9EB51C196202A6C76A,
 				F83A1BE6180DBB12B016E6FF,
 				8835413CFB618790DBA422FD,
-				191B119E0735BC469BC60CE5,
 				AC2E93E31A964D3A67A696FE,
 				A40C7A7DFF271A4D4D530CB3,
 				2133E7BD10D0BFDBA72C207E,

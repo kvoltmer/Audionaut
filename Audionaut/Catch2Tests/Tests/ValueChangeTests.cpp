@@ -14,11 +14,8 @@
 #include "Engine/Provider/TempoProvider.h"
 #include "Engine/Project/ProjectSerializer.h"
 #include "Interface/Components/HeaderPanel/HeaderComponent.h"
-#include "Interface/Components/MixerPanel/MixerBusStripComponent.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
-#include "Interface/Components/MixerPanel/MixerStripComponent.h"
 #include "Interface/Components/MixerPanel/SendKnobComponent.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Widgets/audium_ListBox.h"
 
@@ -57,260 +54,7 @@ namespace
     }
 }
 
-SCENARIO ("a slider's change without a drag is bracketed as a drag is", "[interface][accessibility][values]")
-{
-    const ScopedJuceInitialiser_GUI gui;   // the edit's pause is a timer
-
-    Slider slider;
-    slider.setRange (0.0, 10.0, 1.0);
-    audium::UndoableSliderEdit edit;
-    int begun = 0, changed = 0, ended = 0;
-    edit.attach (slider, { [&] { ++begun; }, [&] { ++changed; }, [&] { ++ended; } });
-
-    GIVEN ("three changes by key")
-    {
-        changeByKey (slider, 1.0);
-        changeByKey (slider, 2.0);
-        changeByKey (slider, 3.0);
-
-        THEN ("the edit began once, took each value, and is still open")
-        {
-            REQUIRE (begun == 1);
-            REQUIRE (changed == 3);
-            REQUIRE (ended == 0);
-            REQUIRE (edit.isOpen());
-            REQUIRE (audium::UndoableSliderEdit::anyOpen());
-        }
-
-        WHEN ("the open edits are closed, as before an undo")
-        {
-            audium::UndoableSliderEdit::finishAll();
-
-            THEN ("it ended once")
-            {
-                REQUIRE (ended == 1);
-                REQUIRE_FALSE (edit.isOpen());
-                REQUIRE_FALSE (audium::UndoableSliderEdit::anyOpen());
-            }
-
-            AND_WHEN ("a key changes the value again")
-            {
-                changeByKey (slider, 4.0);
-
-                THEN ("that is a second edit")
-                {
-                    REQUIRE (begun == 2);
-                    edit.finish();
-                    REQUIRE (ended == 2);
-                }
-            }
-        }
-
-        WHEN ("a drag starts on the same slider")
-        {
-            {
-                Slider::ScopedDragNotification drag (slider);
-                slider.setValue (7.0, sendNotificationSync);
-            }
-
-            THEN ("the keys' edit ended first, and the drag is an edit of its own")
-            {
-                REQUIRE (begun == 2);
-                REQUIRE (ended == 2);
-                REQUIRE_FALSE (edit.isOpen());
-            }
-        }
-
-        WHEN ("another slider is changed")
-        {
-            Slider other;
-            other.setRange (0.0, 10.0, 1.0);
-            audium::UndoableSliderEdit otherEdit;
-            int otherBegun = 0, endedWhenOtherBegan = -1;
-            otherEdit.attach (other, { [&] { ++otherBegun; endedWhenOtherBegan = ended; }, {}, {} });
-            changeByKey (other, 5.0);
-
-            THEN ("the first slider's edit ended before the other's began")
-            {
-                REQUIRE (otherBegun == 1);
-                REQUIRE (endedWhenOtherBegan == 1);
-                REQUIRE (otherEdit.isOpen());
-            }
-        }
-    }
-
-    GIVEN ("a change the owner makes as one step")
-    {
-        edit.asOneStep ([&] { slider.setValue (6.0, sendNotificationSync); });
-
-        THEN ("it began, changed and ended at once")
-        {
-            REQUIRE (begun == 1);
-            REQUIRE (changed == 1);
-            REQUIRE (ended == 1);
-            REQUIRE_FALSE (edit.isOpen());
-        }
-    }
-
-    GIVEN ("an edit open when its owner goes")
-    {
-        {
-            Slider shortLived;
-            shortLived.setRange (0.0, 10.0, 1.0);
-            audium::UndoableSliderEdit shortLivedEdit;
-            shortLivedEdit.attach (shortLived, { {}, {}, [&] { ++ended; } });
-            changeByKey (shortLived, 2.0);
-            REQUIRE (ended == 0);
-        }
-
-        THEN ("it ended with the owner")
-        {
-            REQUIRE (ended == 1);
-            REQUIRE_FALSE (audium::UndoableSliderEdit::anyOpen());
-        }
-    }
-}
-
-SCENARIO ("a mixer strip's fader and pan moved by key are one undo step each", "[interface][accessibility][values]")
-{
-    TestEngine engine;
-    AudiumLookAndFeel lookAndFeel;
-    LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
-
-    engine->getProjectSerializer()->createNewProject();
-    auto track = engine.track (0);
-    REQUIRE (track != nullptr);
-    track->setAudioTrackName ("Drums");
-    auto& undo = *engine->getUndoManager();
-
-    {
-        MixerStripComponent strip (MixerContext { engine.ptr(), {}, {} }, track, 0);
-        auto* fader = sliderTitled (strip, "Volume, Drums, channel 1");
-        auto* pan = sliderTitled (strip, "Pan, Drums, channel 1");
-        REQUIRE (fader != nullptr);
-        REQUIRE (pan != nullptr);
-
-        const auto stepsBefore = numUndoSteps (undo);
-        const auto gainBefore = track->getGain (0);
-        const auto panBefore = track->getPan (0);
-
-        GIVEN ("the fader stepped down three times by key")
-        {
-            changeByKey (*fader, -1.0);
-            changeByKey (*fader, -2.0);
-            changeByKey (*fader, -3.0);
-
-            THEN ("the channel has the level at once")
-            {
-                REQUIRE_THAT (track->getGain (0), WithinAbs (Decibels::decibelsToGain (-3.0f), 1.0e-4));
-            }
-
-            WHEN ("the keys have rested")
-            {
-                audium::UndoableSliderEdit::finishAll();
-
-                THEN ("that is one undo step, and undo goes back to the level before the first key")
-                {
-                    REQUIRE (numUndoSteps (undo) == stepsBefore + 1);
-                    REQUIRE (undo.getUndoDescription() == "Set Gain");
-                    REQUIRE (undo.undo());
-                    REQUIRE_THAT (track->getGain (0), WithinAbs (gainBefore, 1.0e-6));
-                }
-            }
-
-            WHEN ("the pan is moved by key before the fader's keys have rested")
-            {
-                changeByKey (*pan, 0.5);
-                audium::UndoableSliderEdit::finishAll();
-
-                THEN ("both are steps: the track's one bracket did not lose the fader's")
-                {
-                    REQUIRE (numUndoSteps (undo) == stepsBefore + 2);
-                    REQUIRE (undo.getUndoDescription() == "Set Pan");
-                    REQUIRE (undo.undo());
-                    REQUIRE_THAT (track->getPan (0), WithinAbs (panBefore, 1.0e-6));
-                    REQUIRE (undo.getUndoDescription() == "Set Gain");
-                    REQUIRE (undo.undo());
-                    REQUIRE_THAT (track->getGain (0), WithinAbs (gainBefore, 1.0e-6));
-                }
-            }
-        }
-
-        GIVEN ("the fader moved between a drag's start and end, as the wheel and a screen reader do")
-        {
-            {
-                Slider::ScopedDragNotification drag (*fader);
-                fader->setValue (-6.0, sendNotificationSync);
-            }
-
-            THEN ("that is one step at once")
-            {
-                REQUIRE_FALSE (audium::UndoableSliderEdit::anyOpen());
-                REQUIRE (numUndoSteps (undo) == stepsBefore + 1);
-            }
-        }
-
-        GIVEN ("a key that leaves the fader where it was")
-        {
-            changeByKey (*fader, fader->getValue());
-            audium::UndoableSliderEdit::finishAll();
-
-            THEN ("there is no step")
-            {
-                REQUIRE (numUndoSteps (undo) == stepsBefore);
-            }
-        }
-    }
-
-    LookAndFeel::setDefaultLookAndFeel (nullptr);
-}
-
-SCENARIO ("the main strip's fader and pan moved by key are one undo step each", "[interface][accessibility][values]")
-{
-    TestEngine engine;
-    AudiumLookAndFeel lookAndFeel;
-    LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
-
-    engine->getProjectSerializer()->createNewProject();
-    auto& container = *engine->getAudioTrackContainer();
-    auto& undo = *engine->getUndoManager();
-
-    {
-        MixerBusStripComponent strip (MixerContext { engine.ptr(), {}, {} }, MixerBusStripComponent::masterBus);
-        strip.refresh();
-        auto* fader = sliderTitled (strip, "Volume, Main");
-        auto* pan = sliderTitled (strip, "Pan, Main");
-        REQUIRE (fader != nullptr);
-        REQUIRE (pan != nullptr);
-
-        const auto stepsBefore = numUndoSteps (undo);
-        const auto gainBefore = container.getMasterGain();
-
-        GIVEN ("the fader stepped down twice by key, then the pan moved")
-        {
-            changeByKey (*fader, -3.0);
-            changeByKey (*fader, -6.0);
-            REQUIRE_THAT (container.getMasterGain(), WithinAbs (Decibels::decibelsToGain (-6.0f), 1.0e-4));
-            changeByKey (*pan, -0.5);
-            audium::UndoableSliderEdit::finishAll();
-
-            THEN ("the fader's keys are one step and the pan's another")
-            {
-                REQUIRE (numUndoSteps (undo) == stepsBefore + 2);
-                REQUIRE (undo.getUndoDescription() == "Set Master Pan");
-                REQUIRE (undo.undo());
-                REQUIRE_THAT (container.getMasterPan(), WithinAbs (0.0, 1.0e-6));
-                REQUIRE_THAT (container.getMasterGain(), WithinAbs (Decibels::decibelsToGain (-6.0f), 1.0e-4));
-                REQUIRE (undo.undo());
-                REQUIRE_THAT (container.getMasterGain(), WithinAbs (gainBefore, 1.0e-6));
-            }
-        }
-    }
-
-    LookAndFeel::setDefaultLookAndFeel (nullptr);
-}
-
-SCENARIO ("a send knob moved by key makes the send, as one undo step", "[interface][accessibility][values]")
+SCENARIO ("a send knob moved by key makes the send, one undo step a key", "[interface][accessibility][values]")
 {
     TestEngine engine;
     AudiumLookAndFeel lookAndFeel;
@@ -333,28 +77,33 @@ SCENARIO ("a send knob moved by key makes the send, as one undo step", "[interfa
 
         const auto stepsBefore = numUndoSteps (undo);
 
-        GIVEN ("the knob turned up twice by key")
+        GIVEN ("the knob turned up by key")
         {
             changeByKey (*dial, -12.0);
-            changeByKey (*dial, -6.0);
 
-            THEN ("the send is there, at that level")
+            THEN ("the send is there, at that level, as one step")
             {
                 auto send = channel->sends.get (aux->getId());
                 REQUIRE (send != nullptr);
-                REQUIRE_THAT (send->level.load(), WithinAbs (Decibels::decibelsToGain (-6.0f), 1.0e-4));
-            }
+                REQUIRE_THAT (send->level.load(), WithinAbs (Decibels::decibelsToGain (-12.0f), 1.0e-4));
+                REQUIRE (numUndoSteps (undo) == stepsBefore + 1);
+                REQUIRE (undo.getUndoDescription() == "Set Send");
 
-            WHEN ("the keys have rested")
-            {
-                audium::UndoableSliderEdit::finishAll();
-
-                THEN ("that is one step, and undo takes the send away again")
+                AND_THEN ("undo takes the send away again")
                 {
-                    REQUIRE (numUndoSteps (undo) == stepsBefore + 1);
-                    REQUIRE (undo.getUndoDescription() == "Set Send");
                     REQUIRE (undo.undo());
                     REQUIRE (channel->sends.get (aux->getId()) == nullptr);
+                }
+            }
+
+            WHEN ("a second key follows")
+            {
+                changeByKey (*dial, -6.0);
+
+                THEN ("that is a step of its own")
+                {
+                    REQUIRE_THAT (channel->sends.get (aux->getId())->level.load(), WithinAbs (Decibels::decibelsToGain (-6.0f), 1.0e-4));
+                    REQUIRE (numUndoSteps (undo) == stepsBefore + 2);
                 }
             }
         }

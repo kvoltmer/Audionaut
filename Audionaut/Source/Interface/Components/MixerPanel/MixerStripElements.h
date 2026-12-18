@@ -11,7 +11,6 @@
 #include "Interface/Components/MixerPanel/MixerLayout.h"
 #include "Interface/Components/MixerPanel/SendKnobComponent.h"
 #include "Interface/Controls/LevelMeter.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
 #include "Engine/Group/AudioTrack.h"
 
 /**
@@ -21,8 +20,7 @@
  * group lays out above the strips. Each works on one bus channel
  * (StripChannel), re-reads it on refresh(), and sends its edits to the
  * engine the way the arrangement's channel strip does (the track's
- * drag-start / drag-end undo bracket; UndoableSliderEdit opens the same
- * bracket around a change by arrow key). Heights come from MixerLayout, so
+ * drag-start / drag-end undo bracket). Heights come from MixerLayout, so
  * MixerLayout::stripHeight() and the strip's layout agree.
  */
 
@@ -94,7 +92,6 @@ public:
 private:
     StripChannel channel;
     juce::Slider slider;
-    audium::UndoableSliderEdit edit;   ///< last: an open step is recorded before the rest goes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StripPan)
 };
@@ -177,7 +174,6 @@ private:
     juce::Slider fader;
     LevelMeter meter { true, false };
     StripLevelReadout readout { fader };
-    audium::UndoableSliderEdit edit;   ///< last: an open step is recorded before the rest goes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StripFader)
 };

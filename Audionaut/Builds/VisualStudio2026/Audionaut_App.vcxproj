@@ -3742,7 +3742,6 @@
     <ClInclude Include="..\..\Source\Interface\Controls\LoopDraggerControl.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\DraggingHandle.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\SliderControl.h"/>
-    <ClInclude Include="..\..\Source\Interface\Controls\UndoableSliderEdit.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\DefaultLabel.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\AudiumLabel.h"/>
     <ClInclude Include="..\..\Source\Interface\Controls\DragZoomControl.h"/>

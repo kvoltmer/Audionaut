@@ -11,9 +11,6 @@
 #include "Interface/Views/FadeInOutView.h"
 #include "Interface/Views/SegmentationView.h"
 #include "Interface/Controls/SliderControl.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
-#include "Engine/ActionMessages.h"
-#include "Engine/Group/AudioTrackContainer.h"
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Engine/PlayList/PlayListItem.h"
 #include "Engine/AudiumEngine.h"
@@ -56,23 +53,6 @@ public:
         volumeSlider = std::make_unique<SliderControl>(juce::String(), regionSelector);
         addAndMakeVisible(volumeSlider.get());
         AudiumLookAndFeel::configureVolumeSlider(volumeSlider.get(), 36.0);
-
-        // the clip's gain: a drag is one undo step, and so is a run of arrow keys
-        volumeEdit.attach (*volumeSlider, {
-            [this] {
-                if (playListItem != nullptr)
-                    playListItem->onDragStart();
-            },
-            [this] {
-                if (playListItem == nullptr)
-                    return;
-                playListItem->getDynamics().setGain(channelNumber, juce::Decibels::decibelsToGain(volumeSlider->getValue()), true);
-                audiumEngine->getAudioTrackContainer()->sendActionMessage(audium::updateArrangementAction);
-            },
-            [this] {
-                if (playListItem != nullptr)
-                    playListItem->onDragEnd();
-            } });
 
         // Refresh the segmentation overlay whenever a background/foreground
         // analysis finishes (see AnalysisProvider::analyzeFile), not just on
@@ -119,7 +99,6 @@ private:
     std::unique_ptr<SegmentationView> segmentationView;
 
     std::unique_ptr<SliderControl> volumeSlider;
-    audium::UndoableSliderEdit volumeEdit;   ///< last: an open step is recorded before the rest goes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioClipView)
 };

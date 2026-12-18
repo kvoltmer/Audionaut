@@ -12,7 +12,6 @@
 #include "Interface/Components/MixerPanel/InsertSlotListComponent.h"
 #include "Interface/Components/MixerPanel/MixerStripElements.h"
 #include "Interface/Controls/LevelMeter.h"
-#include "Interface/Controls/UndoableSliderEdit.h"
 #include "Engine/Effects/AuxBus.h"
 #include "Engine/Undo/UndoableSendAction.h"
 
@@ -27,7 +26,7 @@
  * Rename / Remove; the master's reads "Main".
  *
  * Undo: a fader or pan drag is one step from the values before to the values
- * after, and so is a run of arrow keys on either (UndoableSliderEdit); solo and mute one step each (UndoableAuxAction for an aux,
+ * after, solo and mute one step each (UndoableAuxAction for an aux,
  * UndoableMasterAction for the master); rename and remove are container
  * edits.
  */
@@ -88,8 +87,6 @@ private:
 
     audium::UndoableAuxAction::Values auxValuesAtEditStart;        ///< an aux's values when a drag or click began
     audium::UndoableMasterAction::Values masterValuesAtEditStart;   ///< the master's
-
-    audium::UndoableSliderEdit panEdit, faderEdit;   ///< last: an open step is recorded before the rest goes
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MixerBusStripComponent)
 };

@@ -876,8 +876,6 @@
           <FILE id="TSCZRX" name="DraggingHandle.h" compile="0" resource="0"
                 file="Source/Interface/Controls/DraggingHandle.h"/>
           <FILE id="eBnkUW" name="SliderControl.h" compile="0" resource="0" file="Source/Interface/Controls/SliderControl.h"/>
-          <FILE id="UndSlEd" name="UndoableSliderEdit.h" compile="0" resource="0"
-                file="Source/Interface/Controls/UndoableSliderEdit.h"/>
           <FILE id="huzCxv" name="DefaultLabel.h" compile="0" resource="0" file="Source/Interface/Controls/DefaultLabel.h"/>
           <FILE id="c3NpvE" name="AudiumLabel.h" compile="0" resource="0" file="Source/Interface/Controls/AudiumLabel.h"/>
           <FILE id="pX9JqX" name="DragZoomControl.h" compile="0" resource="0"
