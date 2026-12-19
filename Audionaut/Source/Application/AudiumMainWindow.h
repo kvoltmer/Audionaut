@@ -106,6 +106,7 @@ private:
     // selection's context menu.
     void loopSelectedRange();
     void snapSelectedRangeToZeroCrossings();
+    void splitAtZeroCrossing();
 
     // Opens the first menu of the window's menu bar, from where the arrow
     // keys reach every menu and item. Does nothing where the menu bar is the

@@ -105,4 +105,29 @@ bool canSnapSelectedRangeToZeroCrossings(AudioTrackContainer& container);
  */
 bool snapSelectedRangeToZeroCrossings(AudioTrackContainer& container);
 
+/**
+ * True when Split can cut at zero crossings: Split itself is possible - a
+ * clip lies under the selected range, or under @p position when no range is
+ * selected - and none of the clips at the cuts is stretched, tempo-locked,
+ * recording or missing its file.
+ *
+ * @param position The play position, in seconds; where Split cuts when no
+ *                 range is selected.
+ */
+bool canSplitAtZeroCrossings(AudioTrackContainer& container, double position);
+
+/**
+ * Splits as Split does, with every cut moved to a zero crossing (see
+ * ZeroCrossing) of what sounds there first: the two ends of the selected
+ * range, which moves along, or @p position when no range is selected. A cut
+ * with no acceptable crossing near it is made where it was asked for. One
+ * undo step, the one Split makes. Message thread only.
+ *
+ * @param position The play position, in seconds.
+ * @return The timeline position, in seconds, of the first cut, or nothing
+ *         when nothing was split - also when the crossing found is the edge
+ *         of the clip.
+ */
+std::optional<double> splitAtZeroCrossings(AudioTrackContainer& container, double position);
+
 } // namespace audium

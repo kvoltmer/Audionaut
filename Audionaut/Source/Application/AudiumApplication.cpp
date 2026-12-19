@@ -951,6 +951,7 @@ PopupMenu AudiumApplication::createEditMenu()
     menu.addCommandItem (commandManager.get(), StandardApplicationCommandIDs::selectAll);
     menu.addSeparator();
     menu.addCommandItem(commandManager.get(), CommandIDs::splitRegion);
+    menu.addCommandItem(commandManager.get(), CommandIDs::splitAtZeroCrossing);
     menu.addCommandItem(commandManager.get(), CommandIDs::cleanupRegions);
     menu.addSeparator();
     menu.addCommandItem(commandManager.get(), CommandIDs::loopSelection);

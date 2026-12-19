@@ -47,6 +47,7 @@ namespace CommandIDs
         stretchClip             = 0x300068,
         snapToZeroCrossings     = 0x300069,
         snapSelectionToZeroCrossings = 0x30006a,
+        splitAtZeroCrossing     = 0x30006b,
 
         enableSnapToGrid        = 0x300070,
         zoomIn                  = 0x300071,

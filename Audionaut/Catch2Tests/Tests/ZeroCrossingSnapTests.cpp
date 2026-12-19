@@ -4,6 +4,7 @@
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
 #include <catch2/catch_approx.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include "Engine/Group/AudioRegionAdapter.h"
@@ -272,6 +273,34 @@ SCENARIO("snapping a clip moves both edges to upward zero crossings", "[engine][
                 REQUIRE(fixture.snap({ item }) == 0);
                 REQUIRE(item->getRegionData(seconds) == settled);
                 REQUIRE_FALSE(fixture.undoManager()->canUndo());
+            }
+        }
+    }
+
+    GIVEN("a clip at the start of the timeline whose nearest crossing lies before its start edge")
+    {
+        Fixture fixture(createSineAudioFile(440.0, 2.0));
+        auto item = fixture.item();
+
+        // 13 samples after an upward crossing: unlimited, the start would
+        // move outwards and the clip with it, to before zero
+        const juce::Range<double> trimmed(0.3003, 1.7001);
+        item->setRegionData(trimmed, seconds);
+
+        const auto position = GENERATE(0.0, 0.0001);
+        item->setAbsolutePosition(position, seconds);
+
+        WHEN("the clip is snapped")
+        {
+            REQUIRE(fixture.snap({ item }) == 1);
+            const auto snapped = item->getRegionData(seconds);
+
+            THEN("the start moves outwards no further than the timeline goes, and the audio stays where it was")
+            {
+                REQUIRE(snapped.getStart() >= trimmed.getStart() - position - 1.0e-9);
+                REQUIRE(item->getAbsolutePosition(seconds) >= 0.0);
+                REQUIRE(item->getAbsolutePosition(seconds)
+                        == Catch::Approx(position + snapped.getStart() - trimmed.getStart()).margin(1.0e-9));
             }
         }
     }
@@ -592,6 +621,124 @@ SCENARIO("snapping the selected range moves its ends to zero crossings of the cl
             THEN("there is nothing to snap")
             {
                 REQUIRE_FALSE(canSnapSelectedRangeToZeroCrossings(container));
+            }
+        }
+    }
+}
+
+SCENARIO("splitting at zero crossings cuts at the crossing nearest to where Split would cut", "[engine][zerocrossing]")
+{
+    GIVEN("a sine clip at 1 s on the timeline")
+    {
+        Fixture fixture(createSineAudioFile(440.0, 2.0));
+        auto item = fixture.item();
+        item->setAbsolutePosition(1.0, seconds);
+
+        auto& container = *fixture.engine.tracks();
+        auto& adapter = container.getAudioRegionAdapter();
+        adapter.setSelectedRange({}, seconds);
+
+        // the clip plays source second t at 1 + t
+        const auto sourceIndex = [&] (double position) {
+            return static_cast<int>(std::llround((position - 1.0) * fixture.sourceRate));
+        };
+        const auto undoableBefore = fixture.undoManager()->canUndo();
+
+        WHEN("it is split at a play position off the crossings")
+        {
+            const auto position = 1.3003;
+            REQUIRE(canSplitAtZeroCrossings(container, position));
+
+            const auto cut = splitAtZeroCrossings(container, position);
+            REQUIRE(cut.has_value());
+
+            THEN("the cut is an upward crossing less than half the window away")
+            {
+                REQUIRE(*cut != Catch::Approx(position).margin(1.0e-7));
+                REQUIRE(std::abs(*cut - position) <= ZeroCrossing::windowSeconds / 2.0);
+                fixture.requireRisingCrossing(sourceIndex(*cut));
+            }
+
+            THEN("the two pieces meet at the cut, in the source and on the timeline")
+            {
+                REQUIRE(fixture.playList()->getNumItems() == 2);
+
+                const auto left = fixture.item(0);
+                const auto right = fixture.item(1);
+                REQUIRE(left->getRegionData(seconds).getEnd()
+                        == Catch::Approx(right->getRegionData(seconds).getStart()).margin(1.0e-9));
+                REQUIRE(right->getRegionData(seconds).getStart() == Catch::Approx(*cut - 1.0).margin(1.0e-6));
+                REQUIRE(right->getAbsolutePosition(seconds) == Catch::Approx(*cut).margin(1.0e-6));
+                // the source sample the right piece starts playing from
+                fixture.requireRisingCrossing(static_cast<int>(std::llround(right->getRegionData(seconds).getStart() * fixture.sourceRate)));
+            }
+
+            THEN("one undo takes the split back")
+            {
+                REQUIRE(fixture.undoManager()->undo());
+                REQUIRE(fixture.playList()->getNumItems() == 1);
+                REQUIRE(fixture.undoManager()->canUndo() == undoableBefore);
+            }
+
+            THEN("a second split from the cut finds nothing to split")
+            {
+                REQUIRE_FALSE(splitAtZeroCrossings(container, *cut).has_value());
+                REQUIRE(fixture.playList()->getNumItems() == 2);
+            }
+        }
+
+        WHEN("it is split with a range selected off the crossings")
+        {
+            const juce::Range<double> selected(1.3003, 1.7001);
+            adapter.setSelectedRange(selected, seconds);
+            REQUIRE(canSplitAtZeroCrossings(container, 0.0));
+
+            const auto cut = splitAtZeroCrossings(container, 0.0);
+            REQUIRE(cut.has_value());
+            const auto snapped = adapter.getSelectedRange(seconds);
+
+            THEN("the range moved onto upward crossings and the clip is cut at both")
+            {
+                REQUIRE(*cut == Catch::Approx(snapped.getStart()).margin(1.0e-9));
+                REQUIRE(snapped.getStart() != Catch::Approx(selected.getStart()).margin(1.0e-7));
+                REQUIRE(snapped.getEnd() != Catch::Approx(selected.getEnd()).margin(1.0e-7));
+                fixture.requireRisingCrossing(sourceIndex(snapped.getStart()));
+                fixture.requireRisingCrossing(sourceIndex(snapped.getEnd()));
+
+                REQUIRE(fixture.playList()->getNumItems() == 3);
+                REQUIRE(fixture.item(1)->getAbsolutePosition(seconds) == Catch::Approx(snapped.getStart()).margin(1.0e-6));
+                REQUIRE(fixture.item(2)->getAbsolutePosition(seconds) == Catch::Approx(snapped.getEnd()).margin(1.0e-6));
+                fixture.requireRisingCrossing(static_cast<int>(std::llround(fixture.item(1)->getRegionData(seconds).getStart() * fixture.sourceRate)));
+                fixture.requireRisingCrossing(static_cast<int>(std::llround(fixture.item(2)->getRegionData(seconds).getStart() * fixture.sourceRate)));
+            }
+
+            THEN("one undo takes the split back")
+            {
+                REQUIRE(fixture.undoManager()->undo());
+                REQUIRE(fixture.playList()->getNumItems() == 1);
+            }
+        }
+
+        WHEN("the clip is stretched")
+        {
+            item->setSpeedRatio(1.5);
+
+            THEN("Split still works there, but not at zero crossings")
+            {
+                REQUIRE(adapter.canSplitAnyRegionAtPosition(1.3003, seconds));
+                REQUIRE_FALSE(canSplitAtZeroCrossings(container, 1.3003));
+                REQUIRE_FALSE(splitAtZeroCrossings(container, 1.3003).has_value());
+                REQUIRE(fixture.playList()->getNumItems() == 1);
+            }
+        }
+
+        WHEN("the play position lies in the empty timeline")
+        {
+            THEN("there is nothing to split")
+            {
+                REQUIRE_FALSE(canSplitAtZeroCrossings(container, 0.5));
+                REQUIRE_FALSE(splitAtZeroCrossings(container, 0.5).has_value());
+                REQUIRE(fixture.playList()->getNumItems() == 1);
             }
         }
     }

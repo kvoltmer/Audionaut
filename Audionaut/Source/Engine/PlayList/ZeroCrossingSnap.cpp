@@ -219,10 +219,11 @@ std::optional<int> bestOffset(const std::vector<EdgeSource>& sources, double gri
 
 /// The position, in seconds of source time, of the best cut near the edge
 /// of a clip at @p edge, or nothing when the edge is to stay. The result
-/// lies on the sample grid of @p gridRate, between the start of the files
-/// and sample @p lastCandidate.
+/// lies on the sample grid of @p gridRate, not before sample
+/// @p firstCandidate (or the edge itself, when that is earlier still) and
+/// not after sample @p lastCandidate.
 std::optional<double> snappedClipEdge(Readers& readers, const PlayListItem& item, double edge,
-                                      double gridRate, juce::int64 lastCandidate)
+                                      double gridRate, juce::int64 firstCandidate, juce::int64 lastCandidate)
 {
     const auto centre = std::llround(edge * gridRate);
 
@@ -231,7 +232,7 @@ std::optional<double> snappedClipEdge(Readers& readers, const PlayListItem& item
         return {};
 
     const auto offset = bestOffset(sources, gridRate,
-                                   static_cast<int>(std::max<juce::int64>(-centre, std::numeric_limits<int>::min())),
+                                   static_cast<int>(std::max<juce::int64>(std::min(firstCandidate, centre) - centre, std::numeric_limits<int>::min())),
                                    static_cast<int>(std::min<juce::int64>(lastCandidate - centre, std::numeric_limits<int>::max())));
     if (! offset.has_value())
         return {};
@@ -341,8 +342,14 @@ int snapClipsToZeroCrossings(AudioTrackContainer& container,
         // a clip is longer than the window (canSnapToZeroCrossings), so the
         // two searches cannot pass each other
         const auto window = item->getRegionData(audium::seconds);
-        const auto newStart = snappedClipEdge(readers, *item, window.getStart(), gridRate, lastCandidate);
-        const auto newEnd = snappedClipEdge(readers, *item, window.getEnd(), gridRate, lastCandidate);
+        const auto position = item->getAbsolutePosition(audium::seconds);
+
+        // the start moves outwards only as far as the timeline goes: the
+        // clip moves with it, and it cannot start before zero
+        const auto firstStart = std::max<juce::int64>(0, static_cast<juce::int64>(std::ceil((window.getStart() - position) * gridRate - 1.0e-6)));
+
+        const auto newStart = snappedClipEdge(readers, *item, window.getStart(), gridRate, firstStart, lastCandidate);
+        const auto newEnd = snappedClipEdge(readers, *item, window.getEnd(), gridRate, 0, lastCandidate);
 
         if (! newStart.has_value() && ! newEnd.has_value())
             continue;
@@ -351,7 +358,6 @@ int snapClipsToZeroCrossings(AudioTrackContainer& container,
 
         // the audio stays put on the timeline: the clip starts later by
         // what its source window starts later
-        const auto position = item->getAbsolutePosition(audium::seconds);
         const juce::Range<double> snapped(newStart.value_or(window.getStart()), newEnd.value_or(window.getEnd()));
 
         item->setRegionData(snapped, audium::seconds);
@@ -408,6 +414,59 @@ bool snapSelectedRangeToZeroCrossings(AudioTrackContainer& container)
 
     adapter.setSelectedRange({ newStart.value_or(range.getStart()), newEnd.value_or(range.getEnd()) }, audium::seconds);
     return true;
+}
+
+bool canSplitAtZeroCrossings(AudioTrackContainer& container, double position)
+{
+    const auto& adapter = container.getAudioRegionAdapter();
+
+    if (adapter.anyRangeSelected()) {
+        const auto range = adapter.getSelectedRange(audium::seconds);
+        return adapter.canCreateRegion()
+            && timelineEdgeAt(container, range.getStart()).searchable
+            && timelineEdgeAt(container, range.getEnd()).searchable;
+    }
+
+    return adapter.canSplitAnyRegionAtPosition(position, audium::seconds)
+        && timelineEdgeAt(container, position).searchable;
+}
+
+std::optional<double> splitAtZeroCrossings(AudioTrackContainer& container, double position)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+
+    if (! canSplitAtZeroCrossings(container, position))
+        return {};
+
+    Readers readers;
+    auto& adapter = container.getAudioRegionAdapter();
+
+    if (adapter.anyRangeSelected()) {
+        auto range = adapter.getSelectedRange(audium::seconds);
+
+        // the two searches of a shorter range could pass each other
+        if (range.getLength() > ZeroCrossing::windowSeconds) {
+            const auto newStart = snappedTimelinePosition(readers, container, range.getStart());
+            const auto newEnd = snappedTimelinePosition(readers, container, range.getEnd());
+
+            if (newStart.has_value() || newEnd.has_value()) {
+                range = { newStart.value_or(range.getStart()), newEnd.value_or(range.getEnd()) };
+                adapter.setSelectedRange(range, audium::seconds);
+            }
+        }
+
+        adapter.splitRegions(position, audium::seconds);
+        return range.getStart();
+    }
+
+    // silence outside a clip rates as a clean cut, so a position close to a
+    // clip's edge finds that edge - where there is nothing to split
+    const auto cut = snappedTimelinePosition(readers, container, position).value_or(position);
+    if (! adapter.canSplitAnyRegionAtPosition(cut, audium::seconds))
+        return {};
+
+    adapter.splitRegions(cut, audium::seconds);
+    return cut;
 }
 
 } // namespace audium

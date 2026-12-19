@@ -262,6 +262,13 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
               auto pos = getEngine()->getPlayListScheduler()->getAbsoluteStartPosition(audium::clocks);
               regions().splitRegions(pos, audium::clocks);
           } },
+        { CommandIDs::splitAtZeroCrossing, "Split at Zero Crossing", "Splits a region at the nearest zero crossing", CommandCategories::editing,
+          { KeyPress ('e', cmd | shift, 0) },
+          [this] {
+              const auto pos = getEngine()->getPlayListScheduler()->getAbsoluteStartPosition(audium::seconds);
+              return audium::canSplitAtZeroCrossings(*getEngine()->getAudioTrackContainer(), pos);
+          }, {}, {},
+          [this] { splitAtZeroCrossing(); } },
         { CommandIDs::cleanupRegions, "Delete Unused Regions", "Deletes all unused regions", CommandCategories::editing,
           {}, {}, {}, {},
           [this] { getEngine()->getAudioTrackContainer()->deleteUnusedRegions(); } },
@@ -637,6 +644,28 @@ void AudiumMainWindow::snapSelectedRangeToZeroCrossings()
     if (! scheduler->isPlaying()
         && juce::approximatelyEqual(scheduler->getAbsoluteStartPosition(audium::clocks), startBefore))
         scheduler->setAbsoluteStartPosition(adapter.getSelectedRange(audium::clocks).getStart(), audium::clocks);
+
+    mainComponent->updateUI();
+}
+
+void AudiumMainWindow::splitAtZeroCrossing()
+{
+    auto container = getEngine()->getAudioTrackContainer();
+    auto scheduler = getEngine()->getPlayListScheduler();
+    auto& adapter = container->getAudioRegionAdapter();
+
+    const auto hadRange = adapter.anyRangeSelected();
+    const auto startBefore = adapter.getSelectedRange(audium::clocks).getStart();
+    const auto positionBefore = scheduler->getAbsoluteStartPosition(audium::clocks);
+
+    const auto cut = audium::splitAtZeroCrossings(*container, scheduler->getAbsoluteStartPosition(audium::seconds));
+    if (! cut.has_value())
+        return;
+
+    // the play position goes to the cut it asked for; with a range it goes
+    // along when it sat at the range's start, as after drawing one
+    if (! scheduler->isPlaying() && (! hadRange || juce::approximatelyEqual(positionBefore, startBefore)))
+        scheduler->setAbsoluteStartPosition(*cut, audium::seconds);
 
     mainComponent->updateUI();
 }
