@@ -45,6 +45,8 @@ namespace CommandIDs
         assembleRandom          = 0x300066,
         separateStems           = 0x300067,
         stretchClip             = 0x300068,
+        snapToZeroCrossings     = 0x300069,
+        snapSelectionToZeroCrossings = 0x30006a,
 
         enableSnapToGrid        = 0x300070,
         zoomIn                  = 0x300071,

@@ -201,6 +201,7 @@ OBJECTS_APP := \
   $(JUCE_OBJDIR)/ClipDynamics_6197e6fd.o \
   $(JUCE_OBJDIR)/PlayListItem_8cc1eb1e.o \
   $(JUCE_OBJDIR)/ClipTempo_34c46a9c.o \
+  $(JUCE_OBJDIR)/ZeroCrossingSnap_78078ecd.o \
   $(JUCE_OBJDIR)/PlayListScheduler_18e264da.o \
   $(JUCE_OBJDIR)/AudioRegion_38bb0c1d.o \
   $(JUCE_OBJDIR)/AudioRegionContainer_52a1322e.o \
@@ -938,6 +939,11 @@ $(JUCE_OBJDIR)/PlayListItem_8cc1eb1e.o: ../../Source/Engine/PlayList/PlayListIte
 $(JUCE_OBJDIR)/ClipTempo_34c46a9c.o: ../../Source/Engine/PlayList/ClipTempo.cpp
 	-$(V_AT)mkdir -p $(@D)
 	@echo "Compiling ClipTempo.cpp"
+	$(V_AT)$(CXX) $(JUCE_CXXFLAGS) $(JUCE_CPPFLAGS_APP) $(JUCE_CFLAGS_APP) -o "$@" -c "$<"
+
+$(JUCE_OBJDIR)/ZeroCrossingSnap_78078ecd.o: ../../Source/Engine/PlayList/ZeroCrossingSnap.cpp
+	-$(V_AT)mkdir -p $(@D)
+	@echo "Compiling ZeroCrossingSnap.cpp"
 	$(V_AT)$(CXX) $(JUCE_CXXFLAGS) $(JUCE_CPPFLAGS_APP) $(JUCE_CFLAGS_APP) -o "$@" -c "$<"
 
 $(JUCE_OBJDIR)/PlayListScheduler_18e264da.o: ../../Source/Engine/PlayList/PlayListScheduler.cpp

@@ -62,6 +62,7 @@ private:
     std::vector<Command> commands;
 
     bool anythingSelected();
+    std::vector<std::shared_ptr<audium::PlayListItem>> selectedClips();
     bool canPaste();
 
     // Starts an auto edit as an in-arrangement preview - the previewed clip
@@ -105,6 +106,7 @@ private:
     // turns the loop on. Reachable from the Edit menu, Cmd+L and the
     // selection's context menu.
     void loopSelectedRange();
+    void snapSelectedRangeToZeroCrossings();
 
     // Opens the first menu of the window's menu bar, from where the arrow
     // keys reach every menu and item. Does nothing where the menu bar is the

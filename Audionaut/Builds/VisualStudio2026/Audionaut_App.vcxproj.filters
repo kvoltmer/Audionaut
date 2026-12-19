@@ -1417,6 +1417,9 @@
     <ClCompile Include="..\..\Source\Engine\PlayList\ClipTempo.cpp">
       <Filter>Audionaut\Source\Engine\PlayList</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Engine\PlayList\ZeroCrossingSnap.cpp">
+      <Filter>Audionaut\Source\Engine\PlayList</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Engine\PlayList\PlayListScheduler.cpp">
       <Filter>Audionaut\Source\Engine\PlayList</Filter>
     </ClCompile>
@@ -5317,6 +5320,9 @@
       <Filter>Audionaut\Source\Engine\PlayList</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\PlayList\ClipTempo.h">
+      <Filter>Audionaut\Source\Engine\PlayList</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\PlayList\ZeroCrossingSnap.h">
       <Filter>Audionaut\Source\Engine\PlayList</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\PlayList\PlayListItem.h">

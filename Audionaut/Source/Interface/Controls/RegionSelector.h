@@ -70,7 +70,8 @@ public:
     void cancelSelection();
 
     /** @brief Right-click inside the selection: offers the commands that act
-     *         on the selected range (Loop Selection). */
+     *         on the selected range (Loop Selection, Snap Selection to Zero
+     *         Crossings). */
     void showContextMenu();
     
     // play list dragger controls

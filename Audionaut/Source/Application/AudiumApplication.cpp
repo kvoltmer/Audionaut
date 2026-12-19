@@ -967,6 +967,7 @@ PopupMenu AudiumApplication::createEditMenu()
     menu.addSeparator();
     menu.addCommandItem(commandManager.get(), CommandIDs::separateStems);
     menu.addCommandItem(commandManager.get(), CommandIDs::stretchClip);
+    menu.addCommandItem(commandManager.get(), CommandIDs::snapToZeroCrossings);
     return menu;
 }
 

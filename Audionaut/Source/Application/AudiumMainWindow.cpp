@@ -13,6 +13,7 @@
 #include "Engine/ActionMessages.h"
 #include "Engine/Selection/SelectionManager.h"
 #include "Engine/PlayList/PlayListItem.h"
+#include "Engine/PlayList/ZeroCrossingSnap.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Undo/UndoableEdit.h"
@@ -284,6 +285,17 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress ('t', cmd, 0) },
           [this] { return canToggleStretchOverlay(); }, {}, {},
           [this] { toggleStretchOverlay(); } },
+        { CommandIDs::snapToZeroCrossings, "Snap to Zero Crossings", "Moves the edges of the selected clips to the nearest zero crossing", CommandCategories::editing,
+          {},
+          [this] {
+              const auto clips = selectedClips();
+              return std::any_of(clips.begin(), clips.end(), [] (const auto& clip) { return audium::canSnapToZeroCrossings(*clip); });
+          }, {}, {},
+          [this] { audium::snapClipsToZeroCrossings(*getEngine()->getAudioTrackContainer(), selectedClips()); } },
+        { CommandIDs::snapSelectionToZeroCrossings, "Snap Selection to Zero Crossings", "Moves the start and the end of the selected range to the nearest zero crossing", CommandCategories::editing,
+          {},
+          [this] { return audium::canSnapSelectedRangeToZeroCrossings(*getEngine()->getAudioTrackContainer()); }, {}, {},
+          [this] { snapSelectedRangeToZeroCrossings(); } },
         { CommandIDs::bounceProject, "Export Audio...", "Export current project as audio file", CommandCategories::general,
           { KeyPress ('b', cmd | ModifierKeys::altModifier, 0) }, {}, {}, {},
           [this] {
@@ -460,6 +472,16 @@ bool AudiumMainWindow::anythingSelected()
     return getEngine()->getAudioTrackContainer()->getSelectionManager()->anythingSelected();
 }
 
+std::vector<std::shared_ptr<audium::PlayListItem>> AudiumMainWindow::selectedClips()
+{
+    std::vector<std::shared_ptr<audium::PlayListItem>> clips;
+    for (const auto& object : getEngine()->getAudioTrackContainer()->getSelectionManager()->getSelectedObjects())
+        if (auto clip = std::dynamic_pointer_cast<audium::PlayListItem>(object))
+            clips.push_back(clip);
+
+    return clips;
+}
+
 bool AudiumMainWindow::canPaste()
 {
     return getEngine()->getAudioTrackContainer()->getSelectionManager()->canParseFromClipboard();
@@ -610,6 +632,25 @@ void AudiumMainWindow::loopSelectedRange()
 
     // same refresh the header's loop button triggers
     container->sendActionMessage(audium::updateArrangementAction);
+    mainComponent->updateUI();
+}
+
+void AudiumMainWindow::snapSelectedRangeToZeroCrossings()
+{
+    auto container = getEngine()->getAudioTrackContainer();
+    auto scheduler = getEngine()->getPlayListScheduler();
+    auto& adapter = container->getAudioRegionAdapter();
+
+    const auto startBefore = adapter.getSelectedRange(audium::clocks).getStart();
+    if (! audium::snapSelectedRangeToZeroCrossings(*container))
+        return;
+
+    // the play position sits at the start of a range drawn with the mouse
+    // and goes along with it
+    if (! scheduler->isPlaying()
+        && juce::approximatelyEqual(scheduler->getAbsoluteStartPosition(audium::clocks), startBefore))
+        scheduler->setAbsoluteStartPosition(adapter.getSelectedRange(audium::clocks).getStart(), audium::clocks);
+
     mainComponent->updateUI();
 }
 
