@@ -288,10 +288,13 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
         { CommandIDs::snapToZeroCrossings, "Snap to Zero Crossings", "Moves the edges of the selected clips to the nearest zero crossing", CommandCategories::editing,
           { KeyPress ('0', cmd, 0) },
           [this] {
-              const auto clips = selectedClips();
+              const auto clips = getEngine()->getAudioTrackContainer()->getSelectionManager()->selectedClips();
               return std::any_of(clips.begin(), clips.end(), [] (const auto& clip) { return audium::canSnapToZeroCrossings(*clip); });
           }, {}, {},
-          [this] { audium::snapClipsToZeroCrossings(*getEngine()->getAudioTrackContainer(), selectedClips()); } },
+          [this] {
+              const auto container = getEngine()->getAudioTrackContainer();
+              audium::snapClipsToZeroCrossings(*container, container->getSelectionManager()->selectedClips());
+          } },
         { CommandIDs::snapSelectionToZeroCrossings, "Snap Selection to Zero Crossings", "Moves the start and the end of the selected range to the nearest zero crossing", CommandCategories::editing,
           { KeyPress ('0', cmd | ModifierKeys::altModifier, 0) },
           [this] { return audium::canSnapSelectedRangeToZeroCrossings(*getEngine()->getAudioTrackContainer()); }, {}, {},
@@ -472,16 +475,6 @@ bool AudiumMainWindow::anythingSelected()
     return getEngine()->getAudioTrackContainer()->getSelectionManager()->anythingSelected();
 }
 
-std::vector<std::shared_ptr<audium::PlayListItem>> AudiumMainWindow::selectedClips()
-{
-    std::vector<std::shared_ptr<audium::PlayListItem>> clips;
-    for (const auto& object : getEngine()->getAudioTrackContainer()->getSelectionManager()->getSelectedObjects())
-        if (auto clip = std::dynamic_pointer_cast<audium::PlayListItem>(object))
-            clips.push_back(clip);
-
-    return clips;
-}
-
 bool AudiumMainWindow::canPaste()
 {
     return getEngine()->getAudioTrackContainer()->getSelectionManager()->canParseFromClipboard();
@@ -589,13 +582,7 @@ bool AudiumMainWindow::canSeparateStems()
     if (getEngine()->getPlayListScheduler()->isPlaying())
         return false;
 
-    auto selectedClips = 0;
-
-    for (const auto& object : getEngine()->getAudioTrackContainer()->getSelectionManager()->getSelectedObjects())
-        if (dynamic_cast<audium::PlayListItem*>(object.get()) != nullptr)
-            ++selectedClips;
-
-    return selectedClips == 1;
+    return getEngine()->getAudioTrackContainer()->getSelectionManager()->selectedClips().size() == 1;
 #endif
 }
 

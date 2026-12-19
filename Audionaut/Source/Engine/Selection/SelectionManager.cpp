@@ -27,6 +27,16 @@ std::shared_ptr<PlayListItem> SelectionManager::firstSelectedClip() const
     return nullptr;
 }
 
+std::vector<std::shared_ptr<PlayListItem>> SelectionManager::selectedClips() const
+{
+    std::vector<std::shared_ptr<PlayListItem>> clips;
+    for (const auto& object : selectedObjects)
+        if (auto clip = std::dynamic_pointer_cast<PlayListItem>(object))
+            clips.push_back(clip);
+
+    return clips;
+}
+
 void SelectionManager::deselectAll() {
     auto objects = selectedObjects;
     for (auto object : objects)

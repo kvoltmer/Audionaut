@@ -170,10 +170,7 @@ void DraggerControl::commitData(const juce::Range<double> newData, audium::TimeC
     if (undoableAction == nullptr)
     {
         auto container = audiumEngine->getAudioTrackContainer();
-        std::vector<std::shared_ptr<audium::PlayListItem>> items;
-        for (auto& object : container->getSelectionManager()->getSelectedObjects())
-            if (auto item = std::dynamic_pointer_cast<audium::PlayListItem>(object))
-                items.push_back(item);
+        auto items = container->getSelectionManager()->selectedClips();
 
         beginDragCommit(items);
         undoableAction = std::make_unique<audium::UndoablePlayListItemAction>(*container, items);

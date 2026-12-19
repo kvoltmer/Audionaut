@@ -62,7 +62,6 @@ private:
     std::vector<Command> commands;
 
     bool anythingSelected();
-    std::vector<std::shared_ptr<audium::PlayListItem>> selectedClips();
     bool canPaste();
 
     // Starts an auto edit as an in-arrangement preview - the previewed clip
