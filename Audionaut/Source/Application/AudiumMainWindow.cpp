@@ -286,14 +286,14 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           [this] { return canToggleStretchOverlay(); }, {}, {},
           [this] { toggleStretchOverlay(); } },
         { CommandIDs::snapToZeroCrossings, "Snap to Zero Crossings", "Moves the edges of the selected clips to the nearest zero crossing", CommandCategories::editing,
-          {},
+          { KeyPress ('0', cmd, 0) },
           [this] {
               const auto clips = selectedClips();
               return std::any_of(clips.begin(), clips.end(), [] (const auto& clip) { return audium::canSnapToZeroCrossings(*clip); });
           }, {}, {},
           [this] { audium::snapClipsToZeroCrossings(*getEngine()->getAudioTrackContainer(), selectedClips()); } },
         { CommandIDs::snapSelectionToZeroCrossings, "Snap Selection to Zero Crossings", "Moves the start and the end of the selected range to the nearest zero crossing", CommandCategories::editing,
-          {},
+          { KeyPress ('0', cmd | ModifierKeys::altModifier, 0) },
           [this] { return audium::canSnapSelectedRangeToZeroCrossings(*getEngine()->getAudioTrackContainer()); }, {}, {},
           [this] { snapSelectedRangeToZeroCrossings(); } },
         { CommandIDs::bounceProject, "Export Audio...", "Export current project as audio file", CommandCategories::general,
