@@ -245,6 +245,7 @@ void RegionSelector::showContextMenu()
 #ifndef AUDIONAUT_HEADLESS
     PopupMenu m;
     m.addCommandItem (&AudiumApplication::getCommandManager(), CommandIDs::loopSelection);
+    m.addCommandItem (&AudiumApplication::getCommandManager(), CommandIDs::snapSelectionToZeroCrossings);
     m.setLookAndFeel (&getLookAndFeel());
     m.showMenuAsync (PopupMenu::Options().withStandardItemHeight (AudiumLookAndFeel::popupMenuItemHeight));
 #endif

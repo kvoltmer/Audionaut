@@ -39,6 +39,7 @@
 		18AA4B984CE1768A0CC7FF54 /* Mp3AudioFormat.cpp */ = {isa = PBXBuildFile; fileRef = F7E929BBF8CDF62B46C42BF3; };
 		18BDB9640754B8011EBDD661 /* AnalysisRun.cpp */ = {isa = PBXBuildFile; fileRef = 77B61BA9FC647698FC3DC02B; };
 		18CEFF3C2CDABDA21B876C50 /* AgentHost.cpp */ = {isa = PBXBuildFile; fileRef = 8ADA9C9B46F94435B177335A; };
+		19CDAC150A13A21723ABD7B9 /* ZeroCrossingSnap.cpp */ = {isa = PBXBuildFile; fileRef = 42E9B21E5E2E4ABEF0EA57C7; };
 		1BD6294ACC1A990CC14B5290 /* RenderThreadPool.cpp */ = {isa = PBXBuildFile; fileRef = 94B58655A219457B624D974B; };
 		1E4356BB3F52839344880951 /* AgentClient.cpp */ = {isa = PBXBuildFile; fileRef = 254AE35A97051B1EF5C010F9; };
 		1EE5F68AF309E029A8553C07 /* MixerBusGroupComponent.cpp */ = {isa = PBXBuildFile; fileRef = 7DD1F02DFEAEEB16375F52FC; };
@@ -383,6 +384,7 @@
 		4289E6782B9DC563D6DD9B1F /* FloatingPanel_mac.mm */ /* FloatingPanel_mac.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = FloatingPanel_mac.mm; path = ../../Source/Interface/Dialogs/FloatingPanel_mac.mm; sourceTree = SOURCE_ROOT; };
 		42B5F856AB06EB5D3BEDFA0D /* juce_core */ /* juce_core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = juce_core; path = ../../../Submodules/JUCE/modules/juce_core; sourceTree = SOURCE_ROOT; };
 		42CF08811F65DD0560500E19 /* ClipDynamicsProcessor.h */ /* ClipDynamicsProcessor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClipDynamicsProcessor.h; path = ../../Source/Engine/AudioSources/ClipDynamicsProcessor.h; sourceTree = SOURCE_ROOT; };
+		42E9B21E5E2E4ABEF0EA57C7 /* ZeroCrossingSnap.cpp */ /* ZeroCrossingSnap.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ZeroCrossingSnap.cpp; path = ../../Source/Engine/PlayList/ZeroCrossingSnap.cpp; sourceTree = SOURCE_ROOT; };
 		42F829C06FF3F8AD4CE6871B /* AudioClipView.cpp */ /* AudioClipView.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AudioClipView.cpp; path = ../../Source/Interface/Views/AudioClipView.cpp; sourceTree = SOURCE_ROOT; };
 		4347FD8278FC68736C4AECD2 /* ChannelsHeaderComponent.h */ /* ChannelsHeaderComponent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ChannelsHeaderComponent.h; path = ../../Source/Interface/Components/MiddlePanel/ChannelView/ChannelsHeaderComponent.h; sourceTree = SOURCE_ROOT; };
 		43E55625169B10927C91EC7C /* Playback.h */ /* Playback.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Playback.h; path = ../../Source/Engine/Playback/Playback.h; sourceTree = SOURCE_ROOT; };
@@ -739,6 +741,7 @@
 		DD3D293D5BE7C2DD00072E80 /* SampleTimer.h */ /* SampleTimer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SampleTimer.h; path = ../../Source/Engine/PlayList/SampleTimer.h; sourceTree = SOURCE_ROOT; };
 		DD7CC22CCB3663A8F34EAE1B /* PlayListContainerComponent.h */ /* PlayListContainerComponent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListContainerComponent.h; path = ../../Source/Interface/Components/RightPanel/PlayListContainerComponent.h; sourceTree = SOURCE_ROOT; };
 		DD9A7D21D7F18FADE92E754F /* newmdct.c */ /* newmdct.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = newmdct.c; path = ../../../ThirdParty/lame/libmp3lame/newmdct.c; sourceTree = SOURCE_ROOT; };
+		DDDCF709AB0C4B4B86F7E9E8 /* ZeroCrossingSnap.h */ /* ZeroCrossingSnap.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ZeroCrossingSnap.h; path = ../../Source/Engine/PlayList/ZeroCrossingSnap.h; sourceTree = SOURCE_ROOT; };
 		DEBEFCF782D2EE381AEC72A4 /* HostedEffect.h */ /* HostedEffect.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = HostedEffect.h; path = ../../Source/Engine/Effects/Hosting/HostedEffect.h; sourceTree = SOURCE_ROOT; };
 		DFB8526E3210ECF0528D6ED6 /* ClipTempo.h */ /* ClipTempo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ClipTempo.h; path = ../../Source/Engine/PlayList/ClipTempo.h; sourceTree = SOURCE_ROOT; };
 		E05D7227B006AF08828CBB34 /* UpdateChecker.cpp */ /* UpdateChecker.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = UpdateChecker.cpp; path = ../../Source/Application/UpdateChecker.cpp; sourceTree = SOURCE_ROOT; };
@@ -964,6 +967,8 @@
 				587099C2DDE3FFA2BC297113,
 				9A95AD04136053D591D78D7D,
 				DFB8526E3210ECF0528D6ED6,
+				42E9B21E5E2E4ABEF0EA57C7,
+				DDDCF709AB0C4B4B86F7E9E8,
 				09200639918EB49CFF3382BE,
 				5FD6D72AF76F4D6569EBD29F,
 				3B45C1B587B072E12D0C8FD8,
@@ -2145,6 +2150,7 @@
 				63F4FA925C4004BBBE9B0C10,
 				40A419903992121036F44F2D,
 				C9E2DB3A108F9F128058D386,
+				19CDAC150A13A21723ABD7B9,
 				F6DB9E50FB9B911D1D30AA15,
 				90604054E06103D6AFE63F65,
 				FD55D963E86683FE75E2B08E,

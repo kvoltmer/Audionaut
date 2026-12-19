@@ -396,16 +396,13 @@ bool MainComponent::shouldDropFilesWhenDraggedExternally (const juce::DragAndDro
         
         auto selectionManager = audiumEngine->getAudioTrackContainer()->getSelectionManager();
         
-        auto selectedObjects = selectionManager->getSelectedObjects();
-        for (auto object : selectedObjects) {
-            if (auto playListItem = std::dynamic_pointer_cast<PlayListItem>(object)) {
-                jassert(playListItem->isSelected());
-                auto exporter = std::make_unique<audium::PlayListItemExport>(audiumEngine,
-                                                                             playListItem,
-                                                                             false);
-                if (exporter->exportItem()) {
-                    files.add(exporter->config->fileName.getFullPathName());
-                }
+        for (const auto& playListItem : selectionManager->selectedClips()) {
+            jassert(playListItem->isSelected());
+            auto exporter = std::make_unique<audium::PlayListItemExport>(audiumEngine,
+                                                                         playListItem,
+                                                                         false);
+            if (exporter->exportItem()) {
+                files.add(exporter->config->fileName.getFullPathName());
             }
         }
         canMoveFiles = true;

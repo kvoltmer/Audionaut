@@ -516,6 +516,10 @@
           <FILE id="ClpSpd1" name="ClipSpeed.h" compile="0" resource="0" file="Source/Engine/PlayList/ClipSpeed.h"/>
           <FILE id="ClpTmp1" name="ClipTempo.cpp" compile="1" resource="0" file="Source/Engine/PlayList/ClipTempo.cpp"/>
           <FILE id="ClpTmp2" name="ClipTempo.h" compile="0" resource="0" file="Source/Engine/PlayList/ClipTempo.h"/>
+          <FILE id="ZrCrs1" name="ZeroCrossingSnap.cpp" compile="1" resource="0"
+                file="Source/Engine/PlayList/ZeroCrossingSnap.cpp"/>
+          <FILE id="ZrCrs2" name="ZeroCrossingSnap.h" compile="0" resource="0"
+                file="Source/Engine/PlayList/ZeroCrossingSnap.h"/>
           <FILE id="iSTHS0" name="PlayListItem.h" compile="0" resource="0" file="Source/Engine/PlayList/PlayListItem.h"/>
           <FILE id="Y4jg8M" name="PlayListScheduler.cpp" compile="1" resource="0"
                 file="Source/Engine/PlayList/PlayListScheduler.cpp"/>
