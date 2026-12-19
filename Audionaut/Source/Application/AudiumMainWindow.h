@@ -108,6 +108,11 @@ private:
     void snapSelectedRangeToZeroCrossings();
     void splitAtZeroCrossing();
 
+    // Moves the play position to toSeconds when the transport is stopped and
+    // the position sits at fromClocks - how it follows an edit that moved the
+    // place it marked.
+    void movePlayPosition (double fromClocks, double toSeconds);
+
     // Opens the first menu of the window's menu bar, from where the arrow
     // keys reach every menu and item. Does nothing where the menu bar is the
     // system's (macOS).

@@ -632,19 +632,14 @@ void AudiumMainWindow::loopSelectedRange()
 void AudiumMainWindow::snapSelectedRangeToZeroCrossings()
 {
     auto container = getEngine()->getAudioTrackContainer();
-    auto scheduler = getEngine()->getPlayListScheduler();
     auto& adapter = container->getAudioRegionAdapter();
 
+    // the play position sits at the start of a range drawn with the mouse
     const auto startBefore = adapter.getSelectedRange(audium::clocks).getStart();
     if (! audium::snapSelectedRangeToZeroCrossings(*container))
         return;
 
-    // the play position sits at the start of a range drawn with the mouse
-    // and goes along with it
-    if (! scheduler->isPlaying()
-        && juce::approximatelyEqual(scheduler->getAbsoluteStartPosition(audium::clocks), startBefore))
-        scheduler->setAbsoluteStartPosition(adapter.getSelectedRange(audium::clocks).getStart(), audium::clocks);
-
+    movePlayPosition(startBefore, adapter.getSelectedRange(audium::seconds).getStart());
     mainComponent->updateUI();
 }
 
@@ -654,20 +649,26 @@ void AudiumMainWindow::splitAtZeroCrossing()
     auto scheduler = getEngine()->getPlayListScheduler();
     auto& adapter = container->getAudioRegionAdapter();
 
-    const auto hadRange = adapter.anyRangeSelected();
-    const auto startBefore = adapter.getSelectedRange(audium::clocks).getStart();
-    const auto positionBefore = scheduler->getAbsoluteStartPosition(audium::clocks);
+    // the play position goes to the cut it asked for; with a range that is
+    // the range's start, when it sat there
+    const auto from = adapter.anyRangeSelected() ? adapter.getSelectedRange(audium::clocks).getStart()
+                                                 : scheduler->getAbsoluteStartPosition(audium::clocks);
 
     const auto cut = audium::splitAtZeroCrossings(*container, scheduler->getAbsoluteStartPosition(audium::seconds));
     if (! cut.has_value())
         return;
 
-    // the play position goes to the cut it asked for; with a range it goes
-    // along when it sat at the range's start, as after drawing one
-    if (! scheduler->isPlaying() && (! hadRange || juce::approximatelyEqual(positionBefore, startBefore)))
-        scheduler->setAbsoluteStartPosition(*cut, audium::seconds);
-
+    movePlayPosition(from, *cut);
     mainComponent->updateUI();
+}
+
+void AudiumMainWindow::movePlayPosition(double fromClocks, double toSeconds)
+{
+    auto scheduler = getEngine()->getPlayListScheduler();
+
+    if (! scheduler->isPlaying()
+        && juce::approximatelyEqual(scheduler->getAbsoluteStartPosition(audium::clocks), fromClocks))
+        scheduler->setAbsoluteStartPosition(toSeconds, audium::seconds);
 }
 
 void AudiumMainWindow::toggleStretchOverlay()

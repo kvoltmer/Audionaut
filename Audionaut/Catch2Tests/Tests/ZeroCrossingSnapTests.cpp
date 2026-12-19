@@ -719,6 +719,35 @@ SCENARIO("splitting at zero crossings cuts at the crossing nearest to where Spli
             }
         }
 
+        WHEN("the play position lies a few samples, and a fraction of one, inside an edge of the clip")
+        {
+            // 20.3 samples from the edge: the candidate that reads as the
+            // edge lies 0.3 samples inside the clip
+            const auto inset = 20.3 / fixture.sourceRate;
+            const auto position = GENERATE_COPY(1.0 + inset, 3.0 - inset);
+            REQUIRE(adapter.canSplitAnyRegionAtPosition(position, seconds));
+
+            THEN("the crossing found is the edge itself and no sliver is split off")
+            {
+                REQUIRE_FALSE(splitAtZeroCrossings(container, position).has_value());
+                REQUIRE(fixture.playList()->getNumItems() == 1);
+                REQUIRE(fixture.undoManager()->canUndo() == undoableBefore);
+            }
+        }
+
+        WHEN("a range ends a few samples, and a fraction of one, inside both edges of the clip")
+        {
+            const auto inset = 20.3 / fixture.sourceRate;
+            adapter.setSelectedRange({ 1.0 + inset, 3.0 - inset }, seconds);
+            REQUIRE(splitAtZeroCrossings(container, 0.0).has_value());
+
+            THEN("the range lands on the clip's edges exactly and no sliver is split off")
+            {
+                REQUIRE(fixture.playList()->getNumItems() == 1);
+                REQUIRE(adapter.getSelectedRange(clocks) == fixture.item()->getAbsolutePositionRange(clocks));
+            }
+        }
+
         WHEN("the clip is stretched")
         {
             item->setSpeedRatio(1.5);

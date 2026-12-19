@@ -19,6 +19,7 @@
 #include "Engine/Group/ResourceGroup.h"
 #include "Engine/PlayList/PlayListContainer.h"
 #include "Engine/PlayList/PlayListItem.h"
+#include "Engine/Provider/TempoProvider.h"
 #include "Engine/Region/AudioRegion.h"
 #include "Engine/Resource/AudioResource.h"
 #include "Engine/Resource/AudioResourceContainer.h"
@@ -275,9 +276,16 @@ TimelineEdge timelineEdgeAt(const AudioTrackContainer& container, double positio
     return edge;
 }
 
-/// The timeline position of the best cut near @p position through all the
-/// clips sounding there, or nothing when the position is to stay.
-std::optional<double> snappedTimelinePosition(Readers& readers, const AudioTrackContainer& container, double position)
+/// The timeline position, in clocks, of the best cut near @p position (in
+/// seconds) through all the clips sounding there, or nothing when the
+/// position is to stay.
+///
+/// A cut at the edge of a clip is that edge exactly. The candidates are
+/// whole samples away from the position, not on the clip's own sample
+/// grid, so the one that reads the clip's first sample, or the first one
+/// after its last, lies up to half a sample beside the edge - and a split
+/// that close inside the clip would leave a piece of no length to speak of.
+std::optional<double> snappedTimelineClocks(Readers& readers, const AudioTrackContainer& container, double position)
 {
     const auto edge = timelineEdgeAt(container, position);
     if (edge.items.empty() || ! edge.searchable)
@@ -298,7 +306,39 @@ std::optional<double> snappedTimelinePosition(Readers& readers, const AudioTrack
     if (! offset.has_value())
         return {};
 
-    return position + *offset / edge.gridRate;
+    const auto cut = position + *offset / edge.gridRate;
+
+    for (const auto* item : edge.items) {
+        const auto halfSample = 0.5 / item->getRegion()->getResourcesMaxSampleRate() + 1.0e-9;
+        const auto seconds = item->getAbsolutePositionRange(audium::seconds);
+        const auto clocks = item->getAbsolutePositionRange(audium::clocks);
+
+        if (std::abs(cut - seconds.getStart()) <= halfSample)
+            return clocks.getStart();
+        if (std::abs(cut - seconds.getEnd()) <= halfSample)
+            return clocks.getEnd();
+    }
+
+    return container.getTempoProvider()->secondsToClocks(cut);
+}
+
+/// The selected range, in clocks, with each end at the best cut near it, or
+/// nothing when neither end is to move. A range no longer than the search
+/// window stays as it is: its two searches could pass each other.
+std::optional<juce::Range<double>> snappedSelectedRange(Readers& readers, AudioTrackContainer& container)
+{
+    const auto& adapter = container.getAudioRegionAdapter();
+    const auto range = adapter.getSelectedRange(audium::seconds);
+    if (range.getLength() <= ZeroCrossing::windowSeconds)
+        return {};
+
+    const auto newStart = snappedTimelineClocks(readers, container, range.getStart());
+    const auto newEnd = snappedTimelineClocks(readers, container, range.getEnd());
+    if (! newStart.has_value() && ! newEnd.has_value())
+        return {};
+
+    const auto clocks = adapter.getSelectedRange(audium::clocks);
+    return juce::Range<double>(newStart.value_or(clocks.getStart()), newEnd.value_or(clocks.getEnd()));
 }
 
 } // namespace
@@ -401,18 +441,12 @@ bool snapSelectedRangeToZeroCrossings(AudioTrackContainer& container)
     if (! canSnapSelectedRangeToZeroCrossings(container))
         return false;
 
-    // a range is longer than the window (canSnapSelectedRangeToZeroCrossings),
-    // so the two searches cannot pass each other
     Readers readers;
-    auto& adapter = container.getAudioRegionAdapter();
-    const auto range = adapter.getSelectedRange(audium::seconds);
-    const auto newStart = snappedTimelinePosition(readers, container, range.getStart());
-    const auto newEnd = snappedTimelinePosition(readers, container, range.getEnd());
-
-    if (! newStart.has_value() && ! newEnd.has_value())
+    const auto snapped = snappedSelectedRange(readers, container);
+    if (! snapped.has_value())
         return false;
 
-    adapter.setSelectedRange({ newStart.value_or(range.getStart()), newEnd.value_or(range.getEnd()) }, audium::seconds);
+    container.getAudioRegionAdapter().setSelectedRange(*snapped, audium::clocks);
     return true;
 }
 
@@ -440,33 +474,24 @@ std::optional<double> splitAtZeroCrossings(AudioTrackContainer& container, doubl
 
     Readers readers;
     auto& adapter = container.getAudioRegionAdapter();
+    const auto tempo = container.getTempoProvider();
 
     if (adapter.anyRangeSelected()) {
-        auto range = adapter.getSelectedRange(audium::seconds);
+        if (const auto snapped = snappedSelectedRange(readers, container))
+            adapter.setSelectedRange(*snapped, audium::clocks);
 
-        // the two searches of a shorter range could pass each other
-        if (range.getLength() > ZeroCrossing::windowSeconds) {
-            const auto newStart = snappedTimelinePosition(readers, container, range.getStart());
-            const auto newEnd = snappedTimelinePosition(readers, container, range.getEnd());
-
-            if (newStart.has_value() || newEnd.has_value()) {
-                range = { newStart.value_or(range.getStart()), newEnd.value_or(range.getEnd()) };
-                adapter.setSelectedRange(range, audium::seconds);
-            }
-        }
-
-        adapter.splitRegions(position, audium::seconds);
-        return range.getStart();
+        adapter.splitRegions(tempo->secondsToClocks(position), audium::clocks);
+        return adapter.getSelectedRange(audium::seconds).getStart();
     }
 
     // silence outside a clip rates as a clean cut, so a position close to a
     // clip's edge finds that edge - where there is nothing to split
-    const auto cut = snappedTimelinePosition(readers, container, position).value_or(position);
-    if (! adapter.canSplitAnyRegionAtPosition(cut, audium::seconds))
+    const auto cut = snappedTimelineClocks(readers, container, position).value_or(tempo->secondsToClocks(position));
+    if (! adapter.canSplitAnyRegionAtPosition(cut, audium::clocks))
         return {};
 
-    adapter.splitRegions(cut, audium::seconds);
-    return cut;
+    adapter.splitRegions(cut, audium::clocks);
+    return tempo->clocksToSeconds(cut);
 }
 
 } // namespace audium
