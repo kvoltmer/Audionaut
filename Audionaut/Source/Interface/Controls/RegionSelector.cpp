@@ -83,7 +83,20 @@ void RegionSelector::mouseDrag (const juce::MouseEvent& e)
             return;
         }
         
-        auto delta =  e.getEventRelativeTo(owner.get()).getPosition().getX() - moveStartPos.getX();
+        // near the left or right edge the view scrolls on, also while the mouse rests there
+        beginDragAutoRepeat(40);
+        const auto scrolled = zoomHandler->autoScroll(e, true).getX();
+        if (scrolled != 0)
+        {
+            // both ends keep their place on the timeline, so they move in the view
+            if (audiumEngine->getAudioTrackContainer()->getAudioRegionAdapter().getSelectedRange(audium::clocks).isEmpty())
+                dragStartPos.setX(dragStartPos.getX() - scrolled);   // nothing selected yet: only the point the drag began at
+            else
+                updateFromEngine();
+        }
+
+        // the mouse moved along the timeline by what the view scrolled, too
+        auto delta =  e.getEventRelativeTo(owner.get()).getPosition().getX() - moveStartPos.getX() + scrolled;
         moveStartPos = e.getEventRelativeTo(owner.get()).getPosition();
         
         switch (currentDragMode) {
@@ -266,8 +279,14 @@ void RegionSelector::updateFromEngine()
     }
     else
     {
-        auto start = zoomHandler->secondsToXWithOffset(pos.getStart());
-        auto end = zoomHandler->secondsToXWithOffset(pos.getEnd());
+        auto start = juce::roundToInt(zoomHandler->secondsToXWithOffset(pos.getStart()));
+        auto end = juce::roundToInt(zoomHandler->secondsToXWithOffset(pos.getEnd()));
+
+        // a selection dragged out to the left keeps its start on the right:
+        // the view scrolls during the drag, and the drag goes on from here
+        if (dragStartPos.getX() > dragEndPos.getX())
+            std::swap(start, end);
+
         dragStartPos.setX(start);
         dragEndPos.setX(end);
         createRectangleAndSetBonds();
