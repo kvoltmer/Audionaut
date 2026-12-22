@@ -143,6 +143,11 @@ void AudioTrackBaseComponent::mouseDown (const MouseEvent& e)
         audioTrack->getSelectionManager()->deselectAll();
     }
     
+    // a shift-click in the lane sets the time range (RegionSelector); passed on
+    // to the row it would select every track up to this one as well
+    if (e.mods.isShiftDown() && regionSelector != nullptr && regionSelector->isEnabled())
+        return;
+
     // pass on mouse events. unless row is not selected
     getParentComponent()->mouseDown(e);
 }

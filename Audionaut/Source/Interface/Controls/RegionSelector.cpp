@@ -25,6 +25,8 @@ void RegionSelector::paint (Graphics& g)
 
 void RegionSelector::mouseDown (const juce::MouseEvent& e)
 {
+    shiftClickAnchor.reset();
+
     if (isEnabled())
     {
         
@@ -166,9 +168,10 @@ bool RegionSelector::extendSelectionTo (int x)
 
     if (range.isEmpty())
     {
-        const auto playPosition = audiumEngine->getPlayListScheduler()->getAbsolutePosition (audium::clocks);
-        movesStart = clicked < playPosition;
-        range = juce::Range<double>::between (playPosition, clicked);
+        // where playback begins, not the playhead: that one moves while it plays
+        const auto startPosition = audiumEngine->getPlayListScheduler()->getAbsoluteStartPosition (audium::clocks);
+        movesStart = clicked < startPosition;
+        range = juce::Range<double>::between (startPosition, clicked);
     }
     else
     {
@@ -177,11 +180,15 @@ bool RegionSelector::extendSelectionTo (int x)
         range = movesStart ? range.withStart (clicked) : range.withEnd (clicked);
     }
 
-    if (range.isEmpty())
+    // a range the rectangle cannot show is none: the commands would act on something unseen
+    const auto anchor = movesStart ? range.getEnd() : range.getStart();
+    const auto anchorX = zoomHandler->clocksToX (anchor) - zoomHandler->getVisibleRange().getStart();
+    if (range.isEmpty() || std::abs (anchorX - x) < 2.0)
         return false;
 
     regionAdapter.setSelectedRange (range, audium::clocks);
     updateFromEngine();
+    shiftClickAnchor = anchor;
     currentDragMode = movesStart ? RegionSelector::leftEdge : RegionSelector::rightEdge;
     return true;
 }
@@ -211,7 +218,23 @@ void RegionSelector::mouseUp (const juce::MouseEvent& e)
         
         auto rangeInClocks = regionAdapter->getSelectedRange(audium::clocks);
         if (! rangeInClocks.isEmpty()) {
-            zoomHandler->snapToGrid(rangeInClocks);
+            if (shiftClickAnchor.has_value())
+            {
+                // only the end that was clicked or dragged snaps: the other one stays
+                const auto anchorIsStart = std::abs (rangeInClocks.getStart() - *shiftClickAnchor)
+                                           <= std::abs (rangeInClocks.getEnd() - *shiftClickAnchor);
+                const auto anchor = anchorIsStart ? rangeInClocks.getStart() : rangeInClocks.getEnd();
+                auto moved = anchorIsStart ? rangeInClocks.getEnd() : rangeInClocks.getStart();
+                zoomHandler->snapToGrid(moved);
+
+                // a grid line on the other end itself would leave nothing selected
+                if (moved != anchor)
+                    rangeInClocks = juce::Range<double>::between(anchor, moved);
+            }
+            else
+            {
+                zoomHandler->snapToGrid(rangeInClocks);
+            }
             regionAdapter->setSelectedRange(rangeInClocks, audium::clocks);
             audiumEngine->getPlayListScheduler()->setAbsoluteStartPosition(rangeInClocks.getStart(), audium::clocks);
             updateFromEngine();
@@ -219,6 +242,8 @@ void RegionSelector::mouseUp (const juce::MouseEvent& e)
         
         zoomHandler->getSnapToGridHandler()->clearRange();
     }
+
+    shiftClickAnchor.reset();
     
 #ifndef AUDIONAUT_HEADLESS
     // notify the command manager
