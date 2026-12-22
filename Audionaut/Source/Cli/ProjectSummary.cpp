@@ -72,6 +72,34 @@ nlohmann::json describeInserts (const InsertChain& chain)
     return inserts;
 }
 
+nlohmann::json describeChannelInput (const AudioChannelData& data)
+{
+    if (data.hasTrackInput()) {
+        nlohmann::json input = { { "kind", "track" }, { "track", data.inputTrack } };
+        if (data.inputTrackChannel == AudioChannelData::trackOutputLeft)
+            input["side"] = "left";
+        else if (data.inputTrackChannel == AudioChannelData::trackOutputRight)
+            input["side"] = "right";
+        else
+            input["channel"] = data.inputTrackChannel;
+        return input;
+    }
+
+    nlohmann::json input = { { "kind", "device" }, { "channel", AudioChannelData::effectiveInputChannel (data) } };
+    if (data.inputChannel < 0)
+        input["default"] = true;
+    return input;
+}
+
+nlohmann::json describeChannelOutput (const AudioChannelData& data)
+{
+    if (data.outputChannel == AudioChannelData::internalOnly)
+        return { { "kind", "internal" } };
+    if (data.isDirectOut())
+        return { { "kind", "device" }, { "channel", data.outputChannel } };
+    return { { "kind", "main" } };
+}
+
 nlohmann::json describeSend (int auxId, const SendState& state)
 {
     return { { "aux", auxId },
@@ -121,7 +149,7 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
         trackJson["numChannels"] = numChannels;
 
         // the channel strips' mixer state an agent can set (track-volume,
-        // track-pan, set-track, set-send); the inserts are the track's
+        // track-pan, set-track, track-input, track-output, set-send); the inserts are the track's
         auto channels = nlohmann::json::array();
         for (int channel = 0; channel < numChannels; ++channel)
         {
@@ -132,6 +160,8 @@ nlohmann::json makeProjectSummary (AudiumEngine& engine)
                                   { "pan", track->getPan (channel) },
                                   { "mute", track->getMute (channel) },
                                   { "solo", track->getSolo (channel) },
+                                  { "input", describeChannelInput (track->getChannel (channel)->data) },
+                                  { "output", describeChannelOutput (track->getChannel (channel)->data) },
                                   { "sends", sends } });
         }
         trackJson["channels"] = channels;

@@ -158,13 +158,28 @@ void StripIo::refresh()
         return state == RouteButton::State::available ? title : title + ", " + TRANS ("not on this device");
     };
 
-    const auto in = AudioChannelData::effectiveInputChannel (data);
-    const auto inName = nameOf (inputNames, in, TRANS ("in "));
-    const auto inState = stateOf (in, data.inputChannel >= 0, inputNames.size());
-    input->set (inName, inState, data.inputChannel < 0 ? TRANS ("Input (default)") : TRANS ("Input"),
-                spoken (TRANS ("Input"), inName, inState));
+    if (data.hasTrackInput()) {
+        // another track: its name and which of its channels, or the side of its stereo output
+        const auto sourceName = ChannelActions::trackInputName (channel.track->getAudioTrackContainer(), data);
+        const auto inName = sourceName.isNotEmpty() ? sourceName : TRANS ("no track");
+        const auto inState = sourceName.isNotEmpty() ? RouteButton::State::available : RouteButton::State::unavailable;
+        const auto title = audium::accessibleTitles::forChannelControl (TRANS ("Input"), *channel.track, channel.channelNumber) + ": " + inName;
+        input->set (inName, inState, TRANS ("Input: another track, after its inserts and its fader"),
+                    inState == RouteButton::State::available ? title : title + ", " + TRANS ("not in this project"));
+    }
+    else {
+        const auto in = AudioChannelData::effectiveInputChannel (data);
+        const auto inName = nameOf (inputNames, in, TRANS ("in "));
+        const auto inState = stateOf (in, data.inputChannel >= 0, inputNames.size());
+        input->set (inName, inState, data.inputChannel < 0 ? TRANS ("Input (default)") : TRANS ("Input"),
+                    spoken (TRANS ("Input"), inName, inState));
+    }
 
-    if (data.outputChannel < 0) {
+    if (data.outputChannel == AudioChannelData::internalOnly) {
+        output->set (TRANS ("Internal"), RouteButton::State::available, TRANS ("Output: only the tracks that take this channel as their input"),
+                     spoken (TRANS ("Output"), TRANS ("Internal only"), RouteButton::State::available));
+    }
+    else if (data.outputChannel < 0) {
         output->set (TRANS ("Main"), RouteButton::State::available, TRANS ("Output: the main bus"),
                      spoken (TRANS ("Output"), TRANS ("Main"), RouteButton::State::available));
     }

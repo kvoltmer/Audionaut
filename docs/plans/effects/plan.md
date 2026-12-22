@@ -498,46 +498,47 @@ and tempo changes flush the FIFO. This is the "stretched render-ahead" item from
 notes and becomes "run track jobs early" on this infrastructure. It stays out of this plan's
 phases: the fork-join renderer lands first and may make it unnecessary.
 
-### 2.10 Track-to-track recording, prepared by phase 1
+### 2.10 Track-to-track recording (built, phase 8)
 
 A bus channel of track B can take its input from track A instead of a device channel, and record or
-monitor it. The per-track job already produces the signal (A's post-gain channel buffers and its
-panned `trackOut[A]`); what is missing is a way to name a track as a bus channel input and a guarantee
-that A's job has finished before B's job reads it.
+monitor it. As built:
 
-- **Input source model.** Today a bus channel's input is one int, `inputChannel`, resolved against the
-  device input block
-  ([`AudioBusRenderer.h:76`](../../../Audionaut/Source/Engine/Playback/AudioBusRenderer.h#L76),
-  [`effectiveInputChannel`](../../../Audionaut/Source/Engine/Channel/AudioChannelData.h#L42)).
-  `AudioChannelData` gains a source kind: device channel, or track output (track id plus bus channel
-  index for a mono channel-to-channel patch, or L/R of the track's stereo output). The struct stays
-  scalar, so JSON (two optional keys), `commitChannelData`, `UndoableChannelAction` and the
-  strip's input selector extend without new mechanisms. Removing a track resets bus channels that point
-  at it, inside the same container snapshot.
-- **Dependency ordering in stage A.** The per-block job table gets a level: tracks without track
-  inputs are level 0, a track whose sources are all level 0 is level 1, and so on. Stage A runs
-  as one fork-join sub-stage per level: one extra barrier per level, nothing when the feature is
-  unused. Levels come from the channel data in O(tracks × depth) on the audio thread,
-  allocation-free, with a depth cap. A cycle (A records B while B records A) leaves a track
-  unassigned: its track inputs read silence and an atomic flag lets the UI show the conflict.
-  Determinism and the serial path are unchanged, the sums still run in track order.
-- **Phase 1 preparation.** The monitor add and the recorder call are per bus channel, read only the
-  device input block and touch only that bus channel's recorder, so phase 1 moves them from the serial
-  input pass into `renderTrack`, and the stage dispatcher takes a level count. A track-sourced
-  bus channel is then a source switch: read from A's post-gain channel buffer or `trackOut[A]` instead of
-  the input block. The recorder, its disk thread and the take-to-region step do not change.
-- **Placement.** A device take is placed by the block's output time and, from phase 4, corrected
-  for the device round trip. A track-sourced take must not get that correction, because the
-  source was generated inside the same block for the block's timeline position; with PDC it is
-  offset by the source track's pre-fader delay instead. The recorder subtracts a per-source
-  latency, not a global one.
-- **Double hearing.** If A still feeds the main mix, the user hears A and B's monitor of A at
-  once. A gets an "internal only" output option next to main and direct out, so it plays only
-  into tracks that record it. Mute would not do: mute silences the job's output and the recording
-  with it.
-- **Surface.** CLI `track-input --track B --channel 0 --from-track A [--from-channel 0 | --left |
-  --right]`, MCP tool, `info`; a Tracks submenu in the strip's input menu and a routing
-  indicator on the strip.
+- **Input source model.** `AudioChannelData` has `inputTrack` (a track id, which is a position in
+  the track list) and `inputTrackChannel` (a channel of that track, or `trackOutputLeft` /
+  `trackOutputRight`), written as two optional JSON keys. Tracks are only ever appended or removed,
+  so `AudioTrackContainer::remapTrackInputs` keeps the references right: removing a track resets
+  the inputs taken from it and shifts those taken from the tracks below, removing or moving a
+  channel does the same for channel numbers. Loops are refused where the input is set
+  (`wouldCreateInputCycle`: the menu, `AudioChannel::setInputTrack`, the CLI), so there is no
+  cycle state to show. The edit is undone by the container snapshot, as the other routing is.
+- **The tap.** After the source's inserts, its wait for the latest track and its fader; a single
+  channel before the pan, a side of the stereo output after it (the track's channels panned and
+  summed, direct outs left out). So the source's inserts are in the take; the recording track's
+  own are not, the recorder is fed before them as for a device input. Mute and solo are one gain
+  in the renderer, and a solo must not empty a take, so the tapped signal is not read from the
+  bus channel after its gain: `writeTaps` copies it before, through gains that know the fader and
+  the mute but not the solo (`tapGains`, `tapPanners`), into buffers of the plan
+  (`MixPlan::tapOutput`). The stereo partial `trackOutput` is not used for this: it exists only
+  with a stereo main mix and is keyed by job. An untapped track pays nothing.
+- **Ordering.** The routing is structure and lives in the mix plan, like the sends:
+  `MixerPlanner::planTrackInputs` gives every track a level (0 without track inputs, otherwise one
+  more than the latest track that feeds it), every tapped channel or track its buffer and every
+  taking channel the buffer it reads. The render thread does no graph work: `orderJobs` sorts the
+  jobs by level, then by cost, and stage A runs one fork-join per level - one, as before, when
+  nothing is patched. A loop in a project file edited by hand is left without taps and reads
+  silence. Double precision renders no plan and so no track inputs.
+- **Placement.** A take from a device is placed the device round trip and the output latency
+  before its block's position. A take from a track is as late as every track is at the fader
+  point, `latency.preFader`, and no more (`getTrackInputRecordingLatencySamples`). The channels of
+  a track share one clip, so a track that records a device input as well is placed as that one is
+  (`AudioBusInterface::takesTrackInputPlacement`).
+- **Double hearing.** `outputChannel` has a third value, `internalOnly`: the channel goes neither
+  into the main mix nor to a device output, only to the tracks that take it. Its sends still run.
+- **Monitoring.** A monitored track input passes through the taking track's inserts and its own
+  wait, so it is heard `latency.preFader` late against the mix. The take is not affected.
+- **Bounce.** Track inputs are silent in an offline render, like the device input.
+- **Surface.** Strip input menu Tracks ▸ and output Internal Only; CLI `track-input` and
+  `track-output`, MCP tools, `info` shows both routes per strip.
 - **Later on the same mechanism.** Recording an aux bus output is a sub-stage after stage B.
   Recording the main mix is a bounce-in-place that needs B excluded from the mix it records;
   export covers that.
@@ -915,20 +916,8 @@ cross-process render cost; a window opened on a loading placeholder stays non-re
 
 ### Phase 8: Track-to-track recording
 
-Can land any time after phase 1.
-
-1. `AudioChannelData`: `inputSource` kind + `inputTrackId` + `inputChannelIndex` scalars, optional JSON
-   keys, `effectiveInput()` replaces `effectiveInputChannel`; `AudioTrackContainer::removeTrack`
-   resets dependents in the snapshot.
-2. `AudioBusRenderer`: levels in the job table, stage A per level, source switch in
-   `renderTrack` (device block, A's post-gain bus channel, `trackOut[A]` L/R), cycle flag; "internal
-   only" output value for `outputChannel`.
-3. `Recording`: per-source placement latency (device round trip vs. source pre-fader delay).
-4. CLI `track-input`, MCP tool, `info`, undo via `UndoableChannelAction`; strip input menu
-   Tracks ▸, routing indicator, cycle warning.
-5. Tests `TrackInputTests.cpp`: recording A's clip onto B yields A's samples at the same timeline
-   position (pool 0 and 3); A → B → C chain; cycle detected and silent; after phase 2, B's take
-   includes A's inserts; "internal only" keeps A out of the main mix; undo restores routing.
+Built as described in section 2.10; tests in `TrackInputTests.cpp` (`[track-input]`) and the
+`cli track-input and track-output` scenario.
 
 ## 4. Verification (every phase)
 

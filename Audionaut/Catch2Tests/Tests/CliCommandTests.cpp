@@ -1642,6 +1642,126 @@ SCENARIO ("cli analyze reports results under the requested names and refuses wha
     }
 }
 
+SCENARIO ("cli track-input and track-output", "[cli][track][track-input]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("track-input.audium");
+    auto audioFile = juce::File (testFilesDir + "sine-0dB.wav");
+    REQUIRE (audioFile.existsAsFile());
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true;
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    // track 0: the empty two-channel track of `create`; track 1: the imported mono stem
+    GIVEN ("a project with an empty stereo track 0 and a mono stem on track 1") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + project.getFullPathName() + " --channels 2"), context)
+                 == cli::exitOk);
+        REQUIRE (cli::runImport (makeArgs ("import " + project.getFullPathName() + " "
+                                           + audioFile.getFullPathName()),
+                                 context)
+                 == cli::exitOk);
+        const auto projectArg = project.getFullPathName();
+
+        THEN ("the summary shows the strips on their default input and the main mix") {
+            REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+            const auto strip = envelope["result"]["tracks"][0]["channels"][1];
+            REQUIRE (strip["input"] == nlohmann::json ({ { "kind", "device" }, { "channel", 1 }, { "default", true } }));
+            REQUIRE (strip["output"] == nlohmann::json ({ { "kind", "main" } }));
+        }
+
+        WHEN ("track 0 takes the stem's channel and the left side of its output") {
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --from-track 1 --from-channel 0"), context)
+                     == cli::exitOk);
+            REQUIRE (envelope["result"]["input"] == nlohmann::json ({ { "kind", "track" }, { "track", 1 }, { "channel", 0 } }));
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 1 --from-track 1 --left"), context)
+                     == cli::exitOk);
+            REQUIRE (envelope["result"]["input"] == nlohmann::json ({ { "kind", "track" }, { "track", 1 }, { "side", "left" } }));
+
+            THEN ("the saved project and the summary carry both") {
+                auto json = readProjectJson (project);
+                const auto channels = json["audium"]["audio_tracks"][0]["channels"];
+                REQUIRE (channels[0]["input_track"] == 1);
+                REQUIRE (channels[0]["input_track_channel"] == 0);
+                REQUIRE (channels[1]["input_track"] == 1);
+                REQUIRE (channels[1]["input_track_channel"] == -1);
+                REQUIRE_FALSE (json["audium"]["audio_tracks"][1]["channels"][0].contains ("input_track"));
+
+                REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+                REQUIRE (envelope["result"]["tracks"][0]["channels"][1]["input"]["side"] == "left");
+            }
+
+            THEN ("the stem cannot take track 0 in turn, nor a track itself") {
+                REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 1 --channel 0 --from-track 0 --left"), context)
+                         == cli::exitFailure);
+                REQUIRE (envelope["error"]["code"] == "input_loop");
+                REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --from-track 0 --right"), context)
+                         == cli::exitFailure);
+                REQUIRE (envelope["error"]["code"] == "input_loop");
+            }
+
+            THEN ("a hardware input, or the default, takes the track's place") {
+                REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --device 3"), context)
+                         == cli::exitOk);
+                REQUIRE (envelope["result"]["input"] == nlohmann::json ({ { "kind", "device" }, { "channel", 3 } }));
+                REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 1 --default"), context)
+                         == cli::exitOk);
+                REQUIRE (envelope["result"]["input"] == nlohmann::json ({ { "kind", "device" }, { "channel", 1 }, { "default", true } }));
+                REQUIRE_FALSE (readProjectJson (project)["audium"]["audio_tracks"][0]["channels"][0].contains ("input_track"));
+            }
+
+            THEN ("removing the stem leaves track 0 on its hardware inputs") {
+                REQUIRE (cli::runRemoveTrack (makeArgs ("remove-track " + projectArg + " --track 1"), context) == cli::exitOk);
+                REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+                REQUIRE (envelope["result"]["tracks"][0]["channels"][0]["input"]["kind"] == "device");
+                REQUIRE (envelope["result"]["tracks"][0]["channels"][1]["input"]["kind"] == "device");
+            }
+        }
+
+        WHEN ("the stem's output is set to internal, a device output and back to main") {
+            REQUIRE (cli::runTrackOutput (makeArgs ("track-output " + projectArg + " --track 1 --channel 0 --internal"), context)
+                     == cli::exitOk);
+            REQUIRE (envelope["result"]["output"] == nlohmann::json ({ { "kind", "internal" } }));
+            REQUIRE (readProjectJson (project)["audium"]["audio_tracks"][1]["channels"][0]["output_channel"] == -2);
+
+            THEN ("an export of the main mix is silent while it is internal") {
+                auto output = workDir.getChildFile ("internal.wav");
+                REQUIRE (cli::runExport (makeArgs ("export " + projectArg + " -o " + output.getFullPathName() + " --channels 2"), context)
+                         == cli::exitOk);
+                juce::AudioFormatManager formatManager;
+                formatManager.registerBasicFormats();
+                std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (output));
+                REQUIRE (reader != nullptr);
+                juce::AudioBuffer<float> buffer (2, static_cast<int> (reader->lengthInSamples));
+                reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, true);
+                REQUIRE (buffer.getNumSamples() > 0);
+                REQUIRE (buffer.getMagnitude (0, buffer.getNumSamples()) == 0.0f);
+            }
+
+            REQUIRE (cli::runTrackOutput (makeArgs ("track-output " + projectArg + " --track 1 --channel 0 --device 2"), context)
+                     == cli::exitOk);
+            REQUIRE (envelope["result"]["output"] == nlohmann::json ({ { "kind", "device" }, { "channel", 2 } }));
+            REQUIRE (cli::runTrackOutput (makeArgs ("track-output " + projectArg + " --track 1 --channel 0 --main"), context)
+                     == cli::exitOk);
+            REQUIRE (envelope["result"]["output"] == nlohmann::json ({ { "kind", "main" } }));
+        }
+
+        THEN ("the options are checked before the project is touched") {
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --from-track 1"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --from-track 1 --left --right"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --device 1 --default"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 0 --from-track 1 --from-channel 4"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 0 --channel 5 --default"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackInput (makeArgs ("track-input " + projectArg + " --track 9 --channel 0 --default"), context) == cli::exitFailure);
+            REQUIRE (cli::runTrackOutput (makeArgs ("track-output " + projectArg + " --track 1 --channel 0"), context) == cli::exitUsage);
+            REQUIRE (cli::runTrackOutput (makeArgs ("track-output " + projectArg + " --track 1 --channel 0 --main --internal"), context) == cli::exitUsage);
+        }
+    }
+}
+
 SCENARIO ("cli track-pan", "[cli][track][pan]")
 {
     auto workDir = makeWorkDirectory();

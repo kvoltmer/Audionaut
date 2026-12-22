@@ -91,9 +91,41 @@ void AudioBusInterface::setRecordEnabled(const int channelNumber,
     });
 }
 
-void AudioBusInterface::record(bool start, const int channelNumber, const double positionClocks)
+void AudioBusInterface::record(bool start, const int channelNumber, const double positionClocks, const double trackInputPositionClocks)
 {
-    audioBusRenderer->getRecording()->record(start, channelNumber, positionClocks);
+    auto recording = audioBusRenderer->getRecording();
+    recording->record(start, channelNumber, positionClocks);
+
+    if (start && trackInputPositionClocks >= 0.0) {
+        const auto first = channelNumber < 0 ? 0 : channelNumber;
+        const auto end = channelNumber < 0 ? MAX_AUDIO_CHANNELS : channelNumber + 1;
+        for (auto k = first; k < end; ++k)
+            if (recording->isArmed(k) && takesTrackInputPlacement(k))
+                recording->setRecordingStartPosition(k, trackInputPositionClocks);
+    }
+}
+
+bool AudioBusInterface::takesTrackInputPlacement(int busChannel) const
+{
+    const auto recording = audioBusRenderer->getRecording();
+    const auto trackId = getChannelData(busChannel).trackId;
+    auto any = false;
+
+    for (auto k = 0; k < MAX_AUDIO_CHANNELS; ++k) {
+        const auto data = getChannelData(k);
+        if (data.trackId != trackId || ! recording->isArmed(k))
+            continue;
+        if (! data.hasTrackInput())
+            return false;
+        any = true;
+    }
+
+    return any;
+}
+
+int AudioBusInterface::getTrackInputRecordingLatencySamples() const noexcept
+{
+    return audioBusRenderer->getPreFaderLatencySamples();
 }
 
 int AudioBusInterface::getCurrentTake() const

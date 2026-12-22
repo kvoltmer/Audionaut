@@ -192,6 +192,10 @@ void AudioTrack::mergeChannelFromJson(json& input,
         auto channel = addChannel();
         destChannel = channel->getChannelNumber();
         channel->data = jsonElement;
+        // a track input names a track of the project the channel comes
+        // from, by its position there: it does not carry over
+        channel->data.inputTrack = -1;
+        channel->data.inputTrackChannel = 0;
         channel->commitChannelData();
         channel->sends.readFromJson(jsonElement);
     }
@@ -382,9 +386,16 @@ bool AudioTrack::readFromJson (json& input, bool rebuild)
             channel = audioChannelContainer->getObjects()[c];
         }
         if (channel != nullptr) {
+            const auto previousInputTrack = channel->data.inputTrack;
+            const auto previousInputTrackChannel = channel->data.inputTrackChannel;
             channel->data = jsonElement;
             channel->commitChannelData();
             channel->sends.readFromJson(jsonElement);
+
+            // which track feeds which is the plan's to follow (undo and redo come through here)
+            if (channel->data.inputTrack != previousInputTrack || channel->data.inputTrackChannel != previousInputTrackChannel)
+                if (auto* planner = owner.getMixerPlanner())
+                    planner->requestRebuild();
         }
         c++;
     }
@@ -781,6 +792,21 @@ bool AudioTrack::deleteChannel(AudioChannel* channel) {
         
         if (audioChannelContainer->deleteObject(channel)) {
             result = true;
+
+            // the inputs other tracks take from this one: the removed
+            // channel's are gone, the later channels' move down with them
+            // (the sides of the stereo output are not channels: they stay)
+            const auto trackId = getId();
+            owner.remapTrackInputs([trackId, channelNumber] (int& sourceTrack, int& sourceChannel) {
+                if (sourceTrack != trackId || sourceChannel < 0)
+                    return true;
+                if (sourceChannel == channelNumber)
+                    return false;
+                if (sourceChannel > channelNumber)
+                    --sourceChannel;
+                return true;
+            });
+
             owner.publishNumAudioTrackChannels();
 
             // this track's later channels and every later track move down the bus
@@ -835,6 +861,18 @@ void AudioTrack::moveChannel(int channelNumber, int insertIndex)
     // and so do the clip gains
     for (const auto &item : getPlayListContainer()->getPlayListItems())
         item->getDynamics().onReorderChannels(previousChannels);
+
+    // and so do the inputs other tracks take from them
+    const auto trackId = getId();
+    owner.remapTrackInputs([trackId, &previousChannels] (int& sourceTrack, int& sourceChannel) {
+        if (sourceTrack != trackId || sourceChannel < 0)
+            return true;
+        const auto it = std::find(previousChannels.begin(), previousChannels.end(), sourceChannel);
+        if (it == previousChannels.end())
+            return false;
+        sourceChannel = static_cast<int>(std::distance(previousChannels.begin(), it));
+        return true;
+    });
 
     // the bus channels of this track take over the state of the channels now on them
     owner.publishNumAudioTrackChannels();

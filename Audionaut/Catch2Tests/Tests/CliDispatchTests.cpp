@@ -60,13 +60,14 @@ SCENARIO ("cli dispatch fall-through and matching", "[cli]")
     GIVEN ("the command table") {
         THEN ("all verbs are present with handlers and help text") {
             auto& commands = cli::getCliCommands();
-            REQUIRE (commands.size() == 38);
+            REQUIRE (commands.size() == 40);
 
             for (auto verb : { "info", "create", "import", "export", "analyze", "auto-edit", "assemble",
                                "split", "create-region", "set-region",
                                "remove-clip", "move-clip", "place-clip", "cleanup-regions",
                                "clip-gain", "clip-fades", "clip-speed",
                                "remove-track", "remove-channel", "track-pan", "track-volume",
+                               "track-input", "track-output",
                                "create-track", "set-track", "set-tempo", "transport", "set-main-gain",
                                "add-insert", "remove-insert", "set-insert", "list-effects",
                                "scan-plugins", "scan-plugin",

@@ -85,6 +85,12 @@ public:
     void setSampleRate(double sampleRate_) { sampleRate = sampleRate_; }
         
     const double getRecordingStartPosition(int c) const { return recordingStartPositionClocks[c]; }
+
+    /// Where the channel's take goes when that is not where the others go: a take recorded from another track has no device round trip behind it.
+    void setRecordingStartPosition(int c, double positionClocks) { recordingStartPositionClocks[c] = positionClocks; }
+
+    /// Whether the channel is armed (message thread).
+    bool isArmed(int c) const { return c >= 0 && c < MAX_AUDIO_CHANNELS && recorders[c] != nullptr; }
     
 private:
 

@@ -203,14 +203,15 @@ try {
   const { tools } = await client.listTools();
   const names = tools.map((tool) => tool.name).sort();
   check(
-    "all thirty-nine tools listed",
+    "all forty-one tools listed",
     JSON.stringify(names) ===
       JSON.stringify(["add_aux", "add_insert", "analyze", "assemble", "auto_edit", "cleanup_regions", "clip_fades",
                       "clip_gain", "clip_speed", "create_project", "create_region", "create_track", "export_audio",
                       "get_project_info", "get_transport_state", "import_audio", "list_effects", "move_clip", "place_clip",
                       "remove_aux", "remove_channel", "remove_clip", "remove_insert", "remove_send", "remove_track", "report_bug",
                       "request_feature", "separate_stems", "set_aux", "set_insert", "set_main_gain", "set_region", "set_send",
-                      "set_tempo", "set_track", "split", "track_pan", "track_volume", "transport"]),
+                      "set_tempo", "set_track", "split", "track_input", "track_output", "track_pan", "track_volume",
+                      "transport"]),
     names.join(",")
   );
 
@@ -406,6 +407,30 @@ try {
     arguments: { project, track: 0, pan: -0.5 },
   });
   check("track_pan", !panned.isError && panned.content[0].text.includes("pans"), panned.content?.[0]?.text);
+
+  const internal = await client.callTool({
+    name: "track_output",
+    arguments: { project, track: 0, channel: 0, to: "internal" },
+  });
+  check("track_output", !internal.isError && internal.content[0].text.includes("internal"), internal.content?.[0]?.text);
+
+  const ownInput = await client.callTool({
+    name: "track_input",
+    arguments: { project, track: 0, channel: 0, from_track: 0, side: "left" },
+  });
+  check("track_input refuses a loop", ownInput.isError === true && ownInput.content[0].text.includes("input_loop"), ownInput.content?.[0]?.text);
+
+  const defaultInput = await client.callTool({
+    name: "track_input",
+    arguments: { project, track: 0, channel: 0 },
+  });
+  check("track_input", !defaultInput.isError && defaultInput.content[0].text.includes("default"), defaultInput.content?.[0]?.text);
+
+  const toMain = await client.callTool({
+    name: "track_output",
+    arguments: { project, track: 0, channel: 0, to: "main" },
+  });
+  check("track_output back to main", !toMain.isError && toMain.content[0].text.includes("main"), toMain.content?.[0]?.text);
 
   const quieter = await client.callTool({
     name: "track_volume",

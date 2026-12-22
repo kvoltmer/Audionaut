@@ -111,6 +111,8 @@ read or edit them.
 | `remove_track` | `remove-track` | Remove a whole track (channels, clips and regions) |
 | `remove_channel` | `remove-channel` | Remove one channel from a track |
 | `track_pan` | `track-pan` | Pan a track's channel strips, -1 left to 1 right (all strips or one) |
+| `track_input` | `track-input` | Set what a channel strip monitors and records: a hardware input, or another track's channel or stereo side |
+| `track_output` | `track-output` | Set where a channel strip goes: the main mix, a hardware output, or internal only |
 | `track_volume` | `track-volume` | Set the volume of channel strips, linear or dB, absolute or relative (all tracks, one track or one strip) |
 | `create_track` | `create-track` | Add a new, empty track with a number of channel strips and a name |
 | `set_track` | `set-track` | Set a track's name or colour, or mute / solo its channel strips (all strips or one) |

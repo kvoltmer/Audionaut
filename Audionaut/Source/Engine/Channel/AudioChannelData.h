@@ -33,7 +33,23 @@ public:
     int channelNumber = -1; /// The  channel number of the audio track.
     int trackId = -1; /// The audio track id.
     int inputChannel = -1; ///< Hardware input channel feeding this channel (-1 = default: track-local channel number).
-    int outputChannel = -1; ///< Hardware output channel this channel routes to (-1 = Main stereo mix).
+    int outputChannel = -1; ///< Hardware output channel this channel routes to (-1 = Main stereo mix, internalOnly = nowhere but the tracks that take it as input).
+    int inputTrack = -1; ///< The track this channel takes its input from instead of a hardware input (-1 = none: inputChannel applies). A position in the track list.
+    int inputTrackChannel = 0; ///< With inputTrack: that track's channel (post-insert, post-fader, before the pan), or trackOutputLeft / trackOutputRight.
+
+    static constexpr int mainOutput = -1;       ///< outputChannel: the Main stereo mix.
+    static constexpr int internalOnly = -2;     ///< outputChannel: out of the mix and of every device output; the channel is still heard by the tracks that take it as input.
+    static constexpr int trackOutputLeft = -1;  ///< inputTrackChannel: the left side of the track's stereo output.
+    static constexpr int trackOutputRight = -2; ///< inputTrackChannel: the right side of the track's stereo output.
+
+    /// Whether the channel goes into the Main mix.
+    bool isRoutedToMain() const noexcept { return outputChannel == mainOutput; }
+
+    /// Whether the channel goes to a hardware output of its own.
+    bool isDirectOut() const noexcept { return outputChannel >= 0; }
+
+    /// Whether another track feeds the channel instead of a hardware input.
+    bool hasTrackInput() const noexcept { return inputTrack >= 0; }
 
     /**
      * @brief Resolves the hardware input channel that feeds a channel.
@@ -62,6 +78,12 @@ inline void to_json(json& j, const AudioChannelData& data) {
         {"input_channel", data.inputChannel},
         {"output_channel", data.outputChannel}
     };
+
+    // only where a track feeds the channel: a project without one stays as it was
+    if (data.hasTrackInput()) {
+        j["input_track"] = data.inputTrack;
+        j["input_track_channel"] = data.inputTrackChannel;
+    }
 }
 
 /**
@@ -97,6 +119,10 @@ inline void from_json(const json& j, AudioChannelData& data) {
 
     if (j.contains("output_channel"))
         data.outputChannel = j.at("output_channel").get<int>();
+
+    // absent means no track input: a channel read into again (undo) drops the one it had
+    data.inputTrack = j.contains("input_track") ? j.at("input_track").get<int>() : -1;
+    data.inputTrackChannel = j.contains("input_track_channel") ? j.at("input_track_channel").get<int>() : 0;
 
 }
 

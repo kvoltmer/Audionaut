@@ -143,6 +143,14 @@ private:
     /// Works out the plan's Latency from its slots and gives every signal that has to wait its delay, carried over where it can be.
     void planLatency (MixPlan& plan);
 
+    /**
+     * The inputs the channels take from other tracks: which buffer each
+     * tapped channel or track writes, which one each taking channel reads,
+     * and the level every track renders at, so the tracks that feed it are
+     * done by then.
+     */
+    void planTrackInputs (MixPlan& plan);
+
     /// What a delay of the previous plan waited for, so the next plan can take it over if it still needs the same wait.
     struct CarriedDelay
     {

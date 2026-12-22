@@ -66,10 +66,13 @@ void AudioBusRenderer<SampleType>::prepareToPlay (int samplesPerBlockExpected, d
         
         spec.numChannels = 2;
         panners[i].prepare(spec);
+        tapPanners[i].prepare(spec);
         
         spec.numChannels = 1;
         gains[i].setRampDurationSeconds(0.01);
         gains[i].prepare(spec); 
+        tapGains[i].setRampDurationSeconds(0.01);
+        tapGains[i].prepare(spec);
     }
     
     spec.numChannels = 2;
@@ -133,9 +136,16 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
             }
             if (! ctx.plan->auxes.empty())
                 ctx.auxOutput = AudioBlock<float> (ctx.plan->auxOutput).getSubBlock (0, static_cast<size_t> (numSamples));
+            if (ctx.plan->numTapChannels > 0)
+            {
+                ctx.tapOutput = AudioBlock<float> (ctx.plan->tapOutput).getSubBlock (0, static_cast<size_t> (numSamples));
+                ctx.tapOutput.clear();   // a tap whose track the bus does not render this block is silent
+            }
             ctx.anyAuxSolo = ctx.plan->anyAuxSolo();
         }
     }
+    orderJobs (ctx.plan);
+
     ctx.audioBus = audioBusBlock;
     ctx.sendScratch = AudioBlock<float> (sendScratch).getSubBlock (0, static_cast<size_t> (numSamples));
     ctx.trackOutput = AudioBlock<SampleType> (trackOutput).getSubBlock (0, static_cast<size_t> (numSamples));
@@ -162,21 +172,32 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
     ++blockCounter;
    #endif
 
-    // stage A: one job per track, heaviest first
-    auto trackJob = [this, &ctx] (int slot, int workerId) noexcept
+    // stage A: one job per track, heaviest first - level by level where a
+    // track takes another one as its input, so it finds that one rendered
+    auto levelBegin = 0;
+    auto trackJob = [this, &ctx, &levelBegin] (int slot, int workerId) noexcept
     {
-        const auto job = jobOrder[slot];
+        const auto job = jobOrder[levelBegin + slot];
         renderTrack (jobs[job], job, workerId, ctx);
     };
 
     // the pool serves the device callback; a bounce renders serially on
     // the thread that drives it (same code, same samples)
     const auto pooled = renderThreadPool != nullptr && renderThreadPool->isRunning() && ! RenderTiming::isOffline();
-    if (pooled)
-        renderThreadPool->run (numJobs, trackJob);
-    else
-        for (auto slot = 0; slot < numJobs; ++slot)
-            trackJob (slot, 0);
+    while (levelBegin < numJobs)
+    {
+        auto levelEnd = levelBegin + 1;
+        while (levelEnd < numJobs && jobLevel[jobOrder[levelEnd]] == jobLevel[jobOrder[levelBegin]])
+            ++levelEnd;
+
+        if (pooled)
+            renderThreadPool->run (levelEnd - levelBegin, trackJob);
+        else
+            for (auto slot = 0; slot < levelEnd - levelBegin; ++slot)
+                trackJob (slot, 0);
+
+        levelBegin = levelEnd;
+    }
 
     // stage B: one job per aux bus, once every send pair is written
     if constexpr (std::is_same_v<SampleType, float>)
@@ -239,6 +260,7 @@ void AudioBusRenderer<SampleType>::setPan(const int channelNumber, const SampleT
 {
     if (channelNumber >= 0 && channelNumber < MAX_AUDIO_CHANNELS) {
         panners[channelNumber].setPan(newPan);
+        tapPanners[channelNumber].setPan(newPan);
     }
 }
 
@@ -252,7 +274,15 @@ void AudioBusRenderer<SampleType>::setGain(const int channelNumber, const Sample
             gains[channelNumber].setGainLinear(newGain);
 
         audioChannelData[channelNumber].gain = newGain;
+        applyTapGain(channelNumber);
     }
+}
+
+template <class SampleType>
+void AudioBusRenderer<SampleType>::applyTapGain(const int channelNumber) noexcept
+{
+    const auto& data = audioChannelData[channelNumber];
+    tapGains[channelNumber].setGainLinear((data.mute && !data.solo) ? 0.f : data.gain);
 }
 
 template <class SampleType>
@@ -262,6 +292,7 @@ void AudioBusRenderer<SampleType>::setMute(const int channelNumber, const bool b
         audioChannelData[channelNumber].mute = bMute;
         if (!audioChannelData[channelNumber].solo)
             gains[channelNumber].setGainLinear(bMute ? 0.f : audioChannelData[channelNumber].gain);
+        applyTapGain(channelNumber);
     }
 }
 
@@ -296,6 +327,9 @@ void AudioBusRenderer<SampleType>::applyMuteAndSoloGains()
             // mute stats apply
             gains[c].setGainLinear(audioChannelData[c].mute ? 0.f : audioChannelData[c].gain);
         }
+
+        // the solo is not for the tracks that take the channel as input
+        applyTapGain(c);
     }
 }
 
@@ -389,6 +423,10 @@ void AudioBusRenderer<SampleType>::resetGains()
         gains[i].setRampDurationSeconds(0.0);
         gains[i].setGainLinear(gains[i].getGainLinear());
         gains[i].setRampDurationSeconds(rampDuration);
+
+        tapGains[i].setRampDurationSeconds(0.0);
+        tapGains[i].setGainLinear(tapGains[i].getGainLinear());
+        tapGains[i].setRampDurationSeconds(rampDuration);
     }
     
     for (auto& side : masterGain) {
@@ -414,20 +452,54 @@ void AudioBusRenderer<SampleType>::buildJobTable (int audioBusChannels) noexcept
         ++jobs[numJobs - 1].numChannels;
         channelToJob[busChannel] = numJobs - 1;
     }
+}
 
-    // insertion sort by cost, descending: the order is nearly stable
-    // from block to block, so this is a pass over the table
+template <class SampleType>
+void AudioBusRenderer<SampleType>::orderJobs (const MixPlan* plan) noexcept
+{
     for (auto j = 0; j < numJobs; ++j)
     {
-        const auto cost = jobCost[jobs[j].firstChannel].load (std::memory_order_relaxed);
+        jobLevel[j] = 0;
+        if (plan != nullptr)
+        {
+            const auto trackIndex = plan->trackAtChannel[static_cast<size_t> (jobs[j].firstChannel)];
+            if (trackIndex >= 0 && plan->tracks[static_cast<size_t> (trackIndex)].numChannels == jobs[j].numChannels)
+                jobLevel[j] = plan->tracks[static_cast<size_t> (trackIndex)].level;
+        }
+    }
+
+    // insertion sort by level, then by cost, descending: the order is nearly
+    // stable from block to block, so this is a pass over the table
+    const auto runsBefore = [this] (int a, int b) noexcept
+    {
+        if (jobLevel[a] != jobLevel[b])
+            return jobLevel[a] < jobLevel[b];
+        return jobCost[jobs[a].firstChannel].load (std::memory_order_relaxed) > jobCost[jobs[b].firstChannel].load (std::memory_order_relaxed);
+    };
+
+    for (auto j = 0; j < numJobs; ++j)
+    {
         auto i = j;
-        while (i > 0 && jobCost[jobs[jobOrder[i - 1]].firstChannel].load (std::memory_order_relaxed) < cost)
+        while (i > 0 && runsBefore (j, jobOrder[i - 1]))
         {
             jobOrder[i] = jobOrder[i - 1];
             --i;
         }
         jobOrder[i] = j;
     }
+}
+
+template <class SampleType>
+const MixPlan::Track* AudioBusRenderer<SampleType>::planTrackOf (const TrackJob& job, const BlockContext& ctx) noexcept
+{
+    if (ctx.plan == nullptr)
+        return nullptr;
+
+    const auto trackIndex = ctx.plan->trackAtChannel[static_cast<size_t> (job.firstChannel)];
+    if (trackIndex < 0 || ctx.plan->tracks[static_cast<size_t> (trackIndex)].numChannels != job.numChannels)
+        return nullptr;
+
+    return &ctx.plan->tracks[static_cast<size_t> (trackIndex)];
 }
 
 template <class SampleType>
@@ -520,6 +592,11 @@ void AudioBusRenderer<SampleType>::renderTrack (TrackJob& job, int jobIndex, int
             // the pre-fader sends tap here: after the inserts, before the gain
             if ((ctx.stereoMain || ctx.monoMain) && plan->numSendPairs > 0)
                 tapSends (job, workerId, ctx, audioBusBlock, true);
+
+            // ... and so do the tracks that take this one as input, through gains of their own
+            if (plan->numTapChannels > 0)
+                if (const auto* track = planTrackOf (job, ctx))
+                    writeTaps (job, *track, workerId, ctx, audioBusBlock);
         }
     }
 
@@ -560,13 +637,45 @@ void AudioBusRenderer<SampleType>::renderInput (const TrackJob& job, int workerI
     const auto inputChannels = static_cast<int> (ctx.input.getNumChannels());
     const auto channelEnd = job.firstChannel + job.numChannels;
 
-    // each bus channel is fed by its effective hardware input
-    for (auto k = job.firstChannel; k < channelEnd; ++k) {
-        const auto effectiveInput = AudioChannelData::effectiveInputChannel(audioChannelData[k]);
-        if (effectiveInput < 0 || effectiveInput >= inputChannels)
-            continue;
+    // each bus channel is fed by its effective hardware input, or by the
+    // track it takes as input: what that one wrote for it a level earlier
+    const auto* planTrack = planTrackOf (job, ctx);
+    auto silenceReady = false;
 
-        auto input = ctx.input.getSingleChannelBlock (static_cast<size_t> (effectiveInput));
+    for (auto k = job.firstChannel; k < channelEnd; ++k) {
+        AudioBlock<const SampleType> input;
+
+        if (audioChannelData[k].hasTrackInput()) {
+            if constexpr (std::is_same_v<SampleType, float>) {
+                // the plan knows where the source writes. Silence where it
+                // does not (a layout change in flight, a loop of inputs)
+                // and in a bounce, which has no input of any kind: an
+                // armed channel still records its block, so a take keeps
+                // its length
+                const auto tap = planTrack != nullptr && ! RenderTiming::isOffline() ? ctx.plan->channels[static_cast<size_t> (k)].inputTap : -1;
+                if (tap >= 0) {
+                    input = ctx.tapOutput.getSingleChannelBlock (static_cast<size_t> (tap));
+                }
+                else {
+                    // the worker's voice output row, which the voices use only after this
+                    auto silence = ctx.voiceOutput.getSingleChannelBlock (static_cast<size_t> (workerId));
+                    if (! silenceReady)
+                        silence.clear();
+                    silenceReady = true;
+                    input = silence;
+                }
+            }
+            else {
+                continue;   // the taps are float, like the plan that carries them
+            }
+        }
+        else {
+            const auto effectiveInput = AudioChannelData::effectiveInputChannel(audioChannelData[k]);
+            if (effectiveInput < 0 || effectiveInput >= inputChannels)
+                continue;
+
+            input = ctx.input.getSingleChannelBlock (static_cast<size_t> (effectiveInput));
+        }
 
         if (audioChannelData[k].monitor) {
             audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k)).add (input);
@@ -608,7 +717,7 @@ void AudioBusRenderer<SampleType>::panIntoPartial (const TrackJob& job, int jobI
     auto panned = ctx.panOutput.getSubsetChannelBlock (static_cast<size_t> (2 * workerId), 2);
 
     for (auto k = job.firstChannel; k < channelEnd; ++k) {
-        const auto toMain = audioChannelData[k].outputChannel < 0;   // a direct out is taken post-gain in stage C
+        const auto toMain = audioChannelData[k].isRoutedToMain();   // a direct out is taken post-gain in stage C, an internal-only channel by nobody but the tracks it feeds
 
         // the post-fader sends of the channel, if the plan has any
         const std::vector<MixPlan::Send>* sends = nullptr;
@@ -656,6 +765,49 @@ void AudioBusRenderer<SampleType>::panIntoPartial (const TrackJob& job, int jobI
                 }
             }
         }
+    }
+}
+
+template <class SampleType>
+void AudioBusRenderer<SampleType>::writeTaps (const TrackJob& job, const MixPlan::Track& track, int workerId, const BlockContext& ctx, const AudioBlock<SampleType>& audioBusBlock) noexcept
+{
+    if constexpr (std::is_same_v<SampleType, float>)
+    {
+        const auto channelEnd = std::min (job.firstChannel + job.numChannels, static_cast<int> (ctx.plan->channels.size()));
+        const auto hasStereoTap = track.stereoTap >= 0;
+
+        auto stereo = hasStereoTap ? ctx.tapOutput.getSubsetChannelBlock (static_cast<size_t> (track.stereoTap), 2) : AudioBlock<float>();
+        if (hasStereoTap)
+            stereo.clear();
+
+        // a channel nobody takes on its own still goes into the stereo
+        // output: through the worker's voice output row, free once the voices are in
+        auto scratch = ctx.voiceOutput.getSingleChannelBlock (static_cast<size_t> (workerId));
+        auto panned = ctx.panOutput.getSubsetChannelBlock (static_cast<size_t> (2 * workerId), 2);
+
+        for (auto k = job.firstChannel; k < channelEnd; ++k)
+        {
+            const auto monoTap = ctx.plan->channels[static_cast<size_t> (k)].monoTap;
+            const auto inStereo = hasStereoTap && ! audioChannelData[k].isDirectOut();   // a direct out is not part of the track's stereo output
+            if (monoTap < 0 && ! inStereo)
+                continue;
+
+            auto tapped = monoTap >= 0 ? ctx.tapOutput.getSingleChannelBlock (static_cast<size_t> (monoTap)) : scratch;
+            ProcessContextNonReplacing<float> gainContext (audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k)), tapped);
+            tapGains[k].process (gainContext);
+
+            if (inStereo)
+            {
+                panned.clear();
+                ProcessContextNonReplacing<float> panContext (tapped, panned);
+                tapPanners[k].process (panContext);
+                stereo.add (panned);
+            }
+        }
+    }
+    else
+    {
+        juce::ignoreUnused (job, track, workerId, ctx, audioBusBlock);
     }
 }
 
@@ -808,13 +960,13 @@ void AudioBusRenderer<SampleType>::renderMaster (AudioBlock<SampleType>& outputB
         const auto destination = audioChannelData[i].outputChannel;
         auto delayed = false;
 
-        if (destination < 0) {
+        if (audioChannelData[i].isRoutedToMain()) {
             if (monoMain) {
                 // mono device: the main mix is the plain sum of its channels
                 mainMixBlock.getSingleChannelBlock (0).add (channelBlock);
             }
         }
-        else if (destination < outputChannels) {
+        else if (destination >= 0 && destination < outputChannels) {
             // direct mono out: post channel-gain, no pan, no master gain -
             // but as late as the main mix, whose aux and master stages it skips
             if constexpr (std::is_same_v<SampleType, float>)
@@ -832,7 +984,7 @@ void AudioBusRenderer<SampleType>::renderMaster (AudioBlock<SampleType>& outputB
             }
             outputBlock.getSingleChannelBlock (static_cast<size_t> (destination)).add (channelBlock);
         }
-        // else: routed beyond the current device's outputs -> dropped
+        // else: routed beyond the current device's outputs, or internal only -> dropped
         if (ctx.plan != nullptr)
             directOutDelayed[i] = delayed;   // a block the plan sat out says nothing about the line
     }
@@ -920,6 +1072,16 @@ int AudioBusRenderer<SampleType>::getOutputLatencySamples() const noexcept
         return 0;
     if (const auto* plan = mixPlans->getAdopted())
         return plan->latency.atOutput (stemExport.load());
+    return 0;
+}
+
+template <class SampleType>
+int AudioBusRenderer<SampleType>::getPreFaderLatencySamples() const noexcept
+{
+    if (mixPlans == nullptr)
+        return 0;
+    if (const auto* plan = mixPlans->getAdopted())
+        return plan->latency.preFader;
     return 0;
 }
 

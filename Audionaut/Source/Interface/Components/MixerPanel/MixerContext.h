@@ -258,6 +258,36 @@ namespace ChannelActions
                                      const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber);
     inline void setRoutingChannel (const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool isInput, int newChannel);
 
+    /// Feeds the channel from another track (its channel, or a side of its stereo output), as one undo step.
+    inline void setInputTrack (const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, int sourceTrack, int sourceChannel)
+    {
+        audium::applyAsUndoableEdit(audioTrack->getAudioTrackContainer(), [&]
+        {
+            auto channel = audioTrack->getChannel (channelNumber);
+            return channel != nullptr && channel->setInputTrack (sourceTrack, sourceChannel);
+        },
+        "Set channel routing", false);   // the strips re-read the route on its broadcast
+    }
+
+    /// What a track's channel, or a side of its stereo output, is called as an input: "L", "R", or the channel's number.
+    inline juce::String trackInputChannelName (int sourceChannel)
+    {
+        if (sourceChannel == audium::AudioChannelData::trackOutputLeft)
+            return "L";
+        if (sourceChannel == audium::AudioChannelData::trackOutputRight)
+            return "R";
+        return juce::String (sourceChannel + 1);
+    }
+
+    /// The track input of a channel as its strip shows it, "Drums L"; empty when the source is not there.
+    inline juce::String trackInputName (const audium::AudioTrackContainer& container, const audium::AudioChannelData& data)
+    {
+        const auto source = container.getAudioTrack (data.inputTrack);
+        if (source == nullptr)
+            return {};
+        return source->getAudioTrackName() + " " + trackInputChannelName (data.inputTrackChannel);
+    }
+
     inline void setRoutingChannel (const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber, bool isInput, int newChannel)
     {
         audium::applyAsUndoableEdit(audioTrack->getAudioTrackContainer(), [&]
@@ -289,14 +319,56 @@ namespace ChannelActions
             return [audioTrack, channelNumber, input, route] { setRoutingChannel (audioTrack, channelNumber, input, route); };
         };
 
+        // a track as the input takes the place of the hardware input: none of those is ticked then
+        const auto fromTrack = input && channelData.hasTrackInput();
+
         PopupMenu menu;
-        menu.addItem (input ? TRANS("Default (input ") + String (channelNumber + 1) + ")" : TRANS("Main Bus"), true, selected < 0, pick (-1));
+        menu.addItem (input ? TRANS("Default (input ") + String (channelNumber + 1) + ")" : TRANS("Main Bus"), true, ! fromTrack && selected == -1, pick (-1));
+        if (! input)
+            menu.addItem (TRANS("Internal Only"), true, selected == audium::AudioChannelData::internalOnly, pick (audium::AudioChannelData::internalOnly));
         for (auto i = 0; i < names.size(); ++i) {
             const auto name = names[i].trim();
-            menu.addItem (name.isNotEmpty() ? name : String (i + 1), true, selected == i, pick (i));
+            menu.addItem (name.isNotEmpty() ? name : String (i + 1), true, ! fromTrack && selected == i, pick (i));
         }
-        if (selected >= names.size())
+        if (! fromTrack && selected >= names.size())
             menu.addItem ((input ? TRANS("Input ") : TRANS("Output ")) + String (selected + 1) + TRANS(" (not available)"), false, true, nullptr);
+
+        if (input) {
+            // the other tracks: a side of the stereo output, or one channel.
+            // A track this one feeds would close a loop and cannot be taken
+            auto& container = audioTrack->getAudioTrackContainer();
+            const auto ownId = audioTrack->getId();
+            PopupMenu tracks;
+
+            for (auto t = 0; t < static_cast<int> (container.getAudioTracks().size()); ++t) {
+                const auto source = container.getAudioTrack (t);
+                if (t == ownId || source == nullptr || source->getNumAudioTrackChannels() == 0)
+                    continue;
+
+                const auto isSource = fromTrack && channelData.inputTrack == t;
+                const auto item = [&] (const String& text, int sourceChannel)
+                {
+                    return PopupMenu::Item (text)
+                        .setTicked (isSource && channelData.inputTrackChannel == sourceChannel)
+                        .setAction ([audioTrack, channelNumber, t, sourceChannel] { setInputTrack (audioTrack, channelNumber, t, sourceChannel); });
+                };
+
+                PopupMenu sides;
+                sides.addItem (item (TRANS("Left"), audium::AudioChannelData::trackOutputLeft));
+                sides.addItem (item (TRANS("Right"), audium::AudioChannelData::trackOutputRight));
+                sides.addSeparator();
+                for (auto c = 0; c < source->getNumAudioTrackChannels(); ++c)
+                    sides.addItem (item (TRANS("Channel ") + String (c + 1), c));
+
+                tracks.addSubMenu (source->getAudioTrackName(), sides, ! container.wouldCreateInputCycle (ownId, t), nullptr, isSource);
+            }
+
+            if (tracks.getNumItems() > 0) {
+                menu.addSeparator();
+                menu.addSubMenu (TRANS("Tracks"), tracks, true, nullptr, fromTrack);
+            }
+        }
+
         return menu;
     }
 
@@ -329,11 +401,14 @@ namespace ChannelActions
     inline bool audioInputAvailable (const std::shared_ptr<audium::AudiumEngine>& engine,
                                                 const std::shared_ptr<audium::AudioTrack>& audioTrack, int channelNumber)
     {
+        auto channelData = audioTrack->getChannelData(channelNumber);
+        if (channelData.hasTrackInput())
+            return true;   // a track is there whatever the device
+
         auto currentDevice = engine->getAudioDeviceManager()->getCurrentAudioDevice();
         if (currentDevice == nullptr)
             return false;
 
-        auto channelData = audioTrack->getChannelData(channelNumber);
         auto effectiveInput = channelData.inputChannel >= 0 ? channelData.inputChannel : channelNumber;
 
         return effectiveInput < currentDevice->getActiveInputChannels().countNumberOfSetBits();

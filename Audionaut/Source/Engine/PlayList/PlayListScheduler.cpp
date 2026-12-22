@@ -1013,7 +1013,13 @@ void PlayListScheduler::startRecording(const int channelNumber)
         // performed to the output of an earlier moment: the device's round
         // trip and the renderer's latency compensation before. The take goes
         // where it was played, as far as the timeline's start allows.
+        // A take recorded from another track was never performed: it is
+        // as late as that track is where it is taken, and no more.
+        data.trackInputRecordingStartPositionClocks = data.recordingStartPositionClocks;
         if (externalSampleRate > 0.0) {
+            const auto trackInputLatencySeconds = audioBusInterface->getTrackInputRecordingLatencySamples() / externalSampleRate;
+            data.trackInputRecordingStartPositionClocks = std::max(0.0, data.recordingStartPositionClocks - tempoProvider->secondsToClocks(trackInputLatencySeconds));
+
             const auto latencySeconds = audioBusInterface->getRecordingLatencySamples() / externalSampleRate;
             data.recordingStartPositionClocks = std::max(0.0, data.recordingStartPositionClocks - tempoProvider->secondsToClocks(latencySeconds));
         }
@@ -1023,7 +1029,8 @@ void PlayListScheduler::startRecording(const int channelNumber)
         data.isRecording = true;
         audioBusInterface->record(true,
                                   channelNumber,
-                                  data.recordingStartPositionClocks);
+                                  data.recordingStartPositionClocks,
+                                  data.trackInputRecordingStartPositionClocks);
     }
 }
 
