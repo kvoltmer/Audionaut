@@ -98,6 +98,14 @@ private:
     bool avoidDragging = true;
     
     bool createRectangleAndSetBonds();
+
+    /** @brief Shift-click: takes the selection's nearer end to x, or, with
+     *         nothing selected, selects from the play position to x. A drag
+     *         that follows moves the same end on.
+     *  @param x The clicked position, in the list box.
+     *  @return False when that leaves nothing selected (a click on the play
+     *          position itself). */
+    bool extendSelectionTo (int x);
     
     
 };

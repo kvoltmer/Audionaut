@@ -47,6 +47,12 @@ void RegionSelector::mouseDown (const juce::MouseEvent& e)
         }
         
         avoidDragging = false;
+
+        if (e.mods.isShiftDown() && ! e.mods.isPopupMenu() && extendSelectionTo (parentPosition.getX()))
+        {
+            moveStartPos = parentPosition;
+            return;
+        }
         
         /// click outside the selection?
         if (!getBoundsInParent().contains(parentPosition))
@@ -149,6 +155,35 @@ void RegionSelector::mouseDrag (const juce::MouseEvent& e)
             audiumEngine->getAudioTrackContainer()->getAudioRegionAdapter().setSelectedRange(rangeInClocks, audium::clocks);
         }
     }
+}
+
+bool RegionSelector::extendSelectionTo (int x)
+{
+    auto& regionAdapter = audiumEngine->getAudioTrackContainer()->getAudioRegionAdapter();
+    const auto clicked = zoomHandler->xToClocksWithOffset (x);
+    auto range = regionAdapter.getSelectedRange (audium::clocks);
+    auto movesStart = false;
+
+    if (range.isEmpty())
+    {
+        const auto playPosition = audiumEngine->getPlayListScheduler()->getAbsolutePosition (audium::clocks);
+        movesStart = clicked < playPosition;
+        range = juce::Range<double>::between (playPosition, clicked);
+    }
+    else
+    {
+        // the nearer end: outside the selection that extends it, inside it shortens it
+        movesStart = std::abs (clicked - range.getStart()) < std::abs (clicked - range.getEnd());
+        range = movesStart ? range.withStart (clicked) : range.withEnd (clicked);
+    }
+
+    if (range.isEmpty())
+        return false;
+
+    regionAdapter.setSelectedRange (range, audium::clocks);
+    updateFromEngine();
+    currentDragMode = movesStart ? RegionSelector::leftEdge : RegionSelector::rightEdge;
+    return true;
 }
 
 bool RegionSelector::createRectangleAndSetBonds()
