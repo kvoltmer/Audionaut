@@ -111,8 +111,24 @@ public:
     void setInputChannel(const int newInputChannel);
 
     /**
+     * @brief Feeds this channel from another track instead of a hardware input:
+     *        what the track plays, after its inserts and its fader, is what
+     *        this channel monitors and records. The source's mute silences
+     *        it; a solo, anyone's, does not.
+     * @param sourceTrack The source track's id (its position in the track list).
+     * @param sourceChannel The source track's channel (before its pan), or
+     *        AudioChannelData::trackOutputLeft / trackOutputRight for a side
+     *        of its stereo output.
+     * @return False, with nothing changed, when the source does not exist,
+     *         is this channel's own track, or is fed by it (directly or
+     *         through other tracks): a loop has no first track to render.
+     */
+    bool setInputTrack(const int sourceTrack, const int sourceChannel);
+
+    /**
      * @brief Sets the hardware output channel this channel routes to.
-     * @param newOutputChannel The device output channel index, or -1 for the Main stereo mix.
+     * @param newOutputChannel The device output channel index, -1 for the Main stereo mix,
+     *        or AudioChannelData::internalOnly for neither.
      */
     void setOutputChannel(const int newOutputChannel);
 
@@ -134,6 +150,8 @@ public:
     SendList sends;        ///< The channel's sends into the aux buses; see SendList for the JSON form.
     
 private:
+    void requestPlanRebuild();
+
     AudioTrack &audioTrack; ///< Reference to the associated audio track.
     std::shared_ptr<AudioBusInterface> audioBusInterface; ///< Shared pointer to the audio bus interface.
     

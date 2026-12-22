@@ -71,6 +71,12 @@ struct MixPlan
 
         /// Waits on the way to a direct out for the main mix's aux and master stages, which the direct out skips; nullptr when none is needed.
         std::shared_ptr<PdcDelay> directOutDelay;
+
+        /// The channel of tapOutput this channel takes its input from, instead of a hardware input; -1 = none.
+        int inputTap = -1;
+
+        /// The channel of tapOutput this channel writes its post-fader signal to, for the tracks that take it as input; -1 = nobody does.
+        int monoTap = -1;
     };
 
     struct Track
@@ -82,6 +88,17 @@ struct MixPlan
 
         /// Waits after the inserts for the latest track, on all of its bus channels; nullptr when none is needed.
         std::shared_ptr<PdcDelay> preFaderDelay;
+
+        /// The pair of tapOutput (its first channel) the track writes its stereo output to, for the tracks that take a side of it as input; -1 = nobody does.
+        int stereoTap = -1;
+
+        /**
+         * When the track renders: 0 with hardware inputs only, otherwise one
+         * more than the latest track that feeds it. The tracks of a level
+         * render concurrently, the levels one after the other, so a track
+         * finds its inputs written.
+         */
+        int level = 0;
     };
 
     /**
@@ -177,6 +194,18 @@ struct MixPlan
     mutable juce::AudioBuffer<float> sendOutput;          ///< 2 * numSendPairs channels, maxBlockSize: what the sends write, what the auxes sum
     mutable juce::AudioBuffer<float> auxOutput;           ///< 2 * auxes.size() channels, maxBlockSize: the aux returns, summed into the main mix
 
+    /**
+     * What the tracks hand to the tracks that take them as input: a channel
+     * per tapped bus channel (after the inserts and the fader, before the
+     * pan), a pair per tapped track (its channels panned and summed, the
+     * direct outs left out). With the fader and the mute, without the solo:
+     * soloing a track must not empty the take another one records. Each
+     * channel is written by one track job and read by jobs of later levels.
+     */
+    int numTapChannels = 0;
+    int numLevels = 1;                                    ///< the highest Track::level + 1
+    mutable juce::AudioBuffer<float> tapOutput;           ///< numTapChannels channels, maxBlockSize
+
     double sampleRate = 0.0;
     int maxBlockSize = 0;
     std::uint64_t serial = 0;                             ///< commit order; the container frees a retired plan once a later one is adopted
@@ -220,12 +249,12 @@ struct MixPlan
 
     /**
      * Whether the plan changes the mix: any chain has a slot, any channel
-     * sends, or an aux return is soloed (which silences the dry mix). A plan
+     * sends or takes a track as its input, or an aux return is soloed (which silences the dry mix). A plan
      * without any of these is skipped as a whole.
      */
     bool hasWork() const noexcept
     {
-        return ! keepAlive.empty() || numSendPairs > 0 || anyAuxSolo();
+        return ! keepAlive.empty() || numSendPairs > 0 || numTapChannels > 0 || anyAuxSolo();
     }
 
     /// A send's gain as its state says: the level, or silence while muted.

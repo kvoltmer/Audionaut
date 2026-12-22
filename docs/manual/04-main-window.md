@@ -78,17 +78,24 @@ Audio*) with the current choice ticked.
 - **Input** picks the hardware input that feeds the channel when it is armed
   or monitoring. The default, **Auto**, uses the input with the same number
   as the channel's position in its track — the first channel of a track
-  takes input 1, the second input 2, and so on.
+  takes input 1, the second input 2, and so on. Under **Tracks**, the menu
+  also lists the other tracks of the project: a channel can take another
+  track as its input instead, either one of its channels or the **Left** or
+  **Right** side of its stereo output (see
+  [Recording another track](07-recording.md#recording-another-track)).
 - **Output** picks where the channel's signal goes. The default, **Main Bus**, sends
   it through the pan control into the stereo main mix, which passes through
   the master volume and shows on the master meter. Choosing a device output
   instead sends the channel — after its own gain, unpanned — directly to
   that output, bypassing the main mix, master volume and master meter. Use
   this to feed an external mixer or a separate headphone or monitor output.
+  **Internal Only** sends it to neither: the channel is then heard only by
+  the tracks that take it as their input. Its sends still run.
 
 A channel routed away from the defaults says so under its pan slider
 (*In 3*, *Out 4*); the note turns red when the current device cannot
-provide the route. With a direct output the pan slider is disabled — the
+provide the route. A channel that takes another track as its input names
+it there (*In: Drums L*). With a direct output the pan slider is disabled — the
 signal bypasses the pan and the main bus entirely.
 
 Routing changes are undoable and saved with the project. If you later open

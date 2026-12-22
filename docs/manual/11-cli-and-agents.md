@@ -106,6 +106,11 @@ remove-channel  remove one channel from a track
 track-pan       pan a track's channel strips (-1 left .. 1 right)
 track-volume    set the volume of channel strips (--gain G, --db, --relative;
                 all tracks, one with --track, one strip with --channel)
+track-input     set what a channel strip monitors and records: another track
+                (--from-track A with --from-channel K, --left or --right),
+                a hardware input (--device I) or its default (--default)
+track-output    set where a channel strip goes (--main, --internal or
+                --device O)
 create-track    add a new, empty track (--channels N, --name NAME)
 set-track       rename or colour a track (--name, --colour RRGGBB), mute or
                 solo its channel strips (--mute/--solo on|off, --channel C)

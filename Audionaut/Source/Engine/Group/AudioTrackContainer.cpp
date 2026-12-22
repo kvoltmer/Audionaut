@@ -174,6 +174,18 @@ bool AudioTrackContainer::deleteAudioTrack(AudioTrack* track)
 
         track->cleanup();
         audioTracks.erase(it);
+
+        // a track id is a position: the inputs taken from the tracks below
+        // follow them up, the ones taken from this track have lost their source
+        const auto removed = static_cast<int>(index);
+        remapTrackInputs([removed] (int& sourceTrack, int&) {
+            if (sourceTrack == removed)
+                return false;
+            if (sourceTrack > removed)
+                --sourceTrack;
+            return true;
+        });
+
         publishNumAudioTrackChannels();
         commitChannelLayout(index, previousNumChannels);
         return true;
@@ -426,6 +438,58 @@ void AudioTrackContainer::commitChannelLayout(std::size_t firstTrack, int previo
 
     for (auto busChannel = getNumAudioTrackChannels(); busChannel < previousNumChannels; ++busChannel)
         audioBusInterface->setChannelData(busChannel, AudioChannelData());
+}
+
+bool AudioTrackContainer::wouldCreateInputCycle(int targetTrack, int sourceTrack) const
+{
+    // from the source back along the inputs: reaching the target closes the loop
+    std::vector<int> pending { sourceTrack };
+    std::vector<bool> visited(audioTracks.size(), false);
+
+    while (! pending.empty()) {
+        const auto id = pending.back();
+        pending.pop_back();
+        if (id == targetTrack)
+            return true;
+
+        const auto track = getAudioTrack(id);
+        if (track == nullptr || visited[static_cast<std::size_t>(id)])
+            continue;
+        visited[static_cast<std::size_t>(id)] = true;
+
+        for (const auto& channel : track->audioChannelContainer->getObjects())
+            if (channel->data.hasTrackInput())
+                pending.push_back(channel->data.inputTrack);
+    }
+
+    return false;
+}
+
+void AudioTrackContainer::remapTrackInputs(const std::function<bool (int& track, int& channel)>& map)
+{
+    for (auto& track : audioTracks) {
+        for (auto& channel : track->audioChannelContainer->getObjects()) {
+            auto& data = channel->data;
+            if (! data.hasTrackInput())
+                continue;
+
+            auto sourceTrack = data.inputTrack;
+            auto sourceChannel = data.inputTrackChannel;
+            if (! map(sourceTrack, sourceChannel)) {
+                sourceTrack = -1;
+                sourceChannel = 0;
+            }
+
+            if (sourceTrack != data.inputTrack || sourceChannel != data.inputTrackChannel) {
+                data.inputTrack = sourceTrack;
+                data.inputTrackChannel = sourceChannel;
+                channel->commitChannelData();
+            }
+        }
+    }
+
+    if (mixerPlanner != nullptr)
+        mixerPlanner->requestRebuild();
 }
 
 bool AudioTrackContainer::anyChannelSolo() const

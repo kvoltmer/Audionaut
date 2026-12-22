@@ -31,6 +31,9 @@ struct PlayListSchedulerData
     
     // the position where the recording was started
     double recordingStartPositionClocks = 0.0;
+
+    // ... and where the take of a track that records other tracks goes: no device round trip to take off
+    double trackInputRecordingStartPositionClocks = 0.0;
     
 };
 

@@ -125,6 +125,14 @@ public:
     {
         return getDeviceInputLatencySamples() + getDeviceOutputLatencySamples() + getOutputLatencySamples();
     }
+
+    /**
+     * @brief The same for a sample recorded from another track: no device
+     *        in between, the take is as late as the source track is where
+     *        it is taken - after its inserts and its wait for the latest
+     *        track.
+     */
+    int getTrackInputRecordingLatencySamples() const noexcept;
     
     /**
     * @brief Sets the number of audio bus channels.
@@ -198,7 +206,23 @@ public:
         
     std::shared_ptr<audium::AudioThumbnail> getRecordingThumbnail(int channelNumber) const;
     
-    void record(bool start, const int channelNumber = -1, const double positionClocks = -1.0);
+    /**
+     * @brief Starts or stops recording on the channel, or on every armed one
+     *        for a negative channel.
+     * @param positionClocks Where a take recorded from a hardware input goes.
+     * @param trackInputPositionClocks Where a take recorded from another
+     *        track goes (see takesTrackInputPlacement); negative = the same.
+     */
+    void record(bool start, const int channelNumber = -1, const double positionClocks = -1.0, const double trackInputPositionClocks = -1.0);
+
+    /**
+     * @brief Whether the take of the track that owns the bus channel is
+     *        placed as one recorded from other tracks: every armed channel
+     *        of the track takes a track as its input. The channels of a
+     *        track share one clip, so a track that also records a hardware
+     *        input is placed as that one is. Message thread.
+     */
+    bool takesTrackInputPlacement(int busChannel) const;
 
     /** The number of the take being (or last) recorded; see Recording::getCurrentTake. */
     int getCurrentTake() const;

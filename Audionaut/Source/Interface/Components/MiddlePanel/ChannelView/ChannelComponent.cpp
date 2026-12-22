@@ -265,14 +265,21 @@ void ChannelComponent::updateRoutingWarning()
 
     // only a route chosen by hand can be missing; the defaults always resolve
     juce::StringArray missing;
-    if (channelData.inputChannel >= numInputs)
+    if (! channelData.hasTrackInput() && channelData.inputChannel >= numInputs)
         missing.add (TRANS ("In ") + juce::String (channelData.inputChannel + 1));
     if (channelData.outputChannel >= numOutputs)
         missing.add (TRANS ("Out ") + juce::String (channelData.outputChannel + 1));
 
-    routingWarning.setText (missing.joinIntoString (", "), juce::dontSendNotification);
-    routingWarning.setTooltip (missing.isEmpty() ? juce::String() : missing.joinIntoString (", ") + TRANS (" not available on this audio device"));
-    routingWarning.setVisible (warningFits && ! missing.isEmpty());
+    // with nothing missing, the line says where the channel takes its
+    // input from when that is another track: not a warning, so not in red
+    const auto trackInput = channelData.hasTrackInput() ? ChannelActions::trackInputName (audioTrack->getAudioTrackContainer(), channelData) : juce::String();
+    const auto showsTrackInput = missing.isEmpty() && trackInput.isNotEmpty();
+
+    routingWarning.setColour (juce::Label::textColourId, showsTrackInput ? findColour (audium::defaultTextColourId).withAlpha (0.6f) : juce::Colours::red);
+    routingWarning.setText (showsTrackInput ? TRANS ("In: ") + trackInput : missing.joinIntoString (", "), juce::dontSendNotification);
+    routingWarning.setTooltip (showsTrackInput ? TRANS ("The channel takes its input from another track")
+                                               : missing.isEmpty() ? juce::String() : missing.joinIntoString (", ") + TRANS (" not available on this audio device"));
+    routingWarning.setVisible (warningFits && (showsTrackInput || ! missing.isEmpty()));
 }
 
 void ChannelComponent::mouseDown (const juce::MouseEvent& e)

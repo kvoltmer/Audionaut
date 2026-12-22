@@ -9,6 +9,7 @@
 #include "Engine/Playback/AudioBusRenderer.h"
 #include "Engine/Core/LockFreeCommander.h"
 #include "Engine/Group/AudioTrackContainer.h"
+#include "Engine/Effects/MixerPlanner.h"
 
 namespace audium {
 
@@ -75,8 +76,39 @@ bool AudioChannel::getSolo() const noexcept
 
 void AudioChannel::setInputChannel(const int newInputChannel)
 {
+    const auto hadTrackInput = data.hasTrackInput();
     data.inputChannel = newInputChannel;
+    data.inputTrack = -1;   // a hardware input takes the place of a track
+    data.inputTrackChannel = 0;
     commitChannelData();
+
+    if (hadTrackInput)
+        requestPlanRebuild();
+}
+
+bool AudioChannel::setInputTrack(const int sourceTrack, const int sourceChannel)
+{
+    auto& container = audioTrack.getAudioTrackContainer();
+    const auto source = container.getAudioTrack(sourceTrack);
+    if (source == nullptr || container.wouldCreateInputCycle(audioTrack.getId(), sourceTrack))
+        return false;
+
+    const auto isSide = sourceChannel == AudioChannelData::trackOutputLeft || sourceChannel == AudioChannelData::trackOutputRight;
+    if (! isSide && ! juce::isPositiveAndBelow(sourceChannel, source->getNumAudioTrackChannels()))
+        return false;
+
+    data.inputTrack = sourceTrack;
+    data.inputTrackChannel = sourceChannel;
+    commitChannelData();
+    requestPlanRebuild();
+    return true;
+}
+
+void AudioChannel::requestPlanRebuild()
+{
+    // which track feeds which is structure: the plan orders the tracks by it
+    if (auto* planner = audioTrack.getAudioTrackContainer().getMixerPlanner())
+        planner->requestRebuild();
 }
 
 void AudioChannel::setOutputChannel(const int newOutputChannel)
@@ -100,7 +132,8 @@ void AudioChannel::setRecordEnabled(bool bEnabled)
 #endif
 
     const auto effectiveInput = data.inputChannel >= 0 ? data.inputChannel : getChannelNumber();
-    if (effectiveInput < numInputChannels) {
+    // a track input needs no device: the source track is always there
+    if (data.hasTrackInput() || effectiveInput < numInputChannels) {
         data.record = bEnabled;
         audioBusInterface->setRecordEnabled(getChannelNumber() + audioTrack.getChannelOffset(), bEnabled);
     }

@@ -92,6 +92,12 @@ int runRemoveChannel (const juce::ArgumentList& args, CliContext& context);
 
 /** `track-pan <project> --track N --pan P [--channel C]` - pan a track's channel strips. */
 int runTrackPan (const juce::ArgumentList& args, CliContext& context);
+/** `track-input <project> --track N --channel C (--from-track A [--from-channel K | --left | --right] | --device I | --default)` - what a channel strip monitors and records. */
+int runTrackInput (const juce::ArgumentList& args, CliContext& context);
+
+/** `track-output <project> --track N --channel C (--main | --internal | --device O)` - where a channel strip goes. */
+int runTrackOutput (const juce::ArgumentList& args, CliContext& context);
+
 /** `add-insert <project> (--track N [--channel C | --all-channels] | --main) --type T [--at I]` - insert an effect. */
 int runAddInsert (const juce::ArgumentList& args, CliContext& context);
 /** `remove-insert <project> (--track N [--channel C] | --main) --index I` - remove an insert. */

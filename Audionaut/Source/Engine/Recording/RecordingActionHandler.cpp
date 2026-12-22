@@ -66,9 +66,12 @@ void RecordingActionHandler::onRecordingStarted()
                 }
             }
             
+            // a track that records other tracks only has no device round trip in its take
+            const auto fromTracks = audioTrackContainer->getAudioBusInterface()->takesTrackInputPlacement(resources.front()->getOutputChannelNumber());
             auto newItem = track->createDefaultPlayListItem(resources.front(),
                                              resourceGroup,
-                                             playListScheduler->data.recordingStartPositionClocks,
+                                             fromTracks ? playListScheduler->data.trackInputRecordingStartPositionClocks
+                                                        : playListScheduler->data.recordingStartPositionClocks,
                                              audium::clocks);
             newItem->needsLengthUpdate = true;
         }

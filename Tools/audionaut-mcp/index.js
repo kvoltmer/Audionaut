@@ -876,6 +876,75 @@ server.registerTool(
 );
 
 server.registerTool(
+  "track_input",
+  {
+    title: "Set a channel strip's input",
+    description:
+      "Sets what a channel strip monitors and records - the input menu of the strip. from_track feeds it " +
+      "from another track: one of its channels (from_channel, taken after that track's inserts and its " +
+      "fader, before its pan) or a side of its stereo output (side). Recording the strip then prints what " +
+      "the source plays, effects included, at the same place on the timeline. The source's mute silences " +
+      "it, a solo does not; use track_output with internal to keep the source out of the mix meanwhile. " +
+      "A track cannot take itself or a track it feeds. device picks a hardware input instead, and with " +
+      "none of them the strip goes back to its default input. get_project_info shows each strip's input.",
+    inputSchema: {
+      project: projectParam,
+      track: z.number().int().min(0).describe("Track id of the strip"),
+      channel: z.number().int().min(0).describe("Channel strip (0-based)"),
+      from_track: z.number().int().min(0).optional().describe("Track id to take the input from"),
+      from_channel: z.number().int().min(0).optional().describe("With from_track: one of its channels (0-based)"),
+      side: z.enum(["left", "right"]).optional().describe("With from_track: a side of its stereo output"),
+      device: z.number().int().min(0).optional().describe("Hardware input (0-based), instead of a track"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, track, channel, from_track, from_channel, side, device }) =>
+    runCli([
+      "track-input",
+      project,
+      "--track",
+      String(track),
+      "--channel",
+      String(channel),
+      ...(from_track !== undefined ? ["--from-track", String(from_track)] : []),
+      ...(from_channel !== undefined ? ["--from-channel", String(from_channel)] : []),
+      ...(side !== undefined ? [`--${side}`] : []),
+      ...(device !== undefined ? ["--device", String(device)] : []),
+      ...(from_track === undefined && device === undefined ? ["--default"] : []),
+    ]))
+);
+
+server.registerTool(
+  "track_output",
+  {
+    title: "Set a channel strip's output",
+    description:
+      "Sets where a channel strip goes - the output menu of the strip: the main mix (main), a hardware " +
+      "output of its own (device, after the fader, without the pan), or neither (internal): the strip is " +
+      "then heard only by the tracks that take it as their input (track_input), and its sends still run. " +
+      "get_project_info shows each strip's output.",
+    inputSchema: {
+      project: projectParam,
+      track: z.number().int().min(0).describe("Track id of the strip"),
+      channel: z.number().int().min(0).describe("Channel strip (0-based)"),
+      to: z.enum(["main", "internal", "device"]).describe("The main mix, internal only, or a hardware output"),
+      device: z.number().int().min(0).optional().describe("With to = device: the hardware output (0-based)"),
+      task: taskParam,
+    },
+  },
+  withTask(async ({ project, track, channel, to, device }) =>
+    runCli([
+      "track-output",
+      project,
+      "--track",
+      String(track),
+      "--channel",
+      String(channel),
+      ...(to === "device" ? ["--device", String(device ?? 0)] : [`--${to}`]),
+    ]))
+);
+
+server.registerTool(
   "track_volume",
   {
     title: "Set channel volume",

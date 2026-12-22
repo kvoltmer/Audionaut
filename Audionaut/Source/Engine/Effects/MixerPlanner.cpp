@@ -206,6 +206,8 @@ void MixerPlanner::rebuild (bool nothingRenders)
 
     collect (audioTrackContainer->getMasterInserts(), 2, plan->master, *plan, nothingRenders);
 
+    planTrackInputs (*plan);
+
     // the buffers between the stages, sized now so the render thread
     // allocates nothing: what the sends write, what the aux returns are
     if (prepared)
@@ -214,6 +216,8 @@ void MixerPlanner::rebuild (bool nothingRenders)
             plan->sendOutput.setSize (2 * plan->numSendPairs, maxBlockSize);
         if (! plan->auxes.empty())
             plan->auxOutput.setSize (2 * static_cast<int> (plan->auxes.size()), maxBlockSize);
+        if (plan->numTapChannels > 0)
+            plan->tapOutput.setSize (plan->numTapChannels, maxBlockSize);
 
         planLatency (*plan);
     }
@@ -234,6 +238,107 @@ void MixerPlanner::rebuild (bool nothingRenders)
     // onRetiredReleased otherwise)
     if (prepareDeferred && plans->getNumRetired() == 0)
         rebuild (nothingRenders);
+}
+
+void MixerPlanner::planTrackInputs (MixPlan& plan)
+{
+    // the plan's tracks are the model's tracks that have channels, in the
+    // same order: a track id (a position in the model) to its plan entry
+    const auto& tracks = audioTrackContainer->getAudioTracks();
+    std::vector<int> planTrackOf (tracks.size(), -1);
+    for (size_t t = 0; t < plan.tracks.size(); ++t)
+        if (juce::isPositiveAndBelow (plan.tracks[t].id, static_cast<int> (tracks.size())))
+            planTrackOf[static_cast<size_t> (plan.tracks[t].id)] = static_cast<int> (t);
+
+    // what each bus channel asks for: the source's plan track and channel
+    struct Request { int channel = 0; int track = 0; int sourceTrack = 0; int sourceChannel = 0; };
+    std::vector<Request> requests;
+    std::vector<std::vector<int>> sourcesOf (plan.tracks.size());   // per plan track: the plan tracks that feed it
+
+    for (size_t t = 0; t < plan.tracks.size(); ++t)
+    {
+        const auto& track = plan.tracks[t];
+        const auto& channels = tracks[static_cast<size_t> (track.id)]->audioChannelContainer->getObjects();
+        for (auto c = 0; c < track.numChannels && c < static_cast<int> (channels.size()); ++c)
+        {
+            const auto& data = channels[static_cast<size_t> (c)]->data;
+            if (! data.hasTrackInput() || ! juce::isPositiveAndBelow (data.inputTrack, static_cast<int> (tracks.size())))
+                continue;
+            const auto source = planTrackOf[static_cast<size_t> (data.inputTrack)];
+            if (source < 0)
+                continue;
+            const auto isSide = data.inputTrackChannel == AudioChannelData::trackOutputLeft || data.inputTrackChannel == AudioChannelData::trackOutputRight;
+            if (! isSide && ! juce::isPositiveAndBelow (data.inputTrackChannel, plan.tracks[static_cast<size_t> (source)].numChannels))
+                continue;   // a channel the source does not have: silence
+            requests.push_back ({ track.firstChannel + c, static_cast<int> (t), source, data.inputTrackChannel });
+            sourcesOf[t].push_back (source);
+        }
+    }
+
+    if (requests.empty())
+        return;
+
+    // the levels: a track renders one level after the latest track that
+    // feeds it. Settled level by level; what is left when nothing settles
+    // any more feeds itself in a loop (the model refuses those, a project
+    // file edited by hand may still hold one) and takes no track input
+    constexpr auto unsettled = -1;
+    std::vector<int> level (plan.tracks.size(), unsettled);
+    for (auto settledAny = true; settledAny;)
+    {
+        settledAny = false;
+        for (size_t t = 0; t < plan.tracks.size(); ++t)
+        {
+            if (level[t] != unsettled)
+                continue;
+            auto highest = -1;
+            auto ready = true;
+            for (const auto source : sourcesOf[t])
+            {
+                ready = ready && level[static_cast<size_t> (source)] != unsettled;
+                highest = std::max (highest, level[static_cast<size_t> (source)]);
+            }
+            if (ready)
+            {
+                level[t] = highest + 1;
+                settledAny = true;
+            }
+        }
+    }
+
+    for (size_t t = 0; t < plan.tracks.size(); ++t)
+    {
+        plan.tracks[t].level = std::max (0, level[t]);
+        plan.numLevels = std::max (plan.numLevels, plan.tracks[t].level + 1);
+    }
+
+    // the taps: one buffer channel per tapped bus channel, one pair per
+    // tapped track, shared by everything that takes it
+    for (const auto& request : requests)
+    {
+        // in a loop, or fed out of one: no order to render the two in
+        if (level[static_cast<size_t> (request.track)] == unsettled || level[static_cast<size_t> (request.sourceTrack)] == unsettled)
+            continue;
+
+        auto& taker = plan.channels[static_cast<size_t> (request.channel)];
+        auto& source = plan.tracks[static_cast<size_t> (request.sourceTrack)];
+        if (request.sourceChannel >= 0)
+        {
+            auto& tapped = plan.channels[static_cast<size_t> (source.firstChannel + request.sourceChannel)];
+            if (tapped.monoTap < 0)
+                tapped.monoTap = plan.numTapChannels++;
+            taker.inputTap = tapped.monoTap;
+        }
+        else
+        {
+            if (source.stereoTap < 0)
+            {
+                source.stereoTap = plan.numTapChannels;
+                plan.numTapChannels += 2;
+            }
+            taker.inputTap = source.stereoTap + (request.sourceChannel == AudioChannelData::trackOutputRight ? 1 : 0);
+        }
+    }
 }
 
 void MixerPlanner::planLatency (MixPlan& plan)

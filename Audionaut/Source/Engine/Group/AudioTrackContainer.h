@@ -278,6 +278,27 @@ public:
     void commitChannelLayout(std::size_t firstTrack, int previousNumChannels);
 
     /**
+     * @brief Whether feeding a channel of `targetTrack` from `sourceTrack`
+     *        would close a loop: the source is the target itself, or takes
+     *        its own input from it, directly or through other tracks. A
+     *        track renders after the tracks that feed it, so a loop has no
+     *        order to render in.
+     * @param targetTrack The id of the track that would take the input.
+     * @param sourceTrack The id of the track that would feed it.
+     */
+    bool wouldCreateInputCycle(int targetTrack, int sourceTrack) const;
+
+    /**
+     * @brief Rewrites the track inputs after tracks or channels moved or
+     *        went: `map` is given the track and channel an input points at
+     *        and sets where they are now, or returns false when that source
+     *        is gone - the channel then falls back to its hardware input.
+     *        Commits the channels it changed; the caller holds the planner
+     *        batch the layout change opened. Message thread.
+     */
+    void remapTrackInputs(const std::function<bool (int& track, int& channel)>& map);
+
+    /**
      * @brief Checks if any channel in the container is soloed.
      * @return True if any channel is soloed, false otherwise.
      */

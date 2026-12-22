@@ -175,6 +175,9 @@ public:
      */
     int getOutputLatencySamples() const noexcept;
 
+    /// How late a track's signal is where another track takes it as input: after the inserts and the wait for the latest track.
+    int getPreFaderLatencySamples() const noexcept;
+
     /** The longest ring-out the adopted plan's chains add after the last input at the current output (main mix or stems), in seconds (see MixPlan::tailSeconds). */
     double getEffectTailSeconds() const noexcept;
 
@@ -230,6 +233,7 @@ private:
         AudioBlock<float> sendScratch;         ///< one stereo pair per worker slot, for a send's scaled copy
         AudioBlock<float> sendOutput;          ///< the plan's send pairs, the block's length (empty without sends)
         AudioBlock<float> auxOutput;           ///< the plan's aux returns, the block's length (empty without aux buses)
+        AudioBlock<float> tapOutput;           ///< the plan's taps, the block's length (empty when no track takes another as input)
         bool anyAuxSolo = false;               ///< an aux return is soloed: the dry main mix and the other returns are silent
         int numSamples = 0;
         bool stereoMain = false;   ///< bus channels pan into the main mix (a stereo device, no stem export)
@@ -245,6 +249,30 @@ private:
      * ordered longest-first by the measured cost of the previous blocks.
      */
     void buildJobTable (int audioBusChannels) noexcept;
+
+    /**
+     * The order the jobs run in: by level first - a track that takes
+     * another track as input renders after it (the plan's Track::level; 0
+     * without a plan, or for a job the plan does not describe) - and
+     * longest-first by the measured cost of the previous blocks within a
+     * level.
+     */
+    void orderJobs (const MixPlan* plan) noexcept;
+
+    /// The plan's entry for the job's track, nullptr when there is no plan or it describes the track with another channel count (a layout change in flight).
+    static const MixPlan::Track* planTrackOf (const TrackJob& job, const BlockContext& ctx) noexcept;
+
+    /**
+     * What the job's track hands to the tracks that take it as input, into
+     * the plan's tap buffers: each tapped channel after its fader, and the
+     * track's stereo output when a side of it is taken. From the bus
+     * channels before the channel gain, through gains of their own that
+     * know the fader and the mute but not the solo.
+     */
+    void writeTaps (const TrackJob& job, const MixPlan::Track& track, int workerId, const BlockContext& ctx, const AudioBlock<SampleType>& audioBusBlock) noexcept;
+
+    /// The tap gain of a channel: its fader, or silence while it is muted (and not soloed, which overrides a mute as in the mix).
+    void applyTapGain (int channelNumber) noexcept;
 
     /**
      * Groups the active voices by the track job that will render them, so
@@ -324,7 +352,8 @@ private:
 
     TrackJob jobs[MAX_AUDIO_CHANNELS];
     int numJobs = 0;
-    int jobOrder[MAX_AUDIO_CHANNELS] = {};       ///< job indices, heaviest first
+    int jobOrder[MAX_AUDIO_CHANNELS] = {};       ///< job indices: by level, heaviest first within one
+    int jobLevel[MAX_AUDIO_CHANNELS] = {};       ///< by job index: when it runs, after the tracks that feed it
     int channelToJob[MAX_AUDIO_CHANNELS] = {};
     int voiceOrder[MAX_VOICES] = {};             ///< voice indices grouped by job
     int voiceChannel[MAX_VOICES] = {};           ///< each voice's bus channel as bucketVoices read it, -1 = none
@@ -363,6 +392,8 @@ private:
 
     Panner<SampleType> panners[MAX_AUDIO_CHANNELS];
     Gain<SampleType> gains[MAX_AUDIO_CHANNELS];
+    Panner<SampleType> tapPanners[MAX_AUDIO_CHANNELS];   ///< the channels' pan once more, for the stereo output a track hands to the tracks that take it as input
+    Gain<SampleType> tapGains[MAX_AUDIO_CHANNELS];       ///< ... and their gain without the solo, see writeTaps
     Gain<SampleType> dryGain;      ///< the dry main mix: unity, or silence while an aux return is soloed
     Gain<SampleType> masterGain[2];   ///< the main mix's two sides: gain by balance, or silence while muted; set per block from the values below
     float masterGainValue = 1.0f;

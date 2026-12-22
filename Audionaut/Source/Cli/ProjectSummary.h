@@ -16,6 +16,7 @@ class AuxBusContainer;
 struct SendState;
 
 class AudiumEngine;
+class AudioChannelData;
 
 namespace cli {
 
@@ -41,6 +42,17 @@ nlohmann::json describeInserts (const InsertChain& chain);
 
 /** One send as the summary and set-send report it: aux id, level, preFader, mute. */
 nlohmann::json describeSend (int auxId, const SendState& state);
+
+/**
+ * Where a channel strip takes its input from, as the summary and track-input
+ * report it: {"kind":"device","channel":N} (with "default":true when the strip
+ * follows its own number), or {"kind":"track","track":A} with "channel":N or
+ * "side":"left"|"right".
+ */
+nlohmann::json describeChannelInput (const AudioChannelData& data);
+
+/** Where a channel strip goes, as the summary and track-output report it: {"kind":"main"}, {"kind":"internal"} or {"kind":"device","channel":N}. */
+nlohmann::json describeChannelOutput (const AudioChannelData& data);
 
 /** An aux bus as the summary and the aux verbs report it: id, name, gain, pan, mute, solo, inserts. */
 nlohmann::json describeAux (const AuxBus& bus);

@@ -9,6 +9,7 @@
 #include "Cli/Commands/Commands.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Cli/CommandSession.h"
+#include "Cli/ProjectSummary.h"
 
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Group/AudioTrack.h"
@@ -149,6 +150,131 @@ int runTrackPan (const juce::ArgumentList& args, CliContext& context)
         outcome.log = "pan set on track " + juce::String (track->getId());
         outcome.result = { { "track", track->getId() },
                            { "pans", pans } };
+        return exitOk;
+    });
+}
+
+/** A whole number, as the routing verbs take their ids and channels. */
+static bool isWholeNumber (const juce::String& value)
+{
+    return value.isNotEmpty() && value.containsOnly ("0123456789");
+}
+
+/** The channel strip the routing verbs name with --track and --channel; reports the failure itself. */
+static std::shared_ptr<AudioChannel> findRoutedChannel (AudioTrackContainer& tracks, const juce::String& trackValue,
+                                                        const juce::String& channelValue, CliContext& context, int& exitCode)
+{
+    auto track = findTrackById (tracks, trackValue.getIntValue());
+    if (track == nullptr) {
+        exitCode = context.fail (exitFailure, "track_not_found", "no track with id " + trackValue.toStdString());
+        return nullptr;
+    }
+
+    auto channel = track->getChannel (channelValue.getIntValue());
+    if (channel == nullptr) {
+        const auto numChannels = track->getNumAudioTrackChannels();
+        exitCode = numChannels == 0 ? context.fail (exitFailure, "no_channels", "track " + trackValue.toStdString() + " has no audio channels")
+                                    : context.fail (exitUsage, "usage", "--channel must be 0.." + std::to_string (numChannels - 1));
+    }
+    return channel;
+}
+
+int runTrackInput (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    const auto trackValue = takeOptionValue (working, "--track");
+    const auto channelValue = takeOptionValue (working, "--channel");
+    const auto fromTrackValue = takeOptionValue (working, "--from-track");
+    const auto fromChannelValue = takeOptionValue (working, "--from-channel");
+    const auto deviceValue = takeOptionValue (working, "--device");
+    const auto left = working.removeOptionIfFound ("--left");
+    const auto right = working.removeOptionIfFound ("--right");
+    const auto useDefault = working.removeOptionIfFound ("--default");
+
+    if (! isWholeNumber (trackValue) || ! isWholeNumber (channelValue))
+        return context.fail (exitUsage, "usage", "track-input requires --track <id> and --channel <0-based channel>");
+
+    const auto fromTrack = fromTrackValue.isNotEmpty();
+    if ((fromTrack ? 1 : 0) + (deviceValue.isNotEmpty() ? 1 : 0) + (useDefault ? 1 : 0) != 1)
+        return context.fail (exitUsage, "usage", "track-input takes one of --from-track <id>, --device <input> or --default");
+
+    const auto numSides = (fromChannelValue.isNotEmpty() ? 1 : 0) + (left ? 1 : 0) + (right ? 1 : 0);
+    if (fromTrack && (! isWholeNumber (fromTrackValue) || numSides != 1 || (fromChannelValue.isNotEmpty() && ! isWholeNumber (fromChannelValue))))
+        return context.fail (exitUsage, "usage", "--from-track <id> takes one of --from-channel <0-based channel>, --left or --right");
+    if (! fromTrack && numSides != 0)
+        return context.fail (exitUsage, "usage", "--from-channel, --left and --right belong to --from-track");
+    if (deviceValue.isNotEmpty() && ! isWholeNumber (deviceValue))
+        return context.fail (exitUsage, "usage", "--device must be a 0-based hardware input");
+
+    return runProjectEdit (working, context, "track-input", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto& trackContainer = *session->getAudioTrackContainer();
+        auto exitCode = exitOk;
+        auto channel = findRoutedChannel (trackContainer, trackValue, channelValue, context, exitCode);
+        if (channel == nullptr)
+            return exitCode;
+
+        if (fromTrack) {
+            const auto sourceId = fromTrackValue.getIntValue();
+            const auto source = findTrackById (trackContainer, sourceId);
+            if (source == nullptr)
+                return context.fail (exitFailure, "track_not_found", "no track with id " + fromTrackValue.toStdString());
+            if (trackContainer.wouldCreateInputCycle (trackValue.getIntValue(), sourceId))
+                return context.fail (exitFailure, "input_loop",
+                                     sourceId == trackValue.getIntValue() ? "a track cannot take itself as its input"
+                                                                          : "track " + fromTrackValue.toStdString() + " takes its own input from track "
+                                                                                + trackValue.toStdString() + ": the two would feed each other");
+
+            const auto sourceChannel = left ? AudioChannelData::trackOutputLeft
+                                     : right ? AudioChannelData::trackOutputRight
+                                             : fromChannelValue.getIntValue();
+            if (! channel->setInputTrack (sourceId, sourceChannel))
+                return context.fail (exitUsage, "usage",
+                                     "--from-channel must be 0.." + std::to_string (source->getNumAudioTrackChannels() - 1));
+        }
+        else {
+            channel->setInputChannel (useDefault ? -1 : deviceValue.getIntValue());
+        }
+
+        outcome.log = "input set on track " + trackValue + ", channel " + channelValue;
+        outcome.result = { { "track", trackValue.getIntValue() },
+                           { "channel", channelValue.getIntValue() },
+                           { "input", describeChannelInput (channel->data) } };
+        return exitOk;
+    });
+}
+
+int runTrackOutput (const juce::ArgumentList& args, CliContext& context)
+{
+    auto working = args;
+    const auto trackValue = takeOptionValue (working, "--track");
+    const auto channelValue = takeOptionValue (working, "--channel");
+    const auto deviceValue = takeOptionValue (working, "--device");
+    const auto toMain = working.removeOptionIfFound ("--main");
+    const auto internal = working.removeOptionIfFound ("--internal");
+
+    if (! isWholeNumber (trackValue) || ! isWholeNumber (channelValue))
+        return context.fail (exitUsage, "usage", "track-output requires --track <id> and --channel <0-based channel>");
+    if ((toMain ? 1 : 0) + (internal ? 1 : 0) + (deviceValue.isNotEmpty() ? 1 : 0) != 1)
+        return context.fail (exitUsage, "usage", "track-output takes one of --main, --internal or --device <output>");
+    if (deviceValue.isNotEmpty() && ! isWholeNumber (deviceValue))
+        return context.fail (exitUsage, "usage", "--device must be a 0-based hardware output");
+
+    return runProjectEdit (working, context, "track-output", [&] (ProjectSession& session, EditOutcome& outcome)
+    {
+        auto exitCode = exitOk;
+        auto channel = findRoutedChannel (*session->getAudioTrackContainer(), trackValue, channelValue, context, exitCode);
+        if (channel == nullptr)
+            return exitCode;
+
+        channel->setOutputChannel (toMain ? AudioChannelData::mainOutput
+                                 : internal ? AudioChannelData::internalOnly
+                                            : deviceValue.getIntValue());
+
+        outcome.log = "output set on track " + trackValue + ", channel " + channelValue;
+        outcome.result = { { "track", trackValue.getIntValue() },
+                           { "channel", channelValue.getIntValue() },
+                           { "output", describeChannelOutput (channel->data) } };
         return exitOk;
     });
 }

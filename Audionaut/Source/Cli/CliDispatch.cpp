@@ -286,6 +286,28 @@ const std::vector<CliCommandSpec>& getCliCommands()
           "at -1 and 1. Playback and export both follow it.",
           runTrackPan },
 
+        { "track-input",
+          "track-input <project.audium> --track N --channel C (--from-track A (--from-channel K | --left | --right) "
+          "| --device I | --default) [--json]",
+          "Sets what a channel strip monitors and records: a hardware input or another track.",
+          "Sets the input of channel C (0-based) of track N - the input menu of the channel strip. "
+          "--from-track A feeds it from another track: one of its channels with --from-channel K (after "
+          "A's inserts and its fader, before its pan), or a side of its stereo output with --left or "
+          "--right. Recording the strip then prints what A plays, effects included, at the same place "
+          "on the timeline. A's mute silences it, a solo does not; set A's output to internal "
+          "(track-output) to keep it out of the mix meanwhile. A track cannot take a track it feeds. "
+          "--device I picks hardware input I (0-based), --default the input with the strip's own number.",
+          runTrackInput },
+
+        { "track-output",
+          "track-output <project.audium> --track N --channel C (--main | --internal | --device O) [--json]",
+          "Sets where a channel strip goes: the main mix, a hardware output, or nowhere but the tracks that record it.",
+          "Sets the output of channel C (0-based) of track N - the output menu of the channel strip. "
+          "--main is the main mix, --device O the hardware output O (0-based, after the fader, without "
+          "the pan), --internal neither: the strip is then heard only by the tracks that take it as "
+          "their input (track-input), and its sends still run.",
+          runTrackOutput },
+
         { "track-volume",
           "track-volume <project.audium> [--track N] [--channel C] --gain G [--db] [--relative] [--json]",
           "Sets the volume of channel strips (one track's, or all).",
