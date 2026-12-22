@@ -88,7 +88,12 @@ public:
     void pageLeft();
     void pageRight();
     
-    juce::Point<int> autoScroll(const juce::MouseEvent& e);
+    /** @brief Scrolls the arrangement while the mouse of a drag is near an
+     *         edge of the view.
+     *  @param horizontalOnly Leaves the vertical position alone, for a drag
+     *         that only moves along the timeline.
+     *  @return How far the content moved under the view. */
+    juce::Point<int> autoScroll(const juce::MouseEvent& e, bool horizontalOnly = false);
     
     juce::Viewport* getViewPort() const { return viewPort; }
  

@@ -279,9 +279,11 @@ void ZoomHandler::pageRight()
     setVisibleRange(newRange);
 }
 
-juce::Point<int> ZoomHandler::autoScroll(const juce::MouseEvent& e)
+juce::Point<int> ZoomHandler::autoScroll(const juce::MouseEvent& e, bool horizontalOnly)
 {
     auto pos = e.getEventRelativeTo(getViewPort()).getPosition();
+    if (horizontalOnly)
+        pos.setY(getViewPort()->getHeight() / 2);   // away from both edges
     auto oldPoint = getViewPort()->getViewedComponent()->getBounds().getTopLeft();
     if (getViewPort()->autoScroll(pos.getX(), pos.getY(), 30, 20)) {
         auto newPoint = getViewPort()->getViewedComponent()->getBounds().getTopLeft();
