@@ -174,3 +174,63 @@ TEST_CASE ("thumbnail draw cache: many clips of one file don't evict each other"
         CHECK (canvas.hasInk());
     }
 }
+
+// The playhead moving over a clip repaints only the narrow strip it left, so
+// a row is drawn through a clip region far smaller than its area. The strip
+// has to come out as the same columns of the full drawing: drawn as a shape
+// of its own - down to the centre line at both of its ends - it leaves a
+// notch in the waveform wherever the playhead has been.
+TEST_CASE ("thumbnail draw: a strip repainted alone matches the full drawing", "[thumbnail][cache]")
+{
+    TestEngine engine;
+    const auto buffer = noise();
+    auto thumbnail = storedPointsThumbnail (engine, buffer);
+    const double range = 0.2;
+
+    const auto draw = [&] (Canvas& canvas, audium::AudioThumbnail::DrawCache& cache)
+    {
+        canvas.g.setColour (juce::Colours::white);
+        thumbnail->drawChannel (canvas.g, canvas.area, 0.0, range, 0, 1.0f, nullptr, cache);
+    };
+
+    Canvas full;
+    audium::AudioThumbnail::DrawCache fullCache;
+    draw (full, fullCache);
+
+    Canvas partial;
+    audium::AudioThumbnail::DrawCache partialCache;
+    draw (partial, partialCache);
+
+    // the strips a playhead leaves on its way, each cleared and drawn again
+    for (const auto strip : { juce::Rectangle<int> { 30, 0, 3, 40 },
+                              juce::Rectangle<int> { 33, 0, 3, 40 },
+                              juce::Rectangle<int> { 60, 0, 1, 40 },
+                              juce::Rectangle<int> { 0, 0, 2, 40 },
+                              juce::Rectangle<int> { 98, 0, 2, 40 } })
+    {
+        juce::Graphics::ScopedSaveState state (partial.g);
+        partial.g.reduceClipRegion (strip);
+        partial.image.clear (strip);
+        draw (partial, partialCache);
+    }
+
+    CHECK (partialCache.getNumRefills() == 1);
+
+    // the rasteriser's rounding at an anti-aliased edge depends on the clip
+    // region, by one step of 255; a notch is a column of full differences
+    const auto differs = [] (juce::Colour a, juce::Colour b)
+    {
+        constexpr int tolerance = 2;
+        return std::abs (a.getAlpha() - b.getAlpha()) > tolerance
+            || std::abs (a.getRed()   - b.getRed())   > tolerance
+            || std::abs (a.getGreen() - b.getGreen()) > tolerance
+            || std::abs (a.getBlue()  - b.getBlue())  > tolerance;
+    };
+
+    int differing = 0;
+    for (int y = 0; y < full.image.getHeight(); ++y)
+        for (int x = 0; x < full.image.getWidth(); ++x)
+            if (differs (full.image.getPixelAt (x, y), partial.image.getPixelAt (x, y)))
+                ++differing;
+    CHECK (differing == 0);
+}

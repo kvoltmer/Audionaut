@@ -11,6 +11,7 @@
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Undo/UndoableContainerAction.h"
 #include "Interface/Components/MixerPanel/MixerContext.h"
+#include "Interface/Accessibility/AccessibleTitles.h"
 #include "Engine/Undo/UndoableEdit.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Playback/AudioBusInterface.h"
@@ -192,6 +193,13 @@ void ChannelComponent::refreshComponent(std::shared_ptr<audium::AudioTrack> audi
 {
     audioTrack = audioTrack_;
     rowNumber = rowNumber_;
+
+    // the keys show a dot and one letter each: a screen reader gets what they do, and for which channel
+    namespace titles = audium::accessibleTitles;
+    titles::set (recordButton,  titles::forChannelControl (titles::recordEnable(), *audioTrack, rowNumber));
+    titles::set (monitorButton, titles::forChannelControl (titles::inputMonitor(), *audioTrack, rowNumber));
+    titles::set (soloButton,    titles::forChannelControl (titles::solo(), *audioTrack, rowNumber));
+    titles::set (muteButton,    titles::forChannelControl (titles::mute(), *audioTrack, rowNumber));
     
     auto channelData = audioTrack->getChannelData(rowNumber);
     
@@ -276,12 +284,16 @@ void ChannelComponent::mouseDown (const juce::MouseEvent& e)
     }
     
     /// pass on mouse events. unless row is not selected
+    // the list may refresh its rows under this call and delete this component, when the channel is
+    // already gone from the track but the list has not caught up yet
+    const auto track = audioTrack;
+    const Component::SafePointer<ChannelComponent> safeThis (this);
     getParentComponent()->mouseDown(e);
-    
-    if (e.mods.isPopupMenu()) {
+
+    if (safeThis != nullptr && e.mods.isPopupMenu()) {
     
         PopupMenu m;
-        m.addItem (TRANS ("Copy selected channel(s) to new track"), [safeThis = Component::SafePointer<ChannelComponent> (this)]
+        m.addItem (TRANS ("Copy selected channel(s) to new track"), [safeThis]
         {
             if (safeThis == nullptr)
                 return;
@@ -297,7 +309,7 @@ void ChannelComponent::mouseDown (const juce::MouseEvent& e)
     
     // updateAll, as a track header click: selecting a channel deselected the track, and the right panel's
     // selected-track header and the mixer follow that, not only this view and the arrangement
-    audioTrack->getAudioTrackContainer().sendActionMessage(audium::updateAll);
+    track->getAudioTrackContainer().sendActionMessage(audium::updateAll);
 }
 
 void ChannelComponent::mouseUp (const juce::MouseEvent& e)

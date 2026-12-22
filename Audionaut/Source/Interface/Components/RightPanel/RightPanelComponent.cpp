@@ -12,6 +12,7 @@
 #include "Interface/Components/RightPanel/PlayListContainerComponent.h"
 #include "Interface/Components/RightPanel/RegionComponent.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 #ifndef AUDIONAUT_HEADLESS
  #include "Application/AudiumApplication.h"
  #include "Util/Preferences.h"
@@ -20,6 +21,8 @@
 RightPanelComponent::RightPanelComponent(std::shared_ptr<audium::AudiumEngine> audiumEngine) :
     audiumEngine(audiumEngine)
 {
+    audium::keyboardFocus::makeFocusPanel (*this, 5, TRANS ("Playlists and regions"));
+
     playListContainerComponent.reset(new PlayListContainerComponent(audiumEngine));
     regionComponent.reset(new RegionComponent(audiumEngine));
 

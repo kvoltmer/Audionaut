@@ -6,7 +6,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "Interface/Controls/ClipExportMenu.h"
+#include "Interface/Controls/ClipContextMenu.h"
 #include "Engine/PlayList/PlayListLayout.h"
 
 class PlayListTableListBoxModel;
@@ -29,6 +29,9 @@ public:
     }
     
     void paint(juce::Graphics& g) override;
+
+    /// The row's own component is what the mouse lands on: it says what the row shows, as the table does for the row.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
     
     void mouseDrag(const juce::MouseEvent& e) override;
     
@@ -149,6 +152,6 @@ private:
     std::optional<double> progress;
     std::optional<double> progressAtTransport() const;
     
-    ClipExportMenu exportMenu;
+    ClipContextMenu contextMenu;
 
 };

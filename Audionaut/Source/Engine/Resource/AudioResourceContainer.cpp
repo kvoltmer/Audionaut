@@ -112,7 +112,7 @@ bool AudioResourceContainer::createTemporaryProjectDirectory(bool reset)
 bool AudioResourceContainer::isAudioFileCurrentlyLoaded(const juce::File audioFile) const
 {
     for (auto& iter : audioResources) {
-        if (iter.second->getUrl().getLocalFile() == audioFile) {
+        if (iter.second->getLocalFile() == audioFile) {
             return true;
         }
     }
@@ -157,9 +157,14 @@ void AudioResourceContainer::changeAudioFilePaths(const juce::File newPath)
 {
     for (auto &itr : audioResources) {
         auto resource = itr.second;
+        // the placeholder of a recording names no file yet
+        if (! resource->getUrl().isLocalFile())
+            continue;
+
         auto fileName = resource->getUrl().getLocalFile().getFileName();
         auto newFile = File(newPath.getFullPathName() + File::getSeparatorString() + fileName);
-        jassert(newFile.existsAsFile());
+        // a missing file was not there to be copied; it is expected in the new place now
+        jassert(newFile.existsAsFile() || resource->isMissing());
         resource->setUrl(URL(newFile));
     }
 }
@@ -286,7 +291,8 @@ std::shared_ptr<AudioResource> AudioResourceContainer::addAudioResource (juce::U
                                                                          std::shared_ptr<AudioTrack> track,
                                                                          std::shared_ptr<ResourceGroup> resourceGroup,
                                                                          int destChannel,
-                                                                         int sourceChannel)
+                                                                         int sourceChannel,
+                                                                         bool missing)
 {
     jassert(track != nullptr);
     jassert(resourceGroup != nullptr);
@@ -299,11 +305,14 @@ std::shared_ptr<AudioResource> AudioResourceContainer::addAudioResource (juce::U
                                                          destChannel,
                                                          sourceChannel);
     if (audioResource != nullptr) {
+        jassert(! missing || audioFormatReader == nullptr);
+        audioResource->setMissing(missing && audioFormatReader == nullptr);
         audioResources.push_back({track, audioResource});
 
         // Kick off background analysis of the new file. Recording placeholders
-        // (no reader yet) are analysed later, once recording finishes.
-        if (analysisWorker != nullptr && ! audioResource->isRecording())
+        // (no reader yet) are analysed later, once recording finishes; a
+        // missing file has nothing to analyse.
+        if (analysisWorker != nullptr && audioFormatReader != nullptr)
             analysisWorker->enqueue(juce::File(audioResource->getFullPathName()));
 
         return audioResource;
@@ -360,6 +369,20 @@ void AudioResourceContainer::cancelAnalysisIfUnloaded(const juce::File& audioFil
     // nothing loaded uses it anymore.
     if (analysisWorker != nullptr && ! isAudioFileCurrentlyLoaded(audioFile))
         analysisWorker->cancel(audioFile);
+}
+
+std::vector<juce::File> AudioResourceContainer::getMissingAudioFiles() const
+{
+    std::vector<juce::File> files;
+    for (const auto& entry : audioResources) {
+        if (! entry.second->isMissing())
+            continue;
+
+        const auto file = entry.second->getLocalFile();
+        if (std::find(files.begin(), files.end(), file) == files.end())
+            files.push_back(file);
+    }
+    return files;
 }
 
 int AudioResourceContainer::getNumAudioResources() const
@@ -434,15 +457,18 @@ void AudioResourceContainer::trashRedundantFiles(const std::vector<juce::File>& 
     // remove-channel verbs promise that the audio files stay in the
     // package). Cleaning up is a GUI decision, taken through the GUI's
     // prompter.
+    // file names only: a path can wrap in the dialog, and short lines let
+    // more files fit
+    const size_t maxListedFiles = 20;
+
     String redundantFilesString;
     for (size_t i = 0; i < redundantFiles.size(); i++) {
-        redundantFilesString += redundantFiles[i].getFullPathName() + "\n";
-
-        // don't display more than 10 Files
-        if (i > 10) {
-            redundantFilesString += "etc...";
+        if (i == maxListedFiles) {
+            redundantFilesString += "etc...\n";
             break;
         }
+
+        redundantFilesString += redundantFiles[i].getFileName() + "\n";
     }
 
     const auto confirmed = userPrompter->confirm("Redundant files found. Move files to trash?",

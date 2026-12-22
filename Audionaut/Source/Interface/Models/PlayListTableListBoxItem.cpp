@@ -16,8 +16,19 @@
 #include "Interface/Components/MiddlePanel/ArrangementView/PlayListDropPreview.h"
 #include "Interface/Controls/RegionLabel.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/AccessibleControls.h"
+#include "Interface/Models/RowNames.h"
 
 using namespace juce;
+
+std::unique_ptr<juce::AccessibilityHandler> PlayListTableListBoxItem::createAccessibilityHandler()
+{
+    return audium::accessibleControls::makeText (*this, [this]
+    {
+        return audium::rowNames::forPlayListRow (*playListModel->getAudioTrack()->getPlayListContainer(),
+                                                 playListModel->getRow (rowNumber));
+    });
+}
 
 bool PlayListTableListBoxItem::isInterestedInDragSource (const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
 {
@@ -338,7 +349,7 @@ void PlayListTableListBoxItem::mouseDown (const juce::MouseEvent& e)
     }
 
     if (e.mods.isPopupMenu())
-        exportMenu.show (*this, getPlayListModel()->getAudiumEngine(), [this] { return getPlayListItem(); });
+        contextMenu.show (*this, getPlayListModel()->getAudiumEngine(), [this] { return getPlayListItem(); });
 
     auto container = track->getPlayListContainer();
 

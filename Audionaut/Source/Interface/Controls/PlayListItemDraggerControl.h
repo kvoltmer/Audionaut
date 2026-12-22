@@ -9,7 +9,7 @@
 
 #include "Engine/PlayList/PlayListItem.h"
 #include "Engine/PlayList/PlayListContainer.h"
-#include "Interface/Controls/ClipExportMenu.h"
+#include "Interface/Controls/ClipContextMenu.h"
 #include "Engine/Analysis/AnalysisProvider.h"
 
 class PlayListItemDraggerControl : public DraggerControl,
@@ -101,6 +101,18 @@ public:
         return playListItem->getRegion()->getName();
     }
 
+    /// "Clip Verse, 12 seconds, bar 7 beat 1": the region's name and where the clip starts.
+    juce::String getSpokenName() const override
+    {
+        if (playListItem == nullptr || playListItem->getRegion() == nullptr)
+            return TRANS ("Clip");
+
+        auto name = TRANS ("Clip") + " " + getLabelString();
+        if (auto tempoProvider = playListContainer->getTempoProvider())
+            name += ", " + tempoProvider->positionToSpokenString (playListItem->getAbsolutePositionRange (audium::clocks).getStart());
+        return name;
+    }
+
     const juce::String getLabelSuffix() const override;
 
     const juce::Colour getLabelColour() const override
@@ -185,7 +197,7 @@ private:
 
     std::shared_ptr<audium::PlayListContainer> playListContainer;
     std::shared_ptr<audium::PlayListItem> playListItem;
-    ClipExportMenu exportMenu;
+    ClipContextMenu contextMenu;
 
     // the fades of every clip on the dragged clips' playlists at drag start
     std::vector<std::pair<std::weak_ptr<audium::PlayListItem>, json>> dragStartDynamics;

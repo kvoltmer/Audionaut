@@ -22,8 +22,13 @@
  * and disk reads. Stored immediately, like the other tabs, and applied to
  * the running device at once; the static reader hands the stored value to
  * the engine at startup.
+ *
+ * Below it, read-only, the latency compensation of the mix as it runs: how
+ * many samples the effect chains hold the output back, followed while the
+ * tab is showing.
  */
-class ProcessingSettingsComponent : public juce::Component
+class ProcessingSettingsComponent : public juce::Component,
+                                    private juce::Timer
 {
 public:
     ProcessingSettingsComponent (std::shared_ptr<audium::AudiumEngine> engine_, audium::Preferences& preferences_) :
@@ -35,6 +40,7 @@ public:
         addAndMakeVisible (threadsLabel.get());
 
         threadsBox = std::make_unique<juce::ComboBox>();
+        threadsBox->setTitle (TRANS ("Processing threads"));
         threadsBox->addItem (TRANS ("Default") + " (" + juce::String (audium::RenderThreadPool::defaultNumWorkers() + 1) + ")", defaultItemId);
         for (auto threads = 1; threads <= maxThreads(); ++threads)
             threadsBox->addItem (juce::String (threads), threadsItemId (threads));
@@ -49,6 +55,23 @@ public:
         threadsHint->setAlpha (0.6f);
         threadsHint->setMinimumHorizontalScale (1.0f);
         addAndMakeVisible (threadsHint.get());
+
+        latencyLabel = std::make_unique<juce::Label> (juce::String{}, TRANS ("Latency compensation"));
+        addAndMakeVisible (latencyLabel.get());
+
+        latencyValue = std::make_unique<juce::Label>();
+        latencyValue->setTitle (TRANS ("Latency compensation"));
+        addAndMakeVisible (latencyValue.get());
+
+        latencyHint = std::make_unique<juce::Label> (juce::String{},
+                                                     TRANS ("How much later the mix leaves the engine because of effects that need time to work.\n"
+                                                            "Every track waits for the slowest chain, so they all stay aligned."));
+        latencyHint->setFont (juce::FontOptions (AudiumLookAndFeel::defaultFontSize));
+        latencyHint->setAlpha (0.6f);
+        latencyHint->setMinimumHorizontalScale (1.0f);
+        addAndMakeVisible (latencyHint.get());
+
+        updateLatency();
 
         setSize (500, 200);
     }
@@ -72,6 +95,16 @@ public:
     {
         const auto workers = readNumRenderThreads (preferences);
         threadsBox->setSelectedId (workers < 0 ? defaultItemId : threadsItemId (workers + 1), juce::dontSendNotification);
+
+        // the dialog is about to open: no callback tells a tab page that its
+        // window came up, so the timer starts here and waits for it
+        followLatency();
+    }
+
+    void visibilityChanged() override
+    {
+        if (isVisible())
+            followLatency();
     }
 
     void paint (juce::Graphics& g) override
@@ -89,9 +122,17 @@ public:
         threadsBox->setBounds (row.removeFromLeft (120));
         r.removeFromTop (6);
         threadsHint->setBounds (r.removeFromTop (3 * h));
+
+        r.removeFromTop (10);
+        row = r.removeFromTop (h);
+        latencyLabel->setBounds (row.removeFromLeft (labelWidth));
+        latencyValue->setBounds (row);
+        r.removeFromTop (6);
+        latencyHint->setBounds (r.removeFromTop (2 * h));
     }
 
 private:
+    static constexpr int latencyRefreshHz = 5;
     static constexpr int defaultItemId = 1;
     static int threadsItemId (int threads) { return threads + 1; }
     /// The most threads offered: one per physical core, at most the pool's limit (a persisted higher value is clamped on read).
@@ -110,12 +151,52 @@ private:
             device->restartRenderThreads();
     }
 
+    void timerCallback() override
+    {
+        // runs from the dialog's opening or the tab's selection until the page
+        // was on screen and is not any more (another tab, the dialog closed)
+        if (isShowing())
+        {
+            wasShowing = true;
+            updateLatency();
+        }
+        else if (wasShowing)
+        {
+            stopTimer();
+        }
+    }
+
+    void followLatency()
+    {
+        wasShowing = false;
+        updateLatency();
+        startTimerHz (latencyRefreshHz);
+    }
+
+    /// The running mix's compensation in samples, and in milliseconds while a device says at which rate.
+    void updateLatency()
+    {
+        const auto samples = engine->getAudioBusInterface()->getOutputLatencySamples();
+        auto text = samples == 1 ? TRANS ("1 sample") : TRANS ("NUM samples").replace ("NUM", juce::String (samples));
+
+        auto* device = engine->getAudioDeviceManager()->getCurrentAudioDevice();
+        const auto sampleRate = device != nullptr ? device->getCurrentSampleRate() : 0.0;
+        if (samples > 0 && sampleRate > 0.0)
+            text << " (" << juce::String (1000.0 * samples / sampleRate, 1) << " ms)";
+
+        latencyValue->setText (text, juce::dontSendNotification);
+    }
+
     std::shared_ptr<audium::AudiumEngine> engine;
     audium::Preferences& preferences;
 
     std::unique_ptr<juce::Label> threadsLabel;
     std::unique_ptr<juce::ComboBox> threadsBox;
     std::unique_ptr<juce::Label> threadsHint;
+    std::unique_ptr<juce::Label> latencyLabel;
+    std::unique_ptr<juce::Label> latencyValue;
+    std::unique_ptr<juce::Label> latencyHint;
+    bool wasShowing = false;   ///< the page was on screen since the timer started
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProcessingSettingsComponent)
 };

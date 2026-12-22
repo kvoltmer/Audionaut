@@ -33,6 +33,7 @@ public:
         addAndMakeVisible (threadsLabel.get());
 
         threadsBox = std::make_unique<juce::ComboBox>();
+        threadsBox->setTitle (TRANS ("Threads"));
         for (auto n = 1; n <= maxThreads(); ++n)
             threadsBox->addItem (juce::String (n), n);
         threadsBox->onChange = [this] { applyAndStore(); };

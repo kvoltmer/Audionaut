@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 #include "Interface/Widgets/audium_ListBox.h"
 #include "Interface/Models/PlayListItemListBoxModel.h"
+#include "Interface/Controls/ClipContextMenu.h"
 
 #include "Engine/AudiumEngine.h"
 #include "Engine/PlayList/PlayListContainer.h"
@@ -65,6 +66,8 @@ public:
 
     void mouseEnter (const MouseEvent& e) override;
     void mouseExit (const MouseEvent& e) override;
+    /// A right click on the waveform rows of a clip with a missing file opens the clip's menu, as its header does.
+    void mouseDown (const MouseEvent& e) override;
 
     // Follows the parent ItemComponent (the clip rect) so the lane-parented
     // fade handles track zoom/scroll relayouts and live dragger drags.
@@ -87,6 +90,7 @@ private:
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
     std::shared_ptr<audium::AudioTrack>     audioTrack;
     std::shared_ptr<audium::PlayListItem>   playListItem;
+    ClipContextMenu contextMenu;
     std::shared_ptr<RegionSelector> regionSelector;
 
     std::unique_ptr<audium::ListBox> playListItemListBox;

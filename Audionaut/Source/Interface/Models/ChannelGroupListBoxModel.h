@@ -58,6 +58,9 @@ public:
                 return component;
             }
         }
+
+        // no such row any more: the list box has handed over the old component, so it goes here
+        delete existingComponentToUpdate;
         return nullptr;
     }
 

@@ -36,11 +36,14 @@ public:
     void setPanelStates (bool rightPanelShown);
 
 private:
+    /// Makes the tempo edit that started at tempoBefore one undo step.
+    void commitTempoEdit (double tempoBefore);
         
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
 
     std::unique_ptr<juce::TextButton> linkButton;
     std::unique_ptr<juce::Slider> tempoSlider;
+    std::optional<double> tempoAtDragStart; ///< set while the tempo is being dragged
     std::unique_ptr<juce::Slider> barsSlider;
     std::unique_ptr<juce::Slider> beatsSlider;
     std::unique_ptr<juce::Slider> clicksSlider;
@@ -48,6 +51,9 @@ private:
     int lastBeatsValue = 0;
     int lastBarsValue = 0;
     int lastClicksValue = 0;
+
+    /// The position number that is being dragged (or turned by the wheel), nullptr otherwise.
+    juce::Slider* draggedPositionSlider = nullptr;
     
     std::unique_ptr<juce::DrawableButton> playButton;
     std::unique_ptr<juce::DrawableButton> stopButton;

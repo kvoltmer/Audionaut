@@ -7,6 +7,8 @@
 
 #include "Interface/ColourIds.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/AccessibleControls.h"
+#include "Interface/Models/RowNames.h"
 
 using namespace audium;
 using namespace MixerLayout;
@@ -37,13 +39,26 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (e.mods.isPopupMenu())
-            return;
+        if (! e.mods.isPopupMenu())
+            select (e.mods);
+    }
 
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return audium::accessibleControls::makeButton (*this, {
+            [this] { return audium::rowNames::forTrack (*owner.track); },
+            [this] { select ({}); },
+            {},
+            [] { return TRANS ("Selects the track"); },
+            [this] { return owner.track->isSelected(); } });
+    }
+
+    void select (const juce::ModifierKeys& mods)
+    {
         auto& audioTrack = *owner.track;
-        if (! e.mods.isAnyModifierKeyDown() && ! audioTrack.isSelected())
+        if (! mods.isAnyModifierKeyDown() && ! audioTrack.isSelected())
             audioTrack.getSelectionManager()->deselectAll();
-        audioTrack.setSelected (e.mods.isCommandDown() ? ! audioTrack.isSelected() : true);
+        audioTrack.setSelected (mods.isCommandDown() ? ! audioTrack.isSelected() : true);
 
         // updateAll: the arrangement rows, the channel view and the right panel's selected-track header follow
         owner.context.container().sendActionMessage (audium::updateAll);

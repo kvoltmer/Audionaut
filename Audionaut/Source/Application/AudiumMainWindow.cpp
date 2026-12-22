@@ -13,6 +13,7 @@
 #include "Engine/ActionMessages.h"
 #include "Engine/Selection/SelectionManager.h"
 #include "Engine/PlayList/PlayListItem.h"
+#include "Engine/PlayList/ZeroCrossingSnap.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Undo/UndoableEdit.h"
@@ -28,6 +29,7 @@
 #include "Engine/Separation/DemucsConfig.h"
 #include "Interface/Dialogs/AnalysisSettingsComponent.h"
 #include "Interface/Handlers/SnapToGridHandler.h"
+#include "Interface/Components/MixerPanel/MixerContext.h"
 
 using namespace audium;
 
@@ -98,6 +100,13 @@ AudiumMainWindow::AudiumMainWindow (juce::String name, std::shared_ptr<audium::A
     
     registerAllAppCommands();
     updateAppKeyMappings();
+
+#if ! JUCE_MAC
+    // a tap of Alt opens the menu bar - see modifierKeysChanged()
+    addKeyListener (&altTapSpoiler);
+    Desktop::getInstance().addGlobalMouseListener (&altTapSpoiler);
+    Desktop::getInstance().addFocusChangeListener (&focusedKeySpoiler);
+#endif
     
     
 #if JUCE_IOS || JUCE_ANDROID
@@ -127,8 +136,39 @@ AudiumMainWindow::~AudiumMainWindow()
 {
     AudiumApplication::getPreferences().setValue (PreferenceKeys::mainWindowState, getWindowStateAsString().toStdString());
 #if ! JUCE_MAC
+    Desktop::getInstance().removeFocusChangeListener (&focusedKeySpoiler);
+    focusedKeySpoiler.listenAt (nullptr);
+    Desktop::getInstance().removeGlobalMouseListener (&altTapSpoiler);
+    removeKeyListener (&altTapSpoiler);
     setMenuBar (nullptr);
 #endif
+}
+
+bool AudiumMainWindow::keyPressed (const KeyPress& key)
+{
+    // a Tab no control used comes by here before JUCE moves the focus on - which it cannot from the window itself
+    const auto mods = key.getModifiers();
+    if (key.isKeyCode (KeyPress::tabKey) && ! mods.isCommandDown() && ! mods.isCtrlDown() && ! mods.isAltDown()
+        && mainComponent != nullptr && mainComponent->tabPressed (! mods.isShiftDown()))
+        return true;
+
+    return DocumentWindow::keyPressed (key);
+}
+
+void AudiumMainWindow::modifierKeysChanged (const ModifierKeys& modifiers)
+{
+#if ! JUCE_MAC
+    if (altKeyTap.modifiersChanged (modifiers))
+        openMenuBar();
+#else
+    ignoreUnused (modifiers);
+#endif
+}
+
+void AudiumMainWindow::openMenuBar()
+{
+    if (auto* bar = dynamic_cast<MenuBarComponent*> (getMenuBarComponent()))
+        bar->showMenu (0);
 }
 
 void AudiumMainWindow::closeButtonPressed()
@@ -161,10 +201,42 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress (' ', none, 0) }, {}, {}, {},
           [this] {
               if (auto scheduler = getEngine()->getPlayListScheduler()) {
-                  scheduler->isPlaying() ? scheduler->stopPlaying() : scheduler->startPlaying();
+                  if (scheduler->isPlaying())
+                      scheduler->stopPlaying();
+                  else
+                      scheduler->startTransport();
               }
               mainComponent->updateUI();
           } },
+        { CommandIDs::recordArm, "Record", "Arms recording: the next play records on the record-enabled tracks", CommandCategories::transport,
+          { KeyPress ('r', none, 0) },
+          {}, [this] { return getEngine()->getPlayListScheduler()->isRecordingArmed(); }, {},
+          [this] {
+              auto scheduler = getEngine()->getPlayListScheduler();
+              if (scheduler->isRecordingArmed())
+                  scheduler->disarmRecording();
+              else
+                  scheduler->armRecording();
+              mainComponent->updateUI();
+          } },
+        { CommandIDs::announcePosition, "Say Position", "Says the play position, time and bar, through the screen reader", CommandCategories::transport,
+          { KeyPress ('i', cmd, 0) }, {}, {}, {},
+          [this] { mainComponent->announcePosition(); } },
+        { CommandIDs::recordEnableSelectedTracks, "Record-Enable Selected Tracks", "Arms the channels of the selected tracks for recording, or disarms them", CommandCategories::transport,
+          { KeyPress ('r', shift, 0) },
+          [this] {
+              for (auto& track : getEngine()->getAudioTrackContainer()->getAudioTracks())
+                  if (track->isSelected())
+                      return true;
+              return false;
+          },
+          [this] {
+              for (auto& track : getEngine()->getAudioTrackContainer()->getAudioTracks())
+                  if (track->isSelected() && track->isRecordEnabled())
+                      return true;
+              return false;
+          }, {},
+          [this] { ChannelActions::toggleRecordEnabledOfSelectedTracks (getEngine()); } },
         { CommandIDs::loopSelection, "Loop Selection", "Sets the loop range to the selected range and turns the loop on", CommandCategories::transport,
           { KeyPress ('l', cmd, 0) },
           [regions] { return regions().anyRangeSelected(); }, {}, {},
@@ -190,6 +262,13 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
               auto pos = getEngine()->getPlayListScheduler()->getAbsoluteStartPosition(audium::clocks);
               regions().splitRegions(pos, audium::clocks);
           } },
+        { CommandIDs::splitAtZeroCrossing, "Split at Zero Crossing", "Splits a region at the nearest zero crossing", CommandCategories::editing,
+          { KeyPress ('e', cmd | shift, 0) },
+          [this] {
+              const auto pos = getEngine()->getPlayListScheduler()->getAbsoluteStartPosition(audium::seconds);
+              return audium::canSplitAtZeroCrossings(*getEngine()->getAudioTrackContainer(), pos);
+          }, {}, {},
+          [this] { splitAtZeroCrossing(); } },
         { CommandIDs::cleanupRegions, "Delete Unused Regions", "Deletes all unused regions", CommandCategories::editing,
           {}, {}, {}, {},
           [this] { getEngine()->getAudioTrackContainer()->deleteUnusedRegions(); } },
@@ -213,6 +292,20 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress ('t', cmd, 0) },
           [this] { return canToggleStretchOverlay(); }, {}, {},
           [this] { toggleStretchOverlay(); } },
+        { CommandIDs::snapToZeroCrossings, "Snap to Zero Crossings", "Moves the edges of the selected clips to the nearest zero crossing", CommandCategories::editing,
+          { KeyPress ('0', cmd, 0) },
+          [this] {
+              const auto clips = getEngine()->getAudioTrackContainer()->getSelectionManager()->selectedClips();
+              return std::any_of(clips.begin(), clips.end(), [] (const auto& clip) { return audium::canSnapToZeroCrossings(*clip); });
+          }, {}, {},
+          [this] {
+              const auto container = getEngine()->getAudioTrackContainer();
+              audium::snapClipsToZeroCrossings(*container, container->getSelectionManager()->selectedClips());
+          } },
+        { CommandIDs::snapSelectionToZeroCrossings, "Snap Selection to Zero Crossings", "Moves the start and the end of the selected range to the nearest zero crossing", CommandCategories::editing,
+          { KeyPress ('0', cmd | ModifierKeys::altModifier, 0) },
+          [this] { return audium::canSnapSelectedRangeToZeroCrossings(*getEngine()->getAudioTrackContainer()); }, {}, {},
+          [this] { snapSelectedRangeToZeroCrossings(); } },
         { CommandIDs::bounceProject, "Export Audio...", "Export current project as audio file", CommandCategories::general,
           { KeyPress ('b', cmd | ModifierKeys::altModifier, 0) }, {}, {}, {},
           [this] {
@@ -281,6 +374,22 @@ std::vector<AudiumMainWindow::Command> AudiumMainWindow::makeCommands()
           { KeyPress ('p', cmd | ModifierKeys::shiftModifier, 0) },
           {}, [this] { return mainComponent->isRightPanelVisible(); }, {},
           [this] { mainComponent->setRightPanelVisible (! mainComponent->isRightPanelVisible()); } },
+#if ! JUCE_MAC
+        // macOS has the system's menu bar and its own key for it
+        { CommandIDs::focusMenuBar, "Menu Bar", "Opens the menu bar for the keyboard", CommandCategories::general,
+          { KeyPress (KeyPress::F10Key, none, 0) },
+          {}, {}, {},
+          [this] { openMenuBar(); } },
+#endif
+        // the keyboard's way from panel to panel; Tab walks the controls of one
+        { CommandIDs::focusNextPanel, "Next Panel", "Moves the keyboard focus to the next panel of the window", CommandCategories::general,
+          { KeyPress (KeyPress::F6Key, none, 0) },
+          {}, {}, {},
+          [this] { mainComponent->focusPanel (true); } },
+        { CommandIDs::focusPreviousPanel, "Previous Panel", "Moves the keyboard focus to the previous panel of the window", CommandCategories::general,
+          { KeyPress (KeyPress::F6Key, ModifierKeys::shiftModifier, 0) },
+          {}, {}, {},
+          [this] { mainComponent->focusPanel (false); } },
 
         // The step's name follows the verb, as the undo history names it:
         // "Undo Move Clip", "Undo Agent: remove pauses". The menu is built
@@ -480,13 +589,7 @@ bool AudiumMainWindow::canSeparateStems()
     if (getEngine()->getPlayListScheduler()->isPlaying())
         return false;
 
-    auto selectedClips = 0;
-
-    for (const auto& object : getEngine()->getAudioTrackContainer()->getSelectionManager()->getSelectedObjects())
-        if (dynamic_cast<audium::PlayListItem*>(object.get()) != nullptr)
-            ++selectedClips;
-
-    return selectedClips == 1;
+    return getEngine()->getAudioTrackContainer()->getSelectionManager()->selectedClips().size() == 1;
 #endif
 }
 
@@ -524,6 +627,48 @@ void AudiumMainWindow::loopSelectedRange()
     // same refresh the header's loop button triggers
     container->sendActionMessage(audium::updateArrangementAction);
     mainComponent->updateUI();
+}
+
+void AudiumMainWindow::snapSelectedRangeToZeroCrossings()
+{
+    auto container = getEngine()->getAudioTrackContainer();
+    auto& adapter = container->getAudioRegionAdapter();
+
+    // the play position sits at the start of a range drawn with the mouse
+    const auto startBefore = adapter.getSelectedRange(audium::clocks).getStart();
+    if (! audium::snapSelectedRangeToZeroCrossings(*container))
+        return;
+
+    movePlayPosition(startBefore, adapter.getSelectedRange(audium::seconds).getStart());
+    mainComponent->updateUI();
+}
+
+void AudiumMainWindow::splitAtZeroCrossing()
+{
+    auto container = getEngine()->getAudioTrackContainer();
+    auto scheduler = getEngine()->getPlayListScheduler();
+    auto& adapter = container->getAudioRegionAdapter();
+
+    // the play position goes to the cut it asked for; with a range that is
+    // the range's start, when it sat there
+    const auto from = adapter.anyRangeSelected() ? adapter.getSelectedRange(audium::clocks).getStart()
+                                                 : scheduler->getAbsoluteStartPosition(audium::clocks);
+
+    const auto cut = audium::splitAtZeroCrossings(*container, scheduler->getAbsoluteStartPosition(audium::seconds));
+    if (! cut.has_value())
+        return;
+
+    movePlayPosition(from, *cut);
+    mainComponent->updateUI();
+}
+
+void AudiumMainWindow::movePlayPosition(double fromClocks, double toSeconds)
+{
+    auto scheduler = getEngine()->getPlayListScheduler();
+
+    if (! scheduler->isPlaying()
+        && juce::approximatelyEqual(scheduler->getAbsoluteStartPosition(audium::clocks), fromClocks))
+        scheduler->setAbsoluteStartPosition(toSeconds, audium::seconds);
 }
 
 void AudiumMainWindow::toggleStretchOverlay()

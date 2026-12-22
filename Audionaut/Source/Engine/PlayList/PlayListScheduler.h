@@ -4,6 +4,8 @@
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
 #pragma once
+#include <optional>
+
 #include <JuceHeader.h>
 #include <farbot/fifo.hpp>
 
@@ -109,6 +111,17 @@ public:
     void startPlaying();
     void stopPlaying();
     bool isPlaying() const;
+
+    /// Whether the transport plays or is about to. A start or a stop asked
+    /// for here reaches Link's session with the audio thread's next block;
+    /// until then isPlaying() still says what was, and this what was asked.
+    /// Message thread.
+    bool isPlayingOrStarting() const;
+
+    /// The play button: starts the transport, and with it the take when the
+    /// transport is armed and a channel is record-enabled - as one undo step.
+    /// @return False when it plays already.
+    bool startTransport();
     void setFollowTransport(bool enable) { data.followTransport = enable; }
     bool getFollowTransport() const { return data.followTransport; }
     
@@ -202,6 +215,14 @@ public:
     void stopRecording(const int channelNumber = -1);
     bool isRecordingArmed() const noexcept { return data.isRecordingArmed; }
     void setRecordingArmed(bool bArmed) { data.isRecordingArmed = bArmed; }
+
+    /// The record button switched on: arms the transport, and on a running
+    /// one starts the take at once, as one undo step.
+    void armRecording();
+
+    /// The record button switched off: disarms the transport, and ends a
+    /// running take where it is - the transport plays on.
+    void disarmRecording();
     
     bool isRecording() const noexcept;
     
@@ -249,8 +270,25 @@ public:
     };
     
     std::function<void()> onRecordingStartedFunction;
+
+    /// Called by stopRecording() on the message thread, when it ended a
+    /// take: once the recorders have closed their files and before it
+    /// returns. What finishes the take - its clips' lengths, its files -
+    /// does so here, at the position the take stopped at.
+    std::function<void()> onRecordingStoppedFunction;
     
 private:
+    /// Starts the take as the undo step "Record".
+    void startRecordingAsUndoableEdit();
+
+    /// The last start or stop asked for, until Link's session shows it.
+    struct PlayRequest
+    {
+        bool playing = false;
+        juce::uint32 askedAt = 0;
+    };
+    mutable std::optional<PlayRequest> playRequest;
+
     
     /** Puts the transport, its start and the loop's notion of being inside
         it at positionClocks, whatever Link reports about playing. */

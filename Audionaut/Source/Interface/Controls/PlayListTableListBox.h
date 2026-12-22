@@ -23,6 +23,14 @@ public:
     }
     
     PlayListComponent *owner;
+
+    /// What a screen reader says for a row; set by the owner of the model.
+    std::function<juce::String (int)> nameForRow;
+
+    juce::String getNameForRow (int rowNumber) override
+    {
+        return nameForRow ? nameForRow (rowNumber) : juce::String();
+    }
     
 private:
     

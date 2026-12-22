@@ -471,10 +471,19 @@ public:
                          numChans, sampsPerThumbSample, levelData, chans)
              && isPositiveAndBelow (channelNum, numChannelsCached))
         {
-            auto clip = g.getClipBounds().getIntersection (area.withWidth (jmin (numSamplesCached, area.getWidth())));
+            const auto drawn = area.withWidth (jmin (numSamplesCached, area.getWidth()));
 
-            if (! clip.isEmpty())
+            if (g.getClipBounds().intersects (drawn))
             {
+                // The outline is built from a few columns beyond the clip region
+                // too. A repaint of a narrow strip (the one the playhead left)
+                // would otherwise close the shape at the strip's own edges -
+                // down to the centre line and outlined there - and leave a
+                // notch in the waveform; with its neighbours the strip comes
+                // out as the same columns of the full drawing.
+                constexpr int columnsBeyondClip = 4;
+                const auto clip = g.getClipBounds().expanded (columnsBeyondClip, 0).getIntersection (drawn);
+
                 auto topY = (float) area.getY();
                 auto bottomY = (float) area.getBottom();
                 auto midY = (topY + bottomY) * 0.5f;

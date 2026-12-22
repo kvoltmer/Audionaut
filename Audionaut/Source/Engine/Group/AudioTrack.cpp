@@ -629,6 +629,10 @@ std::shared_ptr<ResourceGroup> AudioTrack::createNewResourceGroup(const std::sha
         for (auto resource : otherResources) {
             
             auto newResource = resourceGroup->addAudioResourceFromUrl(resource->getUrl());
+            // a missing file is known by what the project stored of it
+            if (newResource->isMissing())
+                newResource->setStoredFileInfo(static_cast<int>(resource->getNumAudioFileChannels()),
+                                               resource->getFileLength(audium::seconds));
             auto srcChannel = resource->getChannelMapping().getSourceChannel();
             auto dstChannel = resource->getChannelMapping().getDestinationChannel();
             newResource->getChannelMapping().setOutputChannelMapping(srcChannel, dstChannel);

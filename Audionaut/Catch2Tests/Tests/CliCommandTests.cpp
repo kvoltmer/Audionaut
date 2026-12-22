@@ -1947,7 +1947,7 @@ SCENARIO ("cli insert effects", "[cli][effects][inserts]")
                 REQUIRE (track["inserts"][0]["type"] == "builtin:trim");
                 REQUIRE (track["inserts"][0]["enabled"] == true);
                 REQUIRE_FALSE (track["channels"][0].contains ("inserts"));
-                REQUIRE (envelope["result"]["masterInserts"].size() == 0);
+                REQUIRE (envelope["result"]["mainInserts"].size() == 0);
 
                 auto json = readProjectJson (project);
                 auto stored = json["audium"]["audio_tracks"][1]["inserts"];
@@ -1972,19 +1972,38 @@ SCENARIO ("cli insert effects", "[cli][effects][inserts]")
             }
         }
 
-        WHEN ("a master insert and a track insert are added")
+        WHEN ("an insert on the main mix and a track insert are added")
         {
-            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --master --type builtin:eq3"), context)
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --main --type builtin:eq3"), context)
                      == cli::exitOk);
-            REQUIRE (envelope["result"]["master"] == true);
+            REQUIRE (envelope["result"]["main"] == true);
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --track 1 --type builtin:compressor"), context)
                      == cli::exitOk);
 
             THEN ("the summary lists them where they sit")
             {
                 REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
-                REQUIRE (envelope["result"]["masterInserts"][0]["type"] == "builtin:eq3");
+                REQUIRE (envelope["result"]["mainInserts"][0]["type"] == "builtin:eq3");
                 REQUIRE (envelope["result"]["tracks"][1]["inserts"][0]["type"] == "builtin:compressor");
+            }
+        }
+
+        // the flag's name before it became --main: an MCP server older than the app still sends it
+        WHEN ("the main mix is named with --master")
+        {
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --master --type builtin:trim"), context)
+                     == cli::exitOk);
+            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --master --index 0 --param gain_db --value -3"), context)
+                     == cli::exitOk);
+
+            THEN ("the insert is on the main mix all the same")
+            {
+                REQUIRE (envelope["result"]["main"] == true);
+                REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+                REQUIRE (envelope["result"]["mainInserts"].size() == 1);
+                REQUIRE (envelope["result"]["mainInserts"][0]["state"]["gain_db"].get<double>() == Catch::Approx (-3.0));
+                REQUIRE (cli::runRemoveInsert (makeArgs ("remove-insert " + projectArg + " --master --index 0"), context)
+                         == cli::exitOk);
             }
         }
 
@@ -1994,25 +2013,25 @@ SCENARIO ("cli insert effects", "[cli][effects][inserts]")
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --type builtin:trim"), context) == cli::exitUsage);
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --track 1 --type builtin:nothing"), context) == cli::exitFailure);
             REQUIRE (envelope["error"]["code"] == "unknown_effect");
-            REQUIRE (cli::runRemoveInsert (makeArgs ("remove-insert " + projectArg + " --master --index 0"), context) == cli::exitUsage);
-            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --master --index 0 --param x"), context) == cli::exitUsage);
+            REQUIRE (cli::runRemoveInsert (makeArgs ("remove-insert " + projectArg + " --main --index 0"), context) == cli::exitUsage);
+            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --main --index 0 --param x"), context) == cli::exitUsage);
         }
 
         THEN ("an index or position that is not a number is a usage error, not slot 0")
         {
-            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --master --type builtin:trim"), context) == cli::exitOk);
-            REQUIRE (cli::runRemoveInsert (makeArgs ("remove-insert " + projectArg + " --master --index foo"), context) == cli::exitUsage);
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --main --type builtin:trim"), context) == cli::exitOk);
+            REQUIRE (cli::runRemoveInsert (makeArgs ("remove-insert " + projectArg + " --main --index foo"), context) == cli::exitUsage);
             REQUIRE (envelope["error"]["message"].get<std::string>().find ("--index") != std::string::npos);
-            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --master --index x --param gain_db --value -6"), context) == cli::exitUsage);
-            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --master --type builtin:trim --at first"), context) == cli::exitUsage);
+            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --main --index x --param gain_db --value -6"), context) == cli::exitUsage);
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --main --type builtin:trim --at first"), context) == cli::exitUsage);
             REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
-            REQUIRE (envelope["result"]["masterInserts"].size() == 1);
-            REQUIRE (envelope["result"]["masterInserts"][0]["state"]["gain_db"].get<double>() == Catch::Approx (0.0));
+            REQUIRE (envelope["result"]["mainInserts"].size() == 1);
+            REQUIRE (envelope["result"]["mainInserts"][0]["state"]["gain_db"].get<double>() == Catch::Approx (0.0));
         }
 
         THEN ("a track or value that is not a number is a usage error, not 0; a channel is no chain")
         {
-            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --master --type builtin:trim"), context) == cli::exitOk);
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --main --type builtin:trim"), context) == cli::exitOk);
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --track one --type builtin:trim"), context) == cli::exitUsage);
             REQUIRE (envelope["error"]["message"].get<std::string>().find ("--track") != std::string::npos);
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --track 1 --channel 0 --type builtin:trim"), context) == cli::exitUsage);
@@ -2020,14 +2039,14 @@ SCENARIO ("cli insert effects", "[cli][effects][inserts]")
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --track 1 --all-channels --type builtin:trim"), context) == cli::exitUsage);
             REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --track 1 --channel 0 --index 0 --enabled off"), context) == cli::exitUsage);
             REQUIRE (cli::runRemoveInsert (makeArgs ("remove-insert " + projectArg + " --track 1 --channel 0 --index 0"), context) == cli::exitUsage);
-            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --master --index 0 --param gain_db --value x4"), context) == cli::exitUsage);
+            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --main --index 0 --param gain_db --value x4"), context) == cli::exitUsage);
             REQUIRE (envelope["error"]["message"].get<std::string>().find ("--value") != std::string::npos);
-            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --master --index 0 --param gain_db --value -6.5"), context) == cli::exitOk);
+            REQUIRE (cli::runSetInsert (makeArgs ("set-insert " + projectArg + " --main --index 0 --param gain_db --value -6.5"), context) == cli::exitOk);
             REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
             REQUIRE (envelope["result"]["tracks"][1]["inserts"].size() == 0);
             REQUIRE (envelope["result"]["tracks"][0]["inserts"].size() == 0);
-            REQUIRE (envelope["result"]["masterInserts"].size() == 1);
-            REQUIRE (envelope["result"]["masterInserts"][0]["state"]["gain_db"].get<double>() == Catch::Approx (-6.5));
+            REQUIRE (envelope["result"]["mainInserts"].size() == 1);
+            REQUIRE (envelope["result"]["mainInserts"][0]["state"]["gain_db"].get<double>() == Catch::Approx (-6.5));
         }
     }
 
@@ -2336,12 +2355,444 @@ SCENARIO ("cli aux buses and sends", "[cli][effects][sends]")
             REQUIRE (cli::runRemoveAux (makeArgs ("remove-aux " + projectArg + " --aux 7"), context) == cli::exitFailure);
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --aux 7 --type builtin:trim"), context) == cli::exitFailure);
             REQUIRE (envelope["error"]["code"] == "aux_not_found");
-            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --aux 1 --master --type builtin:trim"), context) == cli::exitUsage);
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --aux 1 --main --type builtin:trim"), context) == cli::exitUsage);
             REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --aux 1 --channel 0 --type builtin:trim"), context) == cli::exitUsage);
             REQUIRE (envelope["error"]["message"].get<std::string>().find ("--channel") != std::string::npos);
-            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --master --channel 0 --type builtin:trim"), context) == cli::exitUsage);
+            REQUIRE (cli::runAddInsert (makeArgs ("add-insert " + projectArg + " --main --channel 0 --type builtin:trim"), context) == cli::exitUsage);
             REQUIRE (cli::runSetAux (makeArgs ("set-aux " + projectArg + " --aux 1 --gain 0x10"), context) == cli::exitUsage);   // hex is not a number here: strtod read 16, getDoubleValue 0
             REQUIRE (cli::runSetSend (makeArgs ("set-send " + projectArg + " --track 1 --aux 1 --level 0x10"), context) == cli::exitUsage);
+        }
+    }
+
+    workDir.deleteRecursively();
+}
+
+SCENARIO ("cli create-track and set-track", "[cli][track][create-track][set-track]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("tracks.audium");
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true; // info only hands its summary to the envelope sink in --json mode
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    GIVEN ("a new project with its one two-channel track") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + project.getFullPathName() + " --channels 2"), context)
+                 == cli::exitOk);
+        const auto projectArg = project.getFullPathName();
+
+        auto summary = [&] {
+            REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+            return envelope["result"];
+        };
+        const auto firstColour = summary()["tracks"][0]["colour"].get<std::string>();
+
+        WHEN ("a four-channel track named Drums is created") {
+            REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels 4 --name Drums"),
+                                          context)
+                     == cli::exitOk);
+
+            THEN ("the result, the summary and the saved project have it, empty and in a colour of its own") {
+                REQUIRE (envelope["result"]["track"] == 1);
+                REQUIRE (envelope["result"]["name"] == "Drums");
+                REQUIRE (envelope["result"]["numChannels"] == 4);
+
+                auto json = readProjectJson (project);
+                REQUIRE (json["audium"]["audio_tracks"].size() == 2);
+                REQUIRE (json["audium"]["audio_tracks"][1]["name"] == "Drums");
+                REQUIRE (json["audium"]["audio_tracks"][1]["channels"].size() == 4);
+
+                auto tracks = summary()["tracks"];
+                REQUIRE (tracks.size() == 2);
+                REQUIRE (tracks[1]["name"] == "Drums");
+                REQUIRE (tracks[1]["numChannels"] == 4);
+                REQUIRE (tracks[1]["clips"].empty());
+                REQUIRE (tracks[1]["colour"].get<std::string>() != firstColour);
+                for (auto& channel : tracks[1]["channels"]) {
+                    REQUIRE (channel["gain"].get<double>() == Catch::Approx (1.0));
+                    REQUIRE (channel["pan"].get<double>() == Catch::Approx (0.0));
+                    REQUIRE_FALSE (channel["mute"].get<bool>());
+                    REQUIRE_FALSE (channel["solo"].get<bool>());
+                }
+            }
+        }
+
+        WHEN ("a track is created without options") {
+            REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg), context) == cli::exitOk);
+
+            THEN ("it is a stereo track with the name the app would give it") {
+                REQUIRE (envelope["result"]["track"] == 1);
+                REQUIRE (envelope["result"]["name"] == "Track 2");
+                REQUIRE (envelope["result"]["numChannels"] == 2);
+            }
+        }
+
+        WHEN ("a track would take the project past its channel limit") {
+            const auto tooMany = MAX_AUDIO_CHANNELS - 1; // two are taken
+            const auto exitCode = cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels "
+                                                                 + juce::String (tooMany)),
+                                                       context);
+
+            THEN ("it is refused and no track is left behind") {
+                REQUIRE (exitCode == cli::exitFailure);
+                REQUIRE (envelope["error"]["code"] == "too_many_channels");
+                REQUIRE (summary()["tracks"].size() == 1);
+            }
+
+            AND_WHEN ("it asks for exactly what is free") {
+                REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels "
+                                                        + juce::String (tooMany - 1)),
+                                              context)
+                         == cli::exitOk);
+
+                THEN ("the track has all of its channels") {
+                    REQUIRE (envelope["result"]["numChannels"] == tooMany - 1);
+                }
+            }
+        }
+
+        WHEN ("create-track gets unusable options") {
+            THEN ("each call fails without adding a track") {
+                REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels 0"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels two"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --channels -2"), context)
+                         == cli::exitUsage);
+                REQUIRE (cli::runCreateTrack (makeArgs ("create-track " + projectArg + " --name \"  \""), context)
+                         == cli::exitUsage);
+                REQUIRE (summary()["tracks"].size() == 1);
+            }
+        }
+
+        WHEN ("the track is renamed, coloured and muted in one call") {
+            REQUIRE (cli::runSetTrack (makeArgs ("set-track " + projectArg
+                                                 + " --track 0 --name \"Lead Vox\" --colour #FF8800 --mute on"),
+                                       context)
+                     == cli::exitOk);
+
+            THEN ("the result, the summary and the saved project carry all three") {
+                REQUIRE (envelope["result"]["track"] == 0);
+                REQUIRE (envelope["result"]["name"] == "Lead Vox");
+                REQUIRE (envelope["result"]["colour"] == "ff8800");
+                REQUIRE (envelope["result"]["channels"].size() == 2);
+                REQUIRE (envelope["result"]["channels"][0]["mute"].get<bool>());
+                REQUIRE (envelope["result"]["channels"][1]["mute"].get<bool>());
+                REQUIRE_FALSE (envelope["result"]["channels"][0]["solo"].get<bool>());
+
+                auto saved = readProjectJson (project)["audium"]["audio_tracks"][0];
+                REQUIRE (saved["name"] == "Lead Vox");
+                REQUIRE (saved["colour"] == "ffff8800");
+                REQUIRE (saved["channels"][0]["mute"].get<bool>());
+                REQUIRE (saved["channels"][1]["mute"].get<bool>());
+
+                auto track = summary()["tracks"][0];
+                REQUIRE (track["name"] == "Lead Vox");
+                REQUIRE (track["colour"] == "ff8800");
+                REQUIRE (track["channels"][0]["mute"].get<bool>());
+                REQUIRE (track["channels"][1]["mute"].get<bool>());
+            }
+
+            AND_WHEN ("one strip is unmuted and soloed") {
+                REQUIRE (cli::runSetTrack (makeArgs ("set-track " + projectArg
+                                                     + " --track 0 --channel 1 --mute off --solo on"),
+                                           context)
+                         == cli::exitOk);
+
+                THEN ("only that strip changes, and the name and colour stay") {
+                    auto track = summary()["tracks"][0];
+                    REQUIRE (track["channels"][0]["mute"].get<bool>());
+                    REQUIRE_FALSE (track["channels"][0]["solo"].get<bool>());
+                    REQUIRE_FALSE (track["channels"][1]["mute"].get<bool>());
+                    REQUIRE (track["channels"][1]["solo"].get<bool>());
+                    REQUIRE (track["name"] == "Lead Vox");
+                    REQUIRE (track["colour"] == "ff8800");
+                }
+            }
+        }
+
+        WHEN ("set-track gets unusable options") {
+            const auto before = readProjectJson (project);
+
+            THEN ("each call fails without touching the project") {
+                auto run = [&] (const juce::String& options) {
+                    return cli::runSetTrack (makeArgs ("set-track " + projectArg + " " + options), context);
+                };
+
+                REQUIRE (run ("--name Solo") == cli::exitUsage);                    // no track
+                REQUIRE (run ("--track 0") == cli::exitUsage);                      // nothing to set
+                REQUIRE (run ("--track 0 --mute yes") == cli::exitUsage);
+                REQUIRE (run ("--track 0 --solo 1") == cli::exitUsage);
+                REQUIRE (run ("--track 0 --colour orange") == cli::exitUsage);
+                REQUIRE (run ("--track 0 --colour ff88") == cli::exitUsage);
+                REQUIRE (run ("--track 0 --name \"  \"") == cli::exitUsage);
+                REQUIRE (run ("--track 0 --channel 0 --name Vox") == cli::exitUsage); // a strip has no name
+                REQUIRE (run ("--track 0 --channel 2 --mute on") == cli::exitUsage);
+                REQUIRE (run ("--track 0 --channel x --mute on") == cli::exitUsage);
+                REQUIRE (run ("--track 7 --mute on") == cli::exitFailure);
+                REQUIRE (envelope["error"]["code"] == "track_not_found");
+
+                REQUIRE (readProjectJson (project) == before);
+            }
+        }
+    }
+
+    workDir.deleteRecursively();
+}
+
+SCENARIO ("cli transport", "[cli][transport]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("transport.audium");
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true;
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    GIVEN ("a new project at 120 bpm") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + project.getFullPathName()), context) == cli::exitOk);
+        const auto projectArg = project.getFullPathName();
+
+        auto transport = [&] (const juce::String& options = {}) {
+            return cli::runTransport (makeArgs ("transport " + projectArg + " " + options), context);
+        };
+
+        THEN ("the transport is at the start") {
+            juce::StringArray log;
+            context.quiet = false;
+            context.logSink = [&log] (const juce::String& line) { log.add (line); };
+            REQUIRE (transport() == cli::exitOk);
+            context.logSink = nullptr;
+            context.quiet = true;
+
+            // the state as a line as well, for a run without --json
+            REQUIRE (log.joinIntoString ("\n").contains ("transport: position 0.000 s (bar 1.000), playhead 0.000 s, stopped"));
+
+            REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (0.0));
+            REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
+            REQUIRE (envelope["result"]["playing"] == false);
+        }
+
+        WHEN ("it is set to one minute") {
+            REQUIRE (transport ("--to 60 --unit seconds") == cli::exitOk);
+
+            THEN ("the result has it, in seconds and bars, and the playhead with it") {
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (31.0));
+                REQUIRE (envelope["result"]["playheadSeconds"].get<double>() == Catch::Approx (60.0));
+            }
+
+            THEN ("the project file keeps it") {
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["playheadSeconds"].get<double>() == Catch::Approx (60.0));
+            }
+        }
+
+        WHEN ("it is set without a unit") {
+            REQUIRE (transport ("--to 3") == cli::exitOk);
+
+            THEN ("the position is a bar, counted from 1") {
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (3.0));
+                REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (4.0));
+            }
+        }
+
+        WHEN ("it is asked to play, stop or record a project no app has open") {
+            THEN ("each is refused: a project file has no transport to run") {
+                for (auto option : { "--play", "--stop", "--record", "--to 2 --play" }) {
+                    REQUIRE (transport (option) == cli::exitFailure);
+                    REQUIRE (envelope["error"]["code"] == "not_open");
+                }
+
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
+                REQUIRE (envelope["result"]["recording"] == false);
+                REQUIRE (envelope["result"]["recordArmed"] == false);
+            }
+        }
+
+        WHEN ("transport gets unusable options") {
+            REQUIRE (transport ("--to 2") == cli::exitOk);
+
+            THEN ("each call fails and the position stays") {
+                REQUIRE (transport ("--to") == cli::exitUsage);
+                REQUIRE (transport ("--to there") == cli::exitUsage);
+                REQUIRE (transport ("--to 0") == cli::exitUsage); // bar 0: before the start
+                REQUIRE (transport ("--to -1 --unit seconds") == cli::exitUsage);
+                REQUIRE (transport ("--to 1 --unit miles") == cli::exitUsage);
+                REQUIRE (cli::runTransport (makeArgs ("transport --to 1"), context) == cli::exitUsage);
+                REQUIRE (transport ("--play --stop") == cli::exitUsage);
+
+                // a position that is only partly a number, and a unit nothing reads
+                REQUIRE (transport ("--to 1:30 --unit seconds") == cli::exitUsage);
+                REQUIRE (transport ("--to x9 --unit seconds") == cli::exitUsage);
+                REQUIRE (transport ("--unit miles") == cli::exitUsage);
+                REQUIRE (transport ("--unit miles --play") == cli::exitUsage);
+
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (2.0));
+            }
+        }
+    }
+
+    workDir.deleteRecursively();
+}
+
+SCENARIO ("cli set-tempo and set-main-gain", "[cli][set-tempo][set-main-gain]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("project-values.audium");
+    auto audioFile = juce::File (testFilesDir + "sine-0dB.wav");
+    REQUIRE (audioFile.existsAsFile());
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true; // info only hands its summary to the envelope sink in --json mode
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    GIVEN ("a project at 120 bpm with a one-second clip one second in") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + project.getFullPathName() + " --channels 2"), context)
+                 == cli::exitOk);
+        REQUIRE (cli::runImport (makeArgs ("import " + project.getFullPathName() + " "
+                                           + audioFile.getFullPathName() + " --position 1"),
+                                 context)
+                 == cli::exitOk);
+        const auto projectArg = project.getFullPathName();
+
+        auto summary = [&] {
+            REQUIRE (cli::runInfo (makeArgs ("info " + projectArg), context) == cli::exitOk);
+            return envelope["result"];
+        };
+        REQUIRE (summary()["tempoBpm"].get<double>() == Catch::Approx (120.0));
+        REQUIRE (summary()["tracks"][1]["clips"][0]["positionSeconds"].get<double>() == Catch::Approx (1.0));
+
+        WHEN ("the tempo is set to 60") {
+            REQUIRE (cli::runSetTempo (makeArgs ("set-tempo " + projectArg + " --bpm 60"), context) == cli::exitOk);
+
+            THEN ("the result, the summary and the saved project carry it") {
+                REQUIRE (envelope["result"]["tempoBpm"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (envelope["result"]["previousTempoBpm"].get<double>() == Catch::Approx (120.0));
+                REQUIRE (readProjectJson (project)["audium"]["tempo"].get<double>() == Catch::Approx (60.0));
+                REQUIRE (summary()["tempoBpm"].get<double>() == Catch::Approx (60.0));
+            }
+
+            THEN ("the clip keeps its bar position, so it starts twice as late and is as long as before") {
+                auto clip = summary()["tracks"][1]["clips"][0];
+                REQUIRE (clip["positionSeconds"].get<double>() == Catch::Approx (2.0));
+                REQUIRE (clip["durationSeconds"].get<double>() == Catch::Approx (1.0).margin (0.001));
+            }
+        }
+
+        WHEN ("set-tempo gets unusable options") {
+            THEN ("each call fails and the tempo stays") {
+                auto run = [&] (const juce::String& options) {
+                    return cli::runSetTempo (makeArgs ("set-tempo " + projectArg + " " + options), context);
+                };
+
+                REQUIRE (run ("") == cli::exitUsage);
+                REQUIRE (run ("--bpm fast") == cli::exitUsage);
+                REQUIRE (run ("--bpm 29.9") == cli::exitUsage);
+                REQUIRE (run ("--bpm 1000") == cli::exitUsage);
+                REQUIRE (run ("--bpm -120") == cli::exitUsage);
+
+                REQUIRE (summary()["tempoBpm"].get<double>() == Catch::Approx (120.0));
+            }
+        }
+
+        WHEN ("the edges of the tempo range are set") {
+            THEN ("both are taken") {
+                REQUIRE (cli::runSetTempo (makeArgs ("set-tempo " + projectArg + " --bpm 30"), context) == cli::exitOk);
+                REQUIRE (summary()["tempoBpm"].get<double>() == Catch::Approx (30.0));
+                REQUIRE (cli::runSetTempo (makeArgs ("set-tempo " + projectArg + " --bpm 999"), context) == cli::exitOk);
+                REQUIRE (summary()["tempoBpm"].get<double>() == Catch::Approx (999.0));
+            }
+        }
+
+        WHEN ("the main gain is set to -6 dB") {
+            REQUIRE (cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " --gain -6 --db"), context)
+                     == cli::exitOk);
+            const auto minus6 = std::pow (10.0, -6.0 / 20.0);
+
+            THEN ("the result, the summary and the saved project carry it") {
+                REQUIRE (envelope["result"]["mainGain"].get<double>() == Catch::Approx (minus6));
+                REQUIRE (readProjectJson (project)["audium"]["master_gain"].get<double>() == Catch::Approx (minus6));
+                REQUIRE (summary()["mainGain"].get<double>() == Catch::Approx (minus6));
+            }
+
+            THEN ("an export is that much quieter than one at unity") {
+                auto exportedPeak = [&] (const juce::String& name) {
+                    auto output = workDir.getChildFile (name);
+                    REQUIRE (cli::runExport (makeArgs ("export " + projectArg + " -o " + output.getFullPathName()
+                                                       + " --channels 2"),
+                                             context)
+                             == cli::exitOk);
+
+                    juce::AudioFormatManager formats;
+                    formats.registerBasicFormats();
+                    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (output));
+                    REQUIRE (reader != nullptr);
+                    juce::AudioBuffer<float> buffer (static_cast<int> (reader->numChannels),
+                                                     static_cast<int> (reader->lengthInSamples));
+                    reader->read (&buffer, 0, buffer.getNumSamples(), 0, true, true);
+                    return static_cast<double> (buffer.getMagnitude (0, buffer.getNumSamples()));
+                };
+
+                const auto quiet = exportedPeak ("quiet.wav");
+                REQUIRE (cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " --gain 1"), context)
+                         == cli::exitOk);
+                const auto unity = exportedPeak ("unity.wav");
+
+                REQUIRE (unity > 0.0);
+                REQUIRE (quiet / unity == Catch::Approx (minus6).epsilon (0.01));
+            }
+
+            AND_WHEN ("it is raised by 6 dB from there, then halved") {
+                REQUIRE (cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " --gain 6 --db --relative"),
+                                              context)
+                         == cli::exitOk);
+
+                THEN ("it is back at unity, then at one half") {
+                    REQUIRE (envelope["result"]["mainGain"].get<double>() == Catch::Approx (1.0));
+                    REQUIRE (cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " --gain 0.5 --relative"),
+                                                  context)
+                             == cli::exitOk);
+                    REQUIRE (summary()["mainGain"].get<double>() == Catch::Approx (0.5));
+                }
+            }
+        }
+
+        WHEN ("the main gain is set to the top of the fader and to silence") {
+            THEN ("both are taken") {
+                REQUIRE (cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " --gain 12 --db"), context)
+                         == cli::exitOk);
+                REQUIRE (summary()["mainGain"].get<double>() == Catch::Approx (std::pow (10.0, 12.0 / 20.0)));
+                REQUIRE (cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " --gain 0"), context)
+                         == cli::exitOk);
+                REQUIRE (summary()["mainGain"].get<double>() == Catch::Approx (0.0));
+            }
+        }
+
+        WHEN ("set-main-gain gets unusable options") {
+            THEN ("each call fails and the gain stays") {
+                auto run = [&] (const juce::String& options) {
+                    return cli::runSetMainGain (makeArgs ("set-main-gain " + projectArg + " " + options), context);
+                };
+
+                REQUIRE (run ("") == cli::exitUsage);
+                REQUIRE (run ("--gain loud") == cli::exitUsage);
+                REQUIRE (run ("--gain -1") == cli::exitUsage);
+                REQUIRE (run ("--gain 13 --db") == cli::exitUsage);
+                REQUIRE (run ("--gain 4.5") == cli::exitUsage);
+                REQUIRE (run ("--gain 8 --relative") == cli::exitUsage);
+
+                REQUIRE (summary()["mainGain"].get<double>() == Catch::Approx (1.0));
+            }
         }
     }
 

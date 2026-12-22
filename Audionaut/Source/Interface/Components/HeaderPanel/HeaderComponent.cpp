@@ -13,11 +13,13 @@
 #include "Engine/PlayList/TransportLoop.h"
 #include "Engine/Recording/RecordingActionHandler.h"
 #include "Engine/Undo/UndoableEdit.h"
+#include "Engine/Undo/UndoableTempoAction.h"
 
 #include "Interface/Controls/DefaultLabel.h"
 #include "Interface/ColourIds.h"
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
+#include "Interface/Accessibility/KeyboardFocus.h"
 
 using namespace juce;
 
@@ -25,6 +27,8 @@ using namespace juce;
 HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEngine_) :
     audiumEngine(audiumEngine_)
 {
+    audium::keyboardFocus::makeFocusPanel (*this, 1, TRANS ("Transport"));
+
     auto scheduler = audiumEngine->getPlayListScheduler().get();
     
     // Link
@@ -41,13 +45,27 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     
     // Tempo
     tempoSlider = std::make_unique<juce::Slider>("Tempo Slider Font 13");
+    tempoSlider->setTitle (TRANS ("Tempo"));   // the name above is the look and feel's, a screen reader reads the title
     addAndMakeVisible(tempoSlider.get());
     AudiumLookAndFeel::configureSlider(tempoSlider.get());
+    audium::keyboardFocus::makeKeyboardReachable (*tempoSlider);
     tempoSlider->setVelocityModeParameters(1.0, 2, 0.001);
     tempoSlider->setNormalisableRange(NormalisableRange<double>(30, 999, 0.01));
-    auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider().get();
+    // One undo step per gesture: a drag from where it started to where it
+    // ended, a typed value at once.
+    auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider();
+    tempoSlider->onDragStart = [this, tempoProvider]() {
+        tempoAtDragStart = tempoProvider->getTempo();
+    };
     tempoSlider->onValueChange = [this, tempoProvider]() {
+        const auto tempoBefore = tempoProvider->getTempo();
         tempoProvider->setTempo(tempoSlider->getValue());
+        if (! tempoAtDragStart.has_value())
+            commitTempoEdit(tempoBefore);
+    };
+    tempoSlider->onDragEnd = [this]() {
+        if (const auto tempoBefore = std::exchange(tempoAtDragStart, std::nullopt))
+            commitTempoEdit(*tempoBefore);
     };
 
     // Position: bars, beats and clicks of the play position
@@ -60,6 +78,11 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     clicksSlider = makePositionSlider ("Clocks Slider Font 13", 16000, lastClicksValue,
                                        audium::TempoProvider::clicksToClocks,
                                        [] (double val) { return String ((static_cast<int> (val) % 4) + 1); });
+
+    // three unnamed numbers side by side: a screen reader gets what each one counts
+    barsSlider->setTitle (TRANS ("Position, bar"));
+    beatsSlider->setTitle (TRANS ("Position, beat"));
+    clicksSlider->setTitle (TRANS ("Position, sixteenth"));
     
 
     // PLAY
@@ -72,15 +95,8 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     playImage.setFill (FillType(Colours::white));
     playButton->setImages(&playImage);
     playButton->onClick = [this, scheduler]() {
-        if (playButton->getToggleState()) {
-            
-            if (scheduler->isRecordingArmed()) {
-                audium::applyAsUndoableEdit(*audiumEngine->getAudioTrackContainer(),
-                                            [&scheduler] { scheduler->startRecording(); return true; },
-                                            "Record", false);
-            }
-            scheduler->startPlaying();
-        }
+        if (playButton->getToggleState())
+            scheduler->startTransport();
     };
     playButton->setClickingTogglesState(true);
     playButton->setColour (TextButton::buttonOnColourId, Colour (audium::toggledOnColour));
@@ -110,9 +126,10 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     recImage.setFill (FillType(Colours::red.darker().darker()));
     recordButton->setImages(&recImage);
     recordButton->onClick = [this, scheduler]() {
-        scheduler->setRecordingArmed(recordButton->getToggleState());
-        if (scheduler->isPlaying())
-            scheduler->startRecording();
+        if (recordButton->getToggleState())
+            scheduler->armRecording();
+        else
+            scheduler->disarmRecording();
     };
     recordButton->setClickingTogglesState(true);
     recordButton->setColour (TextButton::buttonOnColourId, Colours::red.brighter().withAlpha(0.8f));
@@ -172,13 +189,22 @@ std::unique_ptr<juce::Slider> HeaderComponent::makePositionSlider (const juce::S
 
     addAndMakeVisible (s);
     AudiumLookAndFeel::configureSlider (s);
+    audium::keyboardFocus::makeKeyboardReachable (*s);
     s->setVelocityModeParameters (1.0, 1, 0.01);
     s->setNormalisableRange (NormalisableRange<double> (0, maximum, 1));
 
     // The timer moves the value without notification, so remember where a
-    // drag starts and move the play position by the dragged difference.
-    s->onDragStart = [s, &lastValue]() {
+    // drag starts and move the play position by the dragged difference. A
+    // step by arrow key has no drag start: the timer keeps lastValue at the
+    // number shown (showPosition), so the step counts from there. During a
+    // drag the timer leaves lastValue alone: the dragged value runs on past
+    // the bar line while the number shown starts again at one.
+    s->onDragStart = [this, s, &lastValue]() {
         lastValue = static_cast<int> (s->getValue());
+        draggedPositionSlider = s;
+    };
+    s->onDragEnd = [this]() {
+        draggedPositionSlider = nullptr;
     };
     s->onValueChange = [s, &lastValue, scheduler, unitsToClocks]() {
         auto diff = static_cast<int> (s->getValue()) - lastValue;
@@ -246,6 +272,20 @@ void HeaderComponent::updateUI()
     
 }
 
+void HeaderComponent::commitTempoEdit (double tempoBefore)
+{
+    auto tempoProvider = audiumEngine->getPlayListScheduler()->getTempoProvider();
+
+    // with Link on the tempo is the session's, and no step of ours
+    const auto tempoNow = tempoProvider->getTempo();
+    if (juce::exactlyEqual (tempoNow, tempoBefore) || tempoProvider->isLinkEnabled())
+        return;
+
+    auto undoManager = audiumEngine->getUndoManager();
+    undoManager->beginNewTransaction();
+    undoManager->perform (new audium::UndoableTempoAction (tempoProvider, tempoBefore, tempoNow), "Set Tempo");
+}
+
 void HeaderComponent::timerCallback()
 {
     auto scheduler = audiumEngine->getPlayListScheduler().get();
@@ -269,16 +309,22 @@ void HeaderComponent::timerCallback()
     
     auto positionInClocks = scheduler->getAbsolutePosition(audium::clocks);
     
+    const auto showPosition = [this] (juce::Slider& slider, int& lastValue, double value) {
+        slider.setValue (value, juce::dontSendNotification);
+        if (&slider != draggedPositionSlider)   // a drag counts from its own start
+            lastValue = static_cast<int> (slider.getValue());
+    };
+
     auto bars = std::floor(audium::TempoProvider::clocksToBars(positionInClocks));
-    barsSlider->setValue(bars, juce::dontSendNotification);
+    showPosition (*barsSlider, lastBarsValue, bars);
     
     positionInClocks -= audium::TempoProvider::barsToClocks(bars);
     auto beats = std::floor(audium::TempoProvider::clocksToBeats(positionInClocks));
-    beatsSlider->setValue(beats, juce::dontSendNotification);
+    showPosition (*beatsSlider, lastBeatsValue, beats);
                             
     positionInClocks -= audium::TempoProvider::beatsToClocks(beats);
     auto clicks = std::floor(audium::TempoProvider::clocksToClicks(positionInClocks));
-    clicksSlider->setValue(clicks, juce::dontSendNotification);
+    showPosition (*clicksSlider, lastClicksValue, clicks);
 
     for (auto c = 0; c < 2; ++c)
         stereoMeter->setLevel(c, scheduler->getAudioBusInterface()->getMasterLevel(c));

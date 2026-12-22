@@ -79,6 +79,12 @@ public:
     std::shared_ptr<PlayListItem> firstSelectedClip() const;
 
     /**
+     * @brief Gets the selected clips, in selection order.
+     * @return The selected PlayListItems; empty when no clip is selected.
+     */
+    std::vector<std::shared_ptr<PlayListItem>> selectedClips() const;
+
+    /**
      * @brief Clears the selection, deselecting all objects.
      */
     void clear()

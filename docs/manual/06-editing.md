@@ -9,6 +9,13 @@ address a stretch of material — range selection drives *Create Region* and
 range-based splitting. *Edit → Select All* (**Cmd+A**) and *Deselect All*
 do what they say.
 
+**Shift-click** in the arrangement sets a range without dragging: with
+nothing selected it selects from the start position (where playback begins)
+to the click; with a range selected it moves the range's nearer end to the
+click, which extends the range from outside and shortens it from inside.
+Keep the button down and drag to go on moving that end. With snapping on,
+only that end snaps to the grid.
+
 ## Splitting
 
 *Edit → Split* (**Cmd+E**):

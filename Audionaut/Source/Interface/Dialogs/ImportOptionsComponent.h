@@ -53,6 +53,7 @@ public:
         setOpaque(false);
 
         label.setText(TRANS("Multiple files:"), juce::dontSendNotification);
+        placementBox.setTitle (TRANS ("Multiple files"));   // a label beside a box does not name it for a screen reader
         label.setFont(juce::FontOptions(AudiumLookAndFeel::defaultFontSize, juce::Font::bold));
         label.setJustificationType(juce::Justification::centredRight);
         addAndMakeVisible(label);

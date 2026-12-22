@@ -51,6 +51,8 @@ private:
         }
         
         asyncAlertWindow->addTextEditor (getClassNameFieldName(), name, String(), false);
+        if (auto* editor = asyncAlertWindow->getTextEditor (getClassNameFieldName()))
+            editor->setTitle (TRANS ("Region name"));
         asyncAlertWindow->addButton (TRANS ("Create"), 1, KeyPress (KeyPress::returnKey));
         asyncAlertWindow->addButton (TRANS ("Cancel"), 0, KeyPress (KeyPress::escapeKey));
 
