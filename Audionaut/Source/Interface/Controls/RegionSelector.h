@@ -98,6 +98,18 @@ private:
     bool avoidDragging = true;
     
     bool createRectangleAndSetBonds();
+
+    /** @brief Shift-click: takes the selection's nearer end to x, or, with
+     *         nothing selected, selects from the start position (where
+     *         playback begins) to x. A drag that follows moves the same end on.
+     *  @param x The clicked position, in the list box.
+     *  @return False, with nothing changed, when that leaves a range too
+     *          narrow to show. */
+    bool extendSelectionTo (int x);
+
+    /// During a shift-click gesture: the end of the range that stays where it
+    /// is, in clocks. Only the other end snaps to the grid on release.
+    std::optional<double> shiftClickAnchor;
     
     
 };
