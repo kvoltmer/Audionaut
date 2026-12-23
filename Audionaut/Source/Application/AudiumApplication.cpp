@@ -21,6 +21,7 @@
 #include "Cli/AgentHost.h"
 #include "Util/EngineAccess.h"
 #include "Util/Preferences.h"
+#include "Util/LaunchHistory.h"
 #include "CrashReporter.h"
 #include "UpdateChecker.h"
 #include "UsageAnalytics.h"
@@ -44,11 +45,54 @@ using namespace audium;
 AudiumApplication::AudiumApplication() = default;
 AudiumApplication::~AudiumApplication() = default;
 
-static void logAppLaunch(audium::UsageAnalytics& analytics)
+/// Counts this launch in the preferences and returns what it says about the
+/// installation. Local bookkeeping, kept whatever the answer about usage
+/// statistics is: only a later app_launch event carries it anywhere.
+static audium::LaunchInfo recordAppLaunch(audium::Preferences& preferences)
+{
+    const auto consentDecided = UsageAnalytics::isConsentDecided(preferences);
+
+    // any trace of an earlier run: an installation coming from a version
+    // that did not count its launches must not pass for a new one. The
+    // client id is written on every launch, the window state on every quit.
+    const auto usedBefore = consentDecided
+                            || preferences.valueExists(PreferenceKeys::analyticsClientId)
+                            || preferences.valueExists(PreferenceKeys::mainWindowState);
+
+    LaunchHistory history;
+    history.lastVersion = String(preferences.getValue(PreferenceKeys::lastLaunchedVersion));
+    history.launchCount = String(preferences.getValue(PreferenceKeys::launchCount)).getIntValue();
+    history.firstLaunchSeconds = String(preferences.getValue(PreferenceKeys::firstLaunchTime)).getLargeIntValue();
+    history.unreportedPreviousVersion = String(preferences.getValue(PreferenceKeys::unreportedPreviousVersion));
+
+    const auto info = recordLaunch(history,
+                                   JUCEApplication::getInstance()->getApplicationVersion(),
+                                   Time::currentTimeMillis() / 1000,
+                                   usedBefore,
+                                   consentDecided);
+
+    preferences.setValue(PreferenceKeys::lastLaunchedVersion, history.lastVersion.toStdString());
+    preferences.setValue(PreferenceKeys::launchCount, std::to_string(history.launchCount));
+    preferences.setValue(PreferenceKeys::firstLaunchTime, std::to_string(history.firstLaunchSeconds));
+
+    if (history.unreportedPreviousVersion.isNotEmpty())
+        preferences.setValue(PreferenceKeys::unreportedPreviousVersion, history.unreportedPreviousVersion.toStdString());
+    else
+        preferences.removeKey(PreferenceKeys::unreportedPreviousVersion);
+
+    preferences.synchronize();
+
+    return info;
+}
+
+static void logAppLaunch(audium::UsageAnalytics& analytics, const audium::LaunchInfo& launch)
 {
     StringPairArray params;
     params.set("app_version", JUCEApplication::getInstance()->getApplicationVersion());
     params.set("os", SystemStats::getOperatingSystemName());
+    params.set("previous_version", launch.previousVersion);
+    params.set("launch_count", String(launch.launchCount));
+    params.set("days_since_first_launch", String(launch.daysSinceFirstLaunch));
     analytics.logEvent("app_launch", params);
 }
 
@@ -231,10 +275,14 @@ void AudiumApplication::initialise (const juce::String& commandLine)
 
     initCommandManager();
 
+    // before UsageAnalytics exists: its client id is one of the traces of an
+    // earlier run that recordAppLaunch looks for
+    launchInfo = std::make_unique<LaunchInfo>(recordAppLaunch(getPreferences()));
+
     usageAnalytics = std::make_unique<UsageAnalytics>(getPreferences());
     if (UsageAnalytics::isConsentDecided(getPreferences()))
-        logAppLaunch(*usageAnalytics);
-    // otherwise handleAsyncUpdate asks for consent and logs the launch then
+        logAppLaunch(*usageAnalytics, *launchInfo);
+    // otherwise askForUsageStatisticsConsent logs the launch once the user agrees
 
 
     // create audium engine; its questions and messages go through the
@@ -649,8 +697,14 @@ void AudiumApplication::askForUsageStatisticsConsent(std::function<void ()> then
         const auto accepted = result == 0;
         setUsageStatisticsEnabled (accepted);
 
-        if (accepted)
-            logAppLaunch (*usageAnalytics);
+        if (accepted && launchInfo != nullptr)
+        {
+            logAppLaunch (*usageAnalytics, *launchInfo);
+
+            // reported: the next launch speaks for itself again
+            getPreferences().removeKey (PreferenceKeys::unreportedPreviousVersion);
+            getPreferences().synchronize();
+        }
 
         NullCheckedInvocation::invoke (then);
     });

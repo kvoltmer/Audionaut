@@ -29,8 +29,10 @@ Endpoints endpointsFor (DistributionChannel channel)
         return { "https://itunes.apple.com/lookup?bundleId=com.voltmer-systems.audionaut",
                  "https://apps.apple.com/app/id6743627933" };
 
+    // the fixed marker tells the website's statistics that the visit comes
+    // from this dialog; it must never carry anything about the installation
     return { "https://api.github.com/repos/kvoltmer/Audionaut/releases/latest",
-             "https://audionaut.app/download" };
+             "https://audionaut.app/download/?utm_source=app&utm_medium=updater" };
 }
 
 juce::String openButtonText (DistributionChannel channel)
