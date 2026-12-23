@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <JuceHeader.h>
 
 namespace audium {
@@ -71,7 +72,7 @@ inline LaunchInfo recordLaunch (LaunchHistory& history, const juce::String& curr
 
     info.launchCount = history.launchCount;
     // a clock set back must not report negative days
-    info.daysSinceFirstLaunch = static_cast<int> (juce::jmax<juce::int64> (0, nowSeconds - history.firstLaunchSeconds) / secondsPerDay);
+    info.daysSinceFirstLaunch = static_cast<int> (std::max<juce::int64> (0, nowSeconds - history.firstLaunchSeconds) / secondsPerDay);
 
     return info;
 }
