@@ -20,8 +20,9 @@ namespace audium {
  * (DistributionChannel.h): a Mac App Store install asks Apple's lookup API
  * and the update dialog opens the store page; the GitHub Releases builds
  * (Windows, Linux, the macOS DMG - and dev builds) ask the latest-release
- * API and open audionaut.app/download. Either way it is one small anonymous
- * HTTPS GET - no telemetry.
+ * API and open audionaut.app/download, with a fixed marker in the link that
+ * says the visit comes from the update dialog. Either way the check is one
+ * small anonymous HTTPS GET - no telemetry.
  *
  * Two entry points: checkOnStartupIfDue() is the automatic path (honours
  * the Settings toggle, throttled to one attempt per day, silent unless a
