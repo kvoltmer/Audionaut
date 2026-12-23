@@ -21,6 +21,7 @@
 #include "Cli/AgentHost.h"
 #include "Util/EngineAccess.h"
 #include "Util/Preferences.h"
+#include "Util/LaunchHistory.h"
 #include "CrashReporter.h"
 #include "UpdateChecker.h"
 #include "UsageAnalytics.h"
@@ -259,11 +260,11 @@ void AudiumApplication::initialise (const juce::String& commandLine)
 
     // an installation that has answered the consent question has run before,
     // also where it comes from a version that did not count its launches
-    launchInfo = recordAppLaunch(getPreferences(), UsageAnalytics::isConsentDecided(getPreferences()));
+    launchInfo = std::make_unique<LaunchInfo>(recordAppLaunch(getPreferences(), UsageAnalytics::isConsentDecided(getPreferences())));
 
     usageAnalytics = std::make_unique<UsageAnalytics>(getPreferences());
     if (UsageAnalytics::isConsentDecided(getPreferences()))
-        logAppLaunch(*usageAnalytics, launchInfo);
+        logAppLaunch(*usageAnalytics, *launchInfo);
     // otherwise handleAsyncUpdate asks for consent and logs the launch then
 
 
@@ -679,8 +680,8 @@ void AudiumApplication::askForUsageStatisticsConsent(std::function<void ()> then
         const auto accepted = result == 0;
         setUsageStatisticsEnabled (accepted);
 
-        if (accepted)
-            logAppLaunch (*usageAnalytics, launchInfo);
+        if (accepted && launchInfo != nullptr)
+            logAppLaunch (*usageAnalytics, *launchInfo);
 
         NullCheckedInvocation::invoke (then);
     });
