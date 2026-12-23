@@ -17,6 +17,13 @@ struct LaunchHistory
     juce::String lastVersion;            ///< the version that launched last
     int launchCount = 0;                 ///< launches recorded so far
     juce::int64 firstLaunchSeconds = 0;  ///< epoch seconds of the first recorded launch
+
+    /// What came before the first launch that could not be reported, because
+    /// the question about usage statistics was still open. Kept until a
+    /// launch can be reported (the caller empties it when it reports a launch
+    /// that was not reportable when recorded), so that this launch still
+    /// tells a new installation from an update.
+    juce::String unreportedPreviousVersion;
 };
 
 /// What one launch says about the installation - the context the
@@ -35,18 +42,26 @@ struct LaunchInfo
 /// Records a launch of `currentVersion` at `nowSeconds` in `history` and
 /// returns what it says about the installation. `usedBefore` tells that the
 /// installation has run before although `history` is still empty (it comes
-/// from a version that did not record launches).
+/// from a version that did not record launches). `reportable` tells whether
+/// this launch can be reported at once, i.e. the question about usage
+/// statistics is answered; while it is open, launches keep saying what the
+/// first of them found (see LaunchHistory::unreportedPreviousVersion), and
+/// so does the first reportable launch after them.
 inline LaunchInfo recordLaunch (LaunchHistory& history, const juce::String& currentVersion,
-                                juce::int64 nowSeconds, bool usedBefore)
+                                juce::int64 nowSeconds, bool usedBefore, bool reportable)
 {
     constexpr juce::int64 secondsPerDay = 24 * 60 * 60;
 
     LaunchInfo info;
 
-    if (history.lastVersion.isNotEmpty())
+    if (history.unreportedPreviousVersion.isNotEmpty())
+        info.previousVersion = history.unreportedPreviousVersion;
+    else if (history.lastVersion.isNotEmpty())
         info.previousVersion = history.lastVersion;
     else
         info.previousVersion = usedBefore ? "unknown" : "none";
+
+    history.unreportedPreviousVersion = reportable ? juce::String() : info.previousVersion;
 
     if (history.firstLaunchSeconds <= 0)
         history.firstLaunchSeconds = nowSeconds;

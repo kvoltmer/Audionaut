@@ -105,6 +105,7 @@ namespace PreferenceKeys
     static const char* const lastLaunchedVersion    = "LastLaunchedVersion";   // the app version that launched last
     static const char* const launchCount            = "LaunchCount";           // GUI launches recorded so far
     static const char* const firstLaunchTime        = "FirstLaunchTime";       // epoch seconds of the first recorded launch
+    static const char* const unreportedPreviousVersion = "UnreportedPreviousVersion";   // what preceded the first launch made while the usage statistics question was open; gone once a launch reported it
 }
 
 } // namespace audium
