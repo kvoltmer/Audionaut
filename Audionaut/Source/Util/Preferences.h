@@ -102,6 +102,9 @@ namespace PreferenceKeys
     static const char* const lastNotifiedVersion    = "LastNotifiedVersion";
     static const char* const analyticsClientId      = "AnalyticsClientId";
     static const char* const analyticsUnsentEvents  = "AnalyticsUnsentEvents";
+    static const char* const lastLaunchedVersion    = "LastLaunchedVersion";   // the app version that launched last
+    static const char* const launchCount            = "LaunchCount";           // GUI launches recorded so far
+    static const char* const firstLaunchTime        = "FirstLaunchTime";       // epoch seconds of the first recorded launch
 }
 
 } // namespace audium

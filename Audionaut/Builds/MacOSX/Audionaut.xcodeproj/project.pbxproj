@@ -471,6 +471,7 @@
 		66E2C3572F5B1E6CDE8F832C /* audium_AudioThumbnail.h */ /* audium_AudioThumbnail.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = audium_AudioThumbnail.h; path = ../../Source/Engine/Resource/audium_AudioThumbnail.h; sourceTree = SOURCE_ROOT; };
 		67373F64E8C8792227D22C53 /* ProjectSummary.h */ /* ProjectSummary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ProjectSummary.h; path = ../../Source/Cli/ProjectSummary.h; sourceTree = SOURCE_ROOT; };
 		676107F062D4E950EF54103D /* SlotEditor.h */ /* SlotEditor.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SlotEditor.h; path = ../../Source/Interface/Components/MixerPanel/SlotEditor.h; sourceTree = SOURCE_ROOT; };
+		67BE5C2AAF78A0FBE598B5D7 /* LaunchHistory.h */ /* LaunchHistory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LaunchHistory.h; path = ../../Source/Util/LaunchHistory.h; sourceTree = SOURCE_ROOT; };
 		68443D293FB42F3D1D927A92 /* ProjectDirectories.h */ /* ProjectDirectories.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ProjectDirectories.h; path = ../../Source/Engine/Project/ProjectDirectories.h; sourceTree = SOURCE_ROOT; };
 		68A3722F886255A1C034397B /* EffectEditorComponent.h */ /* EffectEditorComponent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EffectEditorComponent.h; path = ../../Source/Interface/Components/MixerPanel/EffectEditorComponent.h; sourceTree = SOURCE_ROOT; };
 		69FEF22879C73C9A0F06DBF1 /* UndoablePlayListItemAction.h */ /* UndoablePlayListItemAction.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = UndoablePlayListItemAction.h; path = ../../Source/Engine/Undo/UndoablePlayListItemAction.h; sourceTree = SOURCE_ROOT; };
@@ -1033,6 +1034,7 @@
 				352338A322365BD5C3C74D37,
 				ECB46507DAEC7211AEAFD67D,
 				20443A95EB39817BAEDB217E,
+				67BE5C2AAF78A0FBE598B5D7,
 				08D15EC77B29FD7238398DD7,
 			);
 			name = Util;

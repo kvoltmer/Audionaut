@@ -44,11 +44,37 @@ using namespace audium;
 AudiumApplication::AudiumApplication() = default;
 AudiumApplication::~AudiumApplication() = default;
 
-static void logAppLaunch(audium::UsageAnalytics& analytics)
+/// Counts this launch in the preferences and returns what it says about the
+/// installation. Local bookkeeping, kept whatever the answer about usage
+/// statistics is: only a later app_launch event carries it anywhere.
+static audium::LaunchInfo recordAppLaunch(audium::Preferences& preferences, bool usedBefore)
+{
+    LaunchHistory history;
+    history.lastVersion = String(preferences.getValue(PreferenceKeys::lastLaunchedVersion));
+    history.launchCount = String(preferences.getValue(PreferenceKeys::launchCount)).getIntValue();
+    history.firstLaunchSeconds = String(preferences.getValue(PreferenceKeys::firstLaunchTime)).getLargeIntValue();
+
+    const auto info = recordLaunch(history,
+                                   JUCEApplication::getInstance()->getApplicationVersion(),
+                                   Time::currentTimeMillis() / 1000,
+                                   usedBefore);
+
+    preferences.setValue(PreferenceKeys::lastLaunchedVersion, history.lastVersion.toStdString());
+    preferences.setValue(PreferenceKeys::launchCount, std::to_string(history.launchCount));
+    preferences.setValue(PreferenceKeys::firstLaunchTime, std::to_string(history.firstLaunchSeconds));
+    preferences.synchronize();
+
+    return info;
+}
+
+static void logAppLaunch(audium::UsageAnalytics& analytics, const audium::LaunchInfo& launch)
 {
     StringPairArray params;
     params.set("app_version", JUCEApplication::getInstance()->getApplicationVersion());
     params.set("os", SystemStats::getOperatingSystemName());
+    params.set("previous_version", launch.previousVersion);
+    params.set("launch_count", String(launch.launchCount));
+    params.set("days_since_first_launch", String(launch.daysSinceFirstLaunch));
     analytics.logEvent("app_launch", params);
 }
 
@@ -231,9 +257,13 @@ void AudiumApplication::initialise (const juce::String& commandLine)
 
     initCommandManager();
 
+    // an installation that has answered the consent question has run before,
+    // also where it comes from a version that did not count its launches
+    launchInfo = recordAppLaunch(getPreferences(), UsageAnalytics::isConsentDecided(getPreferences()));
+
     usageAnalytics = std::make_unique<UsageAnalytics>(getPreferences());
     if (UsageAnalytics::isConsentDecided(getPreferences()))
-        logAppLaunch(*usageAnalytics);
+        logAppLaunch(*usageAnalytics, launchInfo);
     // otherwise handleAsyncUpdate asks for consent and logs the launch then
 
 
@@ -650,7 +680,7 @@ void AudiumApplication::askForUsageStatisticsConsent(std::function<void ()> then
         setUsageStatisticsEnabled (accepted);
 
         if (accepted)
-            logAppLaunch (*usageAnalytics);
+            logAppLaunch (*usageAnalytics, launchInfo);
 
         NullCheckedInvocation::invoke (then);
     });

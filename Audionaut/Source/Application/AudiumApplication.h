@@ -15,6 +15,7 @@
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Engine/Effects/Hosting/PluginHost.h"
 #include "Util/Preferences.h"
+#include "Util/LaunchHistory.h"
 
 class SettingsDialog;
 class AboutSplashScreen;
@@ -142,6 +143,7 @@ private:
     std::unique_ptr<juce::ApplicationCommandManager> commandManager;
     std::unique_ptr<audium::Preferences> preferences;
     std::unique_ptr<audium::UsageAnalytics> usageAnalytics;
+    audium::LaunchInfo launchInfo;   // what this launch says about the installation, for the app_launch event
     std::unique_ptr<audium::UpdateChecker> updateChecker;
     std::unique_ptr<audium::CrashReporter> crashReporter;
     std::unique_ptr<AudiumMenuModel> menuModel;

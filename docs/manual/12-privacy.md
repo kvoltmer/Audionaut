@@ -22,12 +22,23 @@ the store or download page; *Check for Updates…* (in the application menu on
 macOS, in *Help* on Windows and Linux) asks on demand. The *Check for updates automatically* toggle in
 **Settings → Privacy** turns the daily check off.
 
+The button's link to the download page says that the visit comes from the
+update dialog, and nothing else: the same fixed text for everyone, with
+nothing about you or your installation in it.
+
 ## What is collected — and what is not
 
 When enabled, Audionaut reports events such as app launches and which
 features are used (for example, which menu command or CLI verb ran). Each
 event carries only the event name and its context (an app version, a verb
 name, an exit code).
+
+The app launch event also says how the installation got here: the version
+that ran before this one (so an update can be told from a first launch),
+how many times the app has been started, and how many days ago it was
+first started. Audionaut counts its launches in its preferences on your
+machine for this; the numbers leave it only with the launch event, and so
+only if you agreed.
 
 Not collected, ever:
 
