@@ -286,6 +286,7 @@ SCENARIO ("a looped stretched clip wraps through the standby lane", "[engine][lo
         config->blockSize = blockSize;
         config->numChannels = 1;
         config->lengthSeconds = 5.5;
+        config->followLoop = true;   // the looped playback is what is under test
         AudioExporter (*engine, config).bounce();
 
         Result result;
@@ -692,6 +693,7 @@ SCENARIO ("a looped clip behind a read-ahead buffer wraps through a pre-filled l
         config->blockSize = blockSize;
         config->numChannels = 1;
         config->lengthSeconds = 5.5;
+        config->followLoop = true;   // the looped playback is what is under test
         AudioExporter (*engine, config).bounce();
 
         Result result;

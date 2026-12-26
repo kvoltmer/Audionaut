@@ -148,7 +148,7 @@ const TransportLoop::LoopResult TransportLoop::processLoop(double thePosition,
     // subtract previous loops
     thePosition -= (static_cast<double>(loopCount) * loopRange.getLength());
 
-    if (processedLoopData.loopActive) {
+    if (isProcessedLoopActive()) {
         if (withinLoop &&
             thePosition + thisBuffer > loopRange.getEnd()) {
             

@@ -264,6 +264,7 @@ SCENARIO("bounce loop scenario", "[engine][bounce][transport][loop]")
         bounceConfig->sampleRate = 44100.0;
         bounceConfig->blockSize = 64;
         bounceConfig->lengthSeconds = 60.0;
+        bounceConfig->followLoop = true;   // the bounce stands in for looped playback here
         
         auto exporter = std::make_unique<AudioExporter>(*engine, bounceConfig);
         

@@ -32,6 +32,7 @@ struct ExportAudioConfig {
     double positionSeconds = 0.0;    ///< The starting position for the export in seconds.
     double lengthSeconds = -1.0;     ///< The export length in seconds.
     bool includeEffectTails = true;  ///< A project bounce to the project's end runs on for the chains' ring-out (a delay's echoes); an explicit length is kept as given.
+    bool followLoop = false;         ///< A project bounce renders the arrangement straight through, whatever the transport loop is set to; true makes it wrap at the active loop as playback does (the offline reference of looped playback, for tests).
     juce::File fileName;             ///< The file to which the audio will be exported.
     
     std::shared_ptr<audium::PlayListItem> playListItem = nullptr;

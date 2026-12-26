@@ -80,7 +80,13 @@ public:
     bool isLoopActive() const;
 
     /// Audio thread: whether the loop is on in the data the audio thread took over last.
-    bool isProcessedLoopActive() const noexcept { return processedLoopData.loopActive; }
+    bool isProcessedLoopActive() const noexcept { return processedLoopData.loopActive && ! loopSuspended.load (std::memory_order_relaxed); }
+
+    /// While suspended the transport runs straight through an active loop:
+    /// processLoop() neither wraps nor reports being inside it. The loop
+    /// data itself stays as it is - what the user set and sees. For a render
+    /// that is not playback (an export of the arrangement).
+    void setLoopSuspended (bool suspended) noexcept { loopSuspended.store (suspended, std::memory_order_relaxed); }
 
     /// Audio thread, transport standing: takes over the latest loop data as processLoop() does while
     /// playing, so what is told about the loop (a plugin's playhead) follows a change made meanwhile.
@@ -173,6 +179,8 @@ private:
     /// snapshot once per block into processedLoopData, which is all the
     /// audio thread uses for that block.
     LoopData loopData;
+
+    std::atomic<bool> loopSuspended { false }; ///< see setLoopSuspended()
     LockFreeContainer<LoopData> publishedLoopData { 1 };
     LoopData processedLoopData; ///< Audio thread only.
 
