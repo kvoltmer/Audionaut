@@ -326,9 +326,10 @@ const std::vector<CliCommandSpec>& getCliCommands()
 
         { "transport",
           "transport <project.audium> [--to P] [--unit bars|beats|seconds|clocks]\n"
-          "                          [--play | --stop | --record] [--json]",
-          "Reads or works the transport: position, play, stop, record.",
-          "Without options, reports the transport: its position, whether it plays or records. --to sets the "
+          "                          [--play | --stop | --record]\n"
+          "                          [--loop on|off] [--loop-start P] [--loop-end P] [--json]",
+          "Reads or works the transport: position, play, stop, record, loop.",
+          "Without options, reports the transport: its position, whether it plays or records, and the loop. --to sets the "
           "position - where playback starts, the start marker of the timeline ruler - to P. Bars/beats are "
           "1-based (bar 1 = timeline start, 4/4); seconds/clocks are absolute. Default unit: bars. On a "
           "project open in the app the transport moves at once, without an undo step; while it plays, the "
@@ -337,7 +338,10 @@ const std::vector<CliCommandSpec>& getCliCommands()
           "its buttons do, and fail with not_open on a project file: --record arms the transport and "
           "starts it, or punches in while it plays, recording the channels that are record-enabled "
           "(nothing_record_enabled without one); --stop ends a take as well. With --to, the position "
-          "is set first.",
+          "is set first. --loop switches the loop on or off, --loop-start and --loop-end set its range in "
+          "the unit of --unit (one alone keeps the other; the range does not switch the loop on). Playback "
+          "wraps at an active loop, an export does not. In the app the loop changes at once, without an undo "
+          "step; on a project file it is saved with the project.",
           runTransport },
 
         { "set-main-gain",

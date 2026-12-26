@@ -34,7 +34,11 @@ own, an undo, or ten idle minutes close that entry. Nothing is written to
 Working the transport is not an edit: `transport --to` sets the start position
 in the app at once, as a click in the timeline ruler does, and `--play`, `--stop`
 and `--record` do what the transport buttons do. Recording takes the channels you
-have record-enabled; the take is undone like one you recorded yourself.
+have record-enabled; the take is undone like one you recorded yourself. The loop
+belongs to the transport as well: `--loop on|off` works the loop button, and
+`--loop-start` and `--loop-end` set its range, without an undo step. Playback
+wraps at an active loop; an export never does, it renders the arrangement
+straight through.
 
 Your own edits take precedence. If you change the project while a command is
 running, its result is dropped and the agent is told to run it again rather
@@ -111,7 +115,9 @@ set-track       rename or colour a track (--name, --colour RRGGBB), mute or
                 solo its channel strips (--mute/--solo on|off, --channel C)
 set-tempo       set the project's tempo (--bpm B, 30 to 999)
 transport       the transport: report it, set its position (--to P, --unit ...),
-                play, stop or record in the open app (--play, --stop, --record)
+                play, stop or record in the open app (--play, --stop, --record),
+                switch the loop and set its range (--loop on|off, --loop-start P,
+                --loop-end P)
 set-main-gain   set the gain of the main mix (--gain G, --db, --relative)
 add-insert      put an effect on a track, an aux bus or the main mix
 remove-insert   take an insert off a chain
