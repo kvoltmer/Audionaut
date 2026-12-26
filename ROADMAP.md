@@ -34,6 +34,15 @@ behaviour is inconsistent. It proposes one rule per gesture; the decision and
 the changes in the app are still open. See
 [#278](https://github.com/kvoltmer/Audionaut/pull/278).
 
+## Later: customisable keyboard shortcuts
+
+Shortcuts are fixed today, and there is no place in the app to look them up.
+The plan is a "Shortcuts" tab in the settings where every command's key can
+be seen, changed and reset, with the changes kept across launches. It came
+out of the accessibility work in
+[#196](https://github.com/kvoltmer/Audionaut/issues/196); the details are in
+[#314](https://github.com/kvoltmer/Audionaut/issues/314).
+
 ---
 
 For what Audionaut does today, see [Features](docs/features.md).
