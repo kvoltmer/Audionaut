@@ -583,18 +583,26 @@ double PlayListContainer::findNextFreePosition(double position, audium::TimeCont
 
 PlayListItem* PlayListContainer::itemAtAbsolutePosition(double position, audium::TimeContextType context) const
 {
+    // A clip that starts at the position has it, before any clip that merely spans it: a clip's end is
+    // its start plus region length / speed and need not round to the very start of the clip that abuts
+    // it, so the position of a split could also lie in the clip before it (#344). The tolerance is far
+    // below a sample in every time context.
+    constexpr auto startTolerance = 1.0e-9;
+    PlayListItem* spanning = nullptr;
+
     for (auto item : playListItems.getObjects())
     {
         auto startTime = item->getAbsolutePosition(context);
+        if (std::abs(startTime - position) <= startTolerance)
+            return item.get();
+
         auto endTime = startTime + item->getDurationTime(context);
         juce::Range<double> absoluteRange(startTime, endTime);
-        if (absoluteRange.contains(position))
-        {
-            return item.get();
-        }
+        if (spanning == nullptr && absoluteRange.contains(position))
+            spanning = item.get();
     }
-    
-    return nullptr;
+
+    return spanning;
 }
 
 PlayListItem* PlayListContainer::itemIntersectingRange(juce::Range<double> range, audium::TimeContextType context) const
