@@ -250,7 +250,27 @@ public:
     void setPositionableObject(std::shared_ptr<audium::PositionableBase> object);
     
     static constexpr int draggerHeight = 19;
-    
+
+    /// How far from where it was grabbed a dragged clip's picture reaches: beyond that it has faded out.
+    static constexpr int dragImageReach = 400;
+
+    /// What a drag to another track shows under the mouse.
+    struct DragImage
+    {
+        juce::ScaledImage image;
+        juce::Point<int> offsetFromMouse;   ///< where the picture's top left is, seen from the mouse
+    };
+
+    /**
+     * The picture of a component being dragged, as JUCE would make it by
+     * default - a snapshot fading out around the point it was grabbed at -
+     * but of the part within dragImageReach of that point only. JUCE takes
+     * the whole component: of a clip some minutes long that is a picture
+     * hundreds of megabytes large, and one too wide for the stack of the
+     * software renderer it then falls to (#343).
+     */
+    static DragImage createDragImage (juce::Component& source, juce::Point<int> grabbedAt);
+
     juce::Point<float> mouseDownOffset;
     
     juce::Point<int> autoScrollOffset;
