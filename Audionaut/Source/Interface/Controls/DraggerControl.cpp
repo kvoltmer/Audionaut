@@ -92,7 +92,12 @@ void DraggerControl::mouseDrag (const juce::MouseEvent& e)
             // see: dragger->setComponentToDrag(getParentComponent());
             for (auto* child : componentToDrag->getChildren()) {
                 if (auto playListComp = dynamic_cast<PlayListItemComponent*> (child)) {
-                    container->startDragging("DraggerControl", playListComp);
+                    if (! container->isDragAndDropActive()) {
+                        // a picture of our own: JUCE's is of the whole clip, however long (#343)
+                        const auto grabbedAt = playListComp->getLocalPoint (e.eventComponent, e.getMouseDownPosition());
+                        const auto dragImage = createDragImage (*playListComp, grabbedAt);
+                        container->startDragging ("DraggerControl", playListComp, dragImage.image, false, &dragImage.offsetFromMouse);
+                    }
                     break;
                 }
             }
@@ -129,6 +134,50 @@ void DraggerControl::mouseDrag (const juce::MouseEvent& e)
             commitRangeToEngine(rangeInClocks);
         }
     }
+}
+
+DraggerControl::DragImage DraggerControl::createDragImage (juce::Component& source, juce::Point<int> grabbedAt)
+{
+    const auto bounds = source.getLocalBounds();
+    if (bounds.isEmpty())
+        return {};
+
+    // what JUCE's own picture shows: nothing further than the reach from the point grabbed
+    const auto centre = bounds.getConstrainedPoint (grabbedAt);
+    const auto area = juce::Rectangle<int> (centre.x - dragImageReach, centre.y - dragImageReach,
+                                            2 * dragImageReach, 2 * dragImageReach).getIntersection (bounds);
+    if (area.isEmpty())
+        return {};
+
+    const auto scaleFactor = 2.0f;
+    auto image = source.createComponentSnapshot (area, true, scaleFactor).convertedToFormat (juce::Image::ARGB);
+    image.multiplyAllAlphas (0.6f);
+
+    const auto type = image.getPixelData()->createType();
+    juce::Image fade (juce::Image::SingleChannel, image.getWidth(), image.getHeight(), true, *type);
+    {
+        juce::Graphics fadeContext (fade);
+
+        juce::ColourGradient gradient;
+        gradient.isRadial = true;
+        gradient.point1 = (centre - area.getPosition()).toFloat() * scaleFactor;
+        gradient.point2 = gradient.point1 + juce::Point<float> (0.0f, scaleFactor * (float) dragImageReach);
+        gradient.addColour (0.0, juce::Colours::white);
+        gradient.addColour (0.375, juce::Colours::white);
+        gradient.addColour (1.0, juce::Colours::transparentWhite);
+
+        fadeContext.setGradientFill (gradient);
+        fadeContext.fillAll();
+    }
+
+    juce::Image composite (juce::Image::ARGB, image.getWidth(), image.getHeight(), true, *type);
+    {
+        juce::Graphics compositeContext (composite);
+        compositeContext.reduceClipRegion (fade, {});
+        compositeContext.drawImageAt (image, 0, 0);
+    }
+
+    return { juce::ScaledImage (composite, scaleFactor), area.getPosition() - centre };
 }
 
 void DraggerControl::mouseMove (const juce::MouseEvent& e)
