@@ -180,19 +180,23 @@ function progressRelay(extra) {
 // result. CLI failures come back as isError results (the agent can read the
 // code/message and adjust), never as thrown protocol errors.
 //
-// args[1] is always the verb's project (or analyze's target); pathIndexes
-// names any further path arguments (import's files, export's output). Paths
+// args[1] is the verb's project (or analyze's target), except for the verbs
+// in verbsWithoutProject, whose arguments are all options; pathIndexes names
+// any further path arguments (import's files, export's output). Paths
 // are made absolute here, and for the sandboxed macOS app checked against
 // ~/Music first - the app would only fail with an unhelpful error.
 //
 // extra is the tool call's request context: with it, progress the verb
 // reports reaches the client and a cancelled call stops the CLI.
+const verbsWithoutProject = new Set(["list-effects"]);
+
 async function runCli(args, pathIndexes = [], extra = undefined) {
   if (!cli.path) return errorResult(notFoundMessage(cli));
 
   args = [...args];
-  // the project path, where the verb takes one (list-effects takes none)
-  const paths = [1, ...pathIndexes].filter((index) => index < args.length);
+  // the project path, where the verb takes one: made a path, list-effects' --type would no longer be an option (#345)
+  const projectIndex = verbsWithoutProject.has(args[0]) ? [] : [1];
+  const paths = [...projectIndex, ...pathIndexes].filter((index) => index < args.length);
   for (const index of paths) args[index] = userPath(args[index]);
 
   if (cli.sandboxed && !process.env.AUDIONAUT_SKIP_PATH_CHECK) {
