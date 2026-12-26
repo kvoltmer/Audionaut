@@ -1372,6 +1372,69 @@ SCENARIO ("cli clip-speed re-pitches a clip", "[cli][clipspeed]")
     workDir.deleteRecursively();
 }
 
+// #344: a clip's end is its start plus region length / speed, which need not round to the very
+// start of the clip that follows it after a split - the position of a split then also lay in the
+// clip before it, and that one was found first.
+SCENARIO ("cli a clip addressed at a split position is the one that starts there", "[cli][region][clipspeed][splitboundary]")
+{
+    auto workDir = makeWorkDirectory();
+    auto project = workDir.getChildFile ("boundaries.audium");
+    auto audioFile = juce::File (testFilesDir + "sine-0dB.wav");
+    REQUIRE (audioFile.existsAsFile());
+    const auto projectArg = project.getFullPathName();
+
+    cli::CliContext context;
+    context.quiet = true;
+    context.json = true;
+    nlohmann::json envelope;
+    context.envelopeSink = [&envelope] (const nlohmann::json& produced) { envelope = produced; };
+
+    GIVEN ("a slowed-down clip, split every 10 ms") {
+        REQUIRE (cli::runCreate (makeArgs ("create " + projectArg + " --channels 1"), context) == cli::exitOk);
+        REQUIRE (cli::runImport (makeArgs ("import " + projectArg + " " + audioFile.getFullPathName()), context)
+                 == cli::exitOk);
+        REQUIRE (cli::runClipSpeed (makeArgs ("clip-speed " + projectArg + " --region sine-0dB --ratio 0.8655"), context)
+                 == cli::exitOk);
+
+        std::vector<juce::String> positions;
+        for (auto hundredths = 1; hundredths <= 114; ++hundredths)
+            positions.push_back (juce::String (hundredths / 100.0, 2));
+
+        for (const auto& position : positions)
+            REQUIRE (cli::runSplit (makeArgs ("split " + projectArg + " --at " + position + " --unit seconds"), context)
+                     == cli::exitOk);
+
+        THEN ("clip-gain at each split position reaches the clip that starts there, not the one that ends there") {
+            // which region clip-gain reported for each position
+            std::vector<std::string> hit;
+            for (const auto& position : positions)
+            {
+                REQUIRE (cli::runClipGain (makeArgs ("clip-gain " + projectArg + " --at " + position
+                                                     + " --unit seconds --gain -20 --db"),
+                                           context)
+                         == cli::exitOk);
+                hit.push_back (envelope["result"]["region"].get<std::string>());
+            }
+
+            // where each region's clip starts, in seconds (120 BPM: 48 clocks a second)
+            std::map<std::string, double> startSeconds;
+            const auto json = readProjectJson (project);
+            for (auto& track : json["audium"]["audio_tracks"])
+                for (auto& item : track.value ("play_list_vector", nlohmann::json::array()))
+                    startSeconds[item["region_name"].get<std::string>()] = item["position_clocks"].get<double>() / 48.0;
+
+            std::vector<std::string> wrong;
+            for (size_t i = 0; i < positions.size(); ++i)
+                if (std::abs (startSeconds.at (hit[i]) - positions[i].getDoubleValue()) > 1.0e-6)
+                    wrong.push_back (positions[i].toStdString() + " s reached " + hit[i] + ", which starts at "
+                                     + std::to_string (startSeconds.at (hit[i])) + " s");
+
+            CAPTURE (wrong);
+            REQUIRE (wrong.empty());
+        }
+    }
+}
+
 SCENARIO ("cli move-clip to a new track keeps the source panning", "[cli][region]")
 {
     auto workDir = makeWorkDirectory();
