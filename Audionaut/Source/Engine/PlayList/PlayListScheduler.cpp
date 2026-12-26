@@ -852,6 +852,12 @@ bool PlayListScheduler::bounceProject(juce::AudioFormatWriter* writer,
     // Link still does for a moment, which would keep setAbsoluteStartPosition
     // from moving the transport and render from where playback stopped
     auto lastPosition = getAbsolutePosition(audium::clocks);
+
+    // an export is the arrangement from start to end, not what playback
+    // would do: with the loop left on, the render wrapped at the loop's end
+    // and repeated the loop range for the rest of the file (#346)
+    transportLoop->setLoopSuspended(! config->followLoop);
+
     moveTransportTo(tempoProvider->secondsToClocks(std::max(0.0, config->positionSeconds)));
 
     // multichannel bounce wants one file channel per bus channel, not the live
@@ -930,6 +936,8 @@ bool PlayListScheduler::bounceProject(juce::AudioFormatWriter* writer,
     // and nothing of the bounce stays behind in the chains: live playback
     // picks up with silent delay lines, not with the bounce's last samples
     audioBusInterface->resetInserts();
+
+    transportLoop->setLoopSuspended(false);
 
     moveTransportTo(lastPosition);
     stopPlaying();

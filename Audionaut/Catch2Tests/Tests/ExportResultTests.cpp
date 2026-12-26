@@ -6,6 +6,7 @@
 #include "Engine/Export/AudioExporter.h"
 #include "Engine/Export/ExportAudioConfig.h"
 #include "Engine/PlayList/PlayListScheduler.h"
+#include "Engine/PlayList/TransportLoop.h"
 
 #include "TestUtils.h"
 #include "TestEngine.h"
@@ -751,6 +752,88 @@ SCENARIO("MP3 export", "[engine][export][mp3]")
             REQUIRE(mono.getFileName() == "stems-01.mp3");
             REQUIRE(readerFor(mono) != nullptr);
             REQUIRE(workDir.getNumberOfChildFiles(File::findFiles) == 1);
+        }
+    }
+
+    workDir.deleteRecursively();
+    if (inputFile.existsAsFile())
+        inputFile.deleteFile();
+}
+
+// An export is the arrangement from its start to its end. The transport
+// loop belongs to playback: left on, it used to wrap the render at the
+// loop's end and fill the rest of the file with the loop range (#346).
+SCENARIO("a project export renders straight through an active loop", "[engine][export][loop]")
+{
+    const auto sampleRate = 44100.0;
+    auto inputFile = createRampAudioFile(2.0, sampleRate);
+
+    auto workDir = File::getSpecialLocation(File::tempDirectory).getChildFile("audionaut-loop-export-tests");
+    workDir.deleteRecursively();
+    REQUIRE(workDir.createDirectory());
+
+    TestEngine engine;
+    engine->getProjectFileStore()->open(inputFile, nullptr);
+    auto scheduler = engine->getPlayListScheduler();
+    scheduler->commitPlayListData();
+
+    auto makeConfig = [&](const String& fileName) {
+        auto config = std::make_shared<ExportAudioConfig>();
+        config->fileName = workDir.getChildFile(fileName);
+        config->sampleRate = sampleRate;
+        config->numChannels = 1;
+        config->bitDepth = 32;
+        config->lengthSeconds = scheduler->getTotalLength(audium::seconds);
+        return config;
+    };
+
+    // the largest difference to the source over [from, to) seconds
+    const auto source = audioFileToAudioBuffer(inputFile);
+    auto maxDiffToSource = [&](const AudioBuffer<float>& bounced, double from, double to) {
+        auto maxDiff = 0.0f;
+        for (auto s = static_cast<int>(from * sampleRate); s < static_cast<int>(to * sampleRate); s++)
+            maxDiff = std::max(maxDiff, std::abs(bounced.getSample(0, s) - source.getSample(0, s)));
+        return maxDiff;
+    };
+
+    GIVEN("the loop switched on over 0.5 s to 1 s of a 2 s ramp")
+    {
+        auto loop = scheduler->getTransportLoop();
+        loop->setLoopPositionRange(nullptr, {0.5, 1.0}, audium::seconds);
+        loop->setLoopActive(true);
+
+        WHEN("the project is exported")
+        {
+            auto config = makeConfig("straight.wav");
+            REQUIRE(AudioExporter(*engine, config).bounce());
+            const auto bounced = audioFileToAudioBuffer(config->fileName);
+
+            THEN("the file is the whole ramp, also past the loop's end")
+            {
+                REQUIRE(bounced.getNumSamples() == source.getNumSamples());
+                REQUIRE(maxDiffToSource(bounced, 0.0, 2.0) < 1.0e-6f);
+            }
+
+            THEN("the loop is still set as the user left it")
+            {
+                REQUIRE(loop->isLoopActive());
+                REQUIRE(loop->getLoopPositionRange(audium::seconds).getStart() == Catch::Approx(0.5));
+                REQUIRE(loop->getLoopPositionRange(audium::seconds).getEnd() == Catch::Approx(1.0));
+            }
+
+            AND_WHEN("a bounce is asked to follow the loop afterwards")
+            {
+                auto looped = makeConfig("looped.wav");
+                looped->followLoop = true;
+                REQUIRE(AudioExporter(*engine, looped).bounce());
+                const auto loopedAudio = audioFileToAudioBuffer(looped->fileName);
+
+                THEN("it wraps as playback does: the ramp up to the loop's end, the loop range after it")
+                {
+                    REQUIRE(maxDiffToSource(loopedAudio, 0.0, 0.99) < 1.0e-6f);
+                    REQUIRE(maxDiffToSource(loopedAudio, 1.01, 2.0) > 0.1f);
+                }
+            }
         }
     }
 

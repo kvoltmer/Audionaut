@@ -407,6 +407,7 @@ inline juce::AudioBuffer<float> bounceProject (AudiumEngine& engine,
     config->bitDepth = 32;          // JUCE writes 32-bit WAV as float
     config->positionSeconds = startSeconds;
     config->lengthSeconds = lengthSeconds;
+    config->followLoop = true;      // the reference of what plays live, an active loop included
 
     const auto written = AudioExporter (engine, config).bounce();
     CAPTURE (config->error);

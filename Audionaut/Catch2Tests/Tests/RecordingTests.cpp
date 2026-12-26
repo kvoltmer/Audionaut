@@ -43,6 +43,7 @@ SCENARIO("recording scenario", "[engine][recording]")
     bounceConfig->blockSize = 1024 * 4;
     bounceConfig->lengthSeconds = (double)inBuffer.getNumSamples() / bounceConfig->sampleRate;
     bounceConfig->numChannels = 1;
+    bounceConfig->followLoop = true;   // the bounce stands in for looped playback of the takes
 
 
 
