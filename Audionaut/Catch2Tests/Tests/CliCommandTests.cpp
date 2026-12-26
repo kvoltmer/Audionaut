@@ -2069,9 +2069,19 @@ SCENARIO ("cli plugin effects", "[cli][effects][hosting]")
     plugin.format = "TestA";
     plugin.uid = 0x1111;
     context.pluginHost = std::make_shared<PluginHost> (workDir.getChildFile ("data"), false);
-    context.pluginHost->getFormats().addFormat (std::make_unique<TestPluginFormat> ("TestA", std::vector { plugin }));
+    auto ownedFormat = std::make_unique<TestPluginFormat> ("TestA", std::vector { plugin });
+    auto* format = ownedFormat.get();
+    context.pluginHost->getFormats().addFormat (std::move (ownedFormat));
     context.pluginHost->getList().addType (TestPluginInstance::describe (plugin));
     const auto instancesBefore = TestPluginInstance::instances().load();
+
+    THEN ("list-effects --type says so when the plugin does not load, instead of listing no parameters")
+    {
+        format->refuseWith = "No compatible plug-in format exists for this plug-in";
+        REQUIRE (cli::runListEffects (makeArgs ("list-effects --type testa:00001111"), context) == cli::exitFailure);
+        REQUIRE (envelope["error"]["code"] == "plugin_not_loaded");
+        REQUIRE (envelope["error"]["message"] == "Test Gain did not load: No compatible plug-in format exists for this plug-in");
+    }
 
     THEN ("list-effects names the plugin with its format, without loading it")
     {

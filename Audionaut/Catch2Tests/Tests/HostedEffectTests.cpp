@@ -176,6 +176,50 @@ SCENARIO ("a hosted effect speaks for the plugin's parameters", "[engine][effect
             REQUIRE (effect.getPluginInfo()["manufacturer"] == "Audionaut Tests");
         }
     }
+
+    GIVEN ("a plugin that declares stand-ins for MIDI controllers between its own parameters")
+    {
+        TestPluginInstance::Options options;
+        options.midiControllers = 130;
+        Hosted hosted (options);
+        auto& effect = *hosted.effect;
+
+        THEN ("the parameters are the plugin's own, the stand-ins left out")
+        {
+            REQUIRE (hosted.plugin->getParameters().size() == 132);
+            REQUIRE (effect.getNumParameters() == 2);
+            REQUIRE (effect.getParameterIndex ("gain") == 0);
+            REQUIRE (effect.getParameterIndex ("mute") == 1);
+            REQUIRE (effect.getParameterIndex ("1000") == -1);
+            REQUIRE (std::string (effect.getParameters()[1].name) == "Mute");
+        }
+
+        THEN ("an index is one into the parameters that remain")
+        {
+            effect.setParameter (1, 1.0f);
+            REQUIRE (hosted.plugin->mute->get() == 1.0f);
+            REQUIRE (effect.getParameter (1) == 1.0f);
+            REQUIRE (hosted.plugin->getParameters()[1]->getValue() == 0.0f);   // the first stand-in, untouched
+        }
+    }
+
+    GIVEN ("a plugin with a parameter of its own that is not automatable, and one named like a stand-in that is")
+    {
+        auto instance = std::make_unique<TestPluginInstance>();
+        auto fixed = std::make_unique<TestParameter> ("quality", "Quality", 0.0f, 1.0f, 0.0f);
+        fixed->automatable = false;
+        instance->addHostedParameter (std::move (fixed));
+        instance->addHostedParameter (std::make_unique<TestParameter> ("cc", "MIDI CC 0|1", 0.0f, 1.0f, 0.0f));
+        const auto description = TestPluginInstance::describe ({});
+        HostedEffect effect (PluginTypeId::typeInfo (description), description, std::move (instance));
+
+        THEN ("both are the plugin's")
+        {
+            REQUIRE (effect.getNumParameters() == 4);
+            REQUIRE (effect.getParameterIndex ("quality") == 2);
+            REQUIRE (effect.getParameterIndex ("cc") == 3);
+        }
+    }
 }
 
 SCENARIO ("a hosted effect runs the plugin on the chain's channels", "[engine][effects][hosting]")

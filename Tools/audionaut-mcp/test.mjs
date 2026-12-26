@@ -478,6 +478,15 @@ try {
     effects.content?.[0]?.text
   );
 
+  // with type: that one type alone (#345: the option was lost on its way and the whole list came back)
+  const oneEffect = await client.callTool({ name: "list_effects", arguments: { type: "builtin:trim" } });
+  const oneEffectList = oneEffect.isError ? [] : JSON.parse(oneEffect.content[0].text).effects;
+  check(
+    "list_effects with type lists that type alone",
+    oneEffectList.length === 1 && oneEffectList[0].type === "builtin:trim" && oneEffectList[0].parameters.length > 0,
+    oneEffect.content?.[0]?.text
+  );
+
   const inserted = await client.callTool({
     name: "add_insert",
     arguments: { project, track: 0, type: "builtin:trim" },

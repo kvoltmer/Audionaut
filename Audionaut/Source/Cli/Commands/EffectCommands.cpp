@@ -396,6 +396,11 @@ int runListEffects (const juce::ArgumentList& args, CliContext& context)
             // the parameters are the plugin's, which may still be on its way
             if (! session.settlePlugins())
                 return context.fail (exitFailure, "plugin_timeout", "the plugin did not finish loading");
+            // a plugin that did not load has no parameters to give: saying so beats an empty list (#345)
+            if (auto* hosted = dynamic_cast<const HostedEffect*> (effect.get()); hosted != nullptr && ! hosted->isLoaded())
+                return context.fail (exitFailure, "plugin_not_loaded",
+                                     type.name + " did not load"
+                                         + (hosted->getError().isNotEmpty() ? ": " + hosted->getError().toStdString() : std::string()));
             if (effect != nullptr)
                 entry["parameters"] = describeParameters (*effect);
         }

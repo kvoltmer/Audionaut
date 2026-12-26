@@ -162,10 +162,34 @@ HostedEffect::~HostedEffect()
 }
 
 //==============================================================================
+namespace
+{
+    /// A stand-in for a MIDI controller, not a parameter of the plugin's own: a VST3 has no MIDI controllers
+    /// on its input, so a plugin built with JUCE declares one parameter per channel and controller instead
+    /// ("MIDI CC 0|0" to "MIDI CC 15|129", 2080 of them), none of them automatable.
+    bool isMidiControllerProxy (const juce::AudioProcessorParameter& parameter)
+    {
+        if (parameter.isAutomatable())
+            return false;
+
+        const auto name = parameter.getName (64);
+        if (! name.startsWith ("MIDI CC "))
+            return false;
+
+        const auto channel = name.substring (8).upToFirstOccurrenceOf ("|", false, false);
+        const auto controller = name.fromFirstOccurrenceOf ("|", false, false);
+        return channel.isNotEmpty() && controller.isNotEmpty()
+            && channel.containsOnly ("0123456789") && controller.containsOnly ("0123456789");
+    }
+}
+
 void HostedEffect::buildParameterTable()
 {
-    const auto& all = instance->getParameters();
-    parameters.assign (all.begin(), all.end());
+    // the plugin's own parameters: the stand-ins for MIDI controllers are nobody's to set or to read
+    parameters.clear();
+    for (auto* parameter : instance->getParameters())
+        if (! isMidiControllerProxy (*parameter))
+            parameters.push_back (parameter);
 
     // the strings first, all of them, so the pointers the infos take stay put
     ids.reserve (parameters.size());
