@@ -22,6 +22,7 @@ struct TestPluginOptions
     int maxChannels = 8;       ///< refuses more channels than this
     bool fixedSidechain = false;   ///< a second stereo input bus the plugin will not switch off
     double tail = 0.0;
+    int midiControllers = 0;   ///< stand-ins for MIDI controllers ("MIDI CC 0|n"), declared between the gain and the mute as a VST3 built with JUCE declares them
 };
 
 /// A hosted parameter of the test plugin: a range, a default, the plugin's own text.
@@ -44,6 +45,8 @@ public:
     juce::String getName (int maximumStringLength) const override { return name.substring (0, maximumStringLength); }
     juce::String getLabel() const override { return boolean ? juce::String() : "x"; }
     bool isBoolean() const override { return boolean; }
+    bool isAutomatable() const override { return automatable; }
+    bool automatable = true;
     juce::String getText (float value, int) const override { return juce::String (min + value * (max - min), 3); }
     float getValueForText (const juce::String& text) const override { return (text.getFloatValue() - min) / (max - min); }
 
@@ -75,6 +78,12 @@ public:
         gain = gainParameter.get();
         mute = muteParameter.get();
         addHostedParameter (std::move (gainParameter));
+        for (auto controller = 0; controller < options.midiControllers; ++controller)
+        {
+            auto proxy = std::make_unique<TestParameter> (juce::String (1000 + controller), "MIDI CC 0|" + juce::String (controller), 0.0f, 1.0f, 0.0f);
+            proxy->automatable = false;
+            addHostedParameter (std::move (proxy));
+        }
         addHostedParameter (std::move (muteParameter));
         ++instances();
     }

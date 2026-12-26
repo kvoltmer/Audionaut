@@ -25,6 +25,9 @@ namespace audium
  * The plugin's parameters are the effect's, normalised 0..1 as the plugin
  * exposes them, under the ids the plugin gives them ("p<index>" when it
  * gives none); the plugin's own text for a value answers getParameterText.
+ * The stand-ins a VST3 declares for MIDI controllers ("MIDI CC 0|0", 2080
+ * of them from a plugin built with JUCE) are left out: an index here is one
+ * into the parameters that remain, not the plugin's.
  * The state is the plugin's state chunk, base64 in {"blob": ..}, read from
  * the plugin only when it reported a change since the last read, so a
  * project save or an undo snapshot that changes nothing gets the same
