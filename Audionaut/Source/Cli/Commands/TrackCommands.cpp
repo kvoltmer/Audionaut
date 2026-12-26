@@ -318,12 +318,25 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
     const auto play = working.removeOptionIfFound ("--play");
     const auto stop = working.removeOptionIfFound ("--stop");
     const auto record = working.removeOptionIfFound ("--record");
+    const auto switchesLoop = working.containsOption ("--loop");
+    auto loopValue = takeOptionValue (working, "--loop").trim();
+    const auto setsLoopStart = working.containsOption ("--loop-start");
+    auto loopStartValue = takeOptionValue (working, "--loop-start").trim();
+    const auto setsLoopEnd = working.containsOption ("--loop-end");
+    auto loopEndValue = takeOptionValue (working, "--loop-end").trim();
+    const auto changesLoop = switchesLoop || setsLoopStart || setsLoopEnd;
 
     // the bounds are the unit's, checked where the position is read
     auto toNumber = 0.0;
     std::string error;
     if (moves && ! parseNumericOption ("--to", toValue, std::numeric_limits<double>::lowest(), false, toNumber, error))
         return context.fail (exitUsage, "usage", "--to must be a timeline position");
+    if (switchesLoop && loopValue != "on" && loopValue != "off")
+        return context.fail (exitUsage, "usage", "--loop must be on or off");
+    if (setsLoopStart && ! parseNumericOption ("--loop-start", loopStartValue, std::numeric_limits<double>::lowest(), false, toNumber, error))
+        return context.fail (exitUsage, "usage", "--loop-start must be a timeline position");
+    if (setsLoopEnd && ! parseNumericOption ("--loop-end", loopEndValue, std::numeric_limits<double>::lowest(), false, toNumber, error))
+        return context.fail (exitUsage, "usage", "--loop-end must be a timeline position");
     if (! juce::StringArray { "bars", "beats", "seconds", "clocks" }.contains (unit))
         return context.fail (exitUsage, "usage", "--unit must be bars, beats, seconds or clocks");
     if (play + stop + record > 1)
@@ -335,8 +348,9 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
 
     // The transport is no part of the document. In the app the verb works the
     // live one, as the timeline ruler and the transport buttons do: no copy to
-    // edit, nothing to apply. A project file keeps the position, so there a
-    // move is saved like an edit - and there is nothing to play.
+    // edit, nothing to apply. A project file keeps the position and the loop,
+    // so there a change of either is saved like an edit - and there is nothing
+    // to play.
     const auto live = isHostedExecution();
 
     if ((play || stop || record) && ! live)
@@ -346,13 +360,29 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
     ScopedCoutToStderr guard (context.json);
     int openFailure = exitFailure;
     auto session = openProjectSession (projectFile,
-                                       moves && ! live ? CommandAccess::mutating : CommandAccess::readOnly,
+                                       (moves || changesLoop) && ! live ? CommandAccess::mutating : CommandAccess::readOnly,
                                        context, openFailure);
     if (! session)
         return openFailure;
 
     auto scheduler = session->getPlayListScheduler();
     auto tempoProvider = session->getAudioTrackContainer()->getTempoProvider();
+    auto transportLoop = scheduler->getTransportLoop();
+
+    // The loop's new range, read before anything changes: an unusable one leaves all as it was. An
+    // end given alone keeps the start, and the other way round.
+    auto loopRange = transportLoop->getLoopPositionRange (audium::clocks);
+    if (setsLoopStart || setsLoopEnd) {
+        auto startClocks = loopRange.getStart();
+        auto endClocks = loopRange.getEnd();
+        if (setsLoopStart && ! parseMusicalPosition (loopStartValue, unit, *tempoProvider, startClocks, error))
+            return context.fail (exitUsage, "usage", error);
+        if (setsLoopEnd && ! parseMusicalPosition (loopEndValue, unit, *tempoProvider, endClocks, error))
+            return context.fail (exitUsage, "usage", error);
+        if (endClocks - startClocks < transportLoop->getLoopData().minimumLoopLengthClocks)
+            return context.fail (exitUsage, "usage", "the loop must end after it starts");
+        loopRange = { startClocks, endClocks };
+    }
 
     // asked before anything moves: a refused record leaves the transport where it was
     if (record && ! scheduler->anyTrackRecordEnabled())
@@ -366,11 +396,25 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
 
         // while it plays, this is where the next start begins - the playhead runs on
         scheduler->setAbsoluteStartPosition (positionClocks, audium::clocks);
+    }
 
-        if (! live) {
-            if (! session.commit (error))
-                return context.fail (exitFailure, "save_failed", error.empty() ? "failed to save project" : error);
-        }
+    if (changesLoop) {
+        // As the loop button and a drag of the loop in the ruler, but without an undo step: like the
+        // rest of the transport this is no edit of the document. A running transport takes it over
+        // with its next block.
+        if (setsLoopStart || setsLoopEnd)
+            transportLoop->setLoopPositionRange (nullptr, loopRange, audium::clocks);
+        if (switchesLoop)
+            transportLoop->setLoopActive (loopValue == "on");
+
+        // the app's loop button and ruler show it
+        if (live)
+            session->getAudioTrackContainer()->sendActionMessage (audium::updateAll);
+    }
+
+    if ((moves || changesLoop) && ! live) {
+        if (! session.commit (error))
+            return context.fail (exitFailure, "save_failed", error.empty() ? "failed to save project" : error);
     }
 
     // what the transport buttons do
@@ -390,19 +434,30 @@ int runTransport (const juce::ArgumentList& args, CliContext& context)
     const auto playheadSeconds = tempoProvider->clocksToSeconds (scheduler->getAbsolutePosition (audium::clocks));
     const auto playing = live && scheduler->isPlayingOrStarting();
     const auto recording = scheduler->isRecording();
+    const auto loopActive = transportLoop->isLoopActive();
+    const auto loopClocks = transportLoop->getLoopPositionRange (audium::clocks);
+    const auto loopStartSeconds = tempoProvider->clocksToSeconds (loopClocks.getStart());
+    const auto loopEndSeconds = tempoProvider->clocksToSeconds (loopClocks.getEnd());
 
     // The state for a reader as well: the envelope is all a hosted run hands
     // back, and without --json nobody prints it.
     context.log ("transport: position " + juce::String (positionSeconds, 3) + " s (bar " + juce::String (positionBars, 3)
                  + "), playhead " + juce::String (playheadSeconds, 3) + " s, "
-                 + (recording ? "recording" : playing ? "playing" : "stopped"));
+                 + (recording ? "recording" : playing ? "playing" : "stopped")
+                 + ", loop " + (loopActive ? "on" : "off") + " " + juce::String (loopStartSeconds, 3) + " - "
+                 + juce::String (loopEndSeconds, 3) + " s");
 
     return context.ok ({ { "positionSeconds", positionSeconds },
                          { "positionBars", positionBars },
                          { "playheadSeconds", playheadSeconds },
                          { "playing", playing },
                          { "recording", recording },
-                         { "recordArmed", scheduler->isRecordingArmed() } });
+                         { "recordArmed", scheduler->isRecordingArmed() },
+                         { "loopActive", loopActive },
+                         { "loopStartSeconds", loopStartSeconds },
+                         { "loopEndSeconds", loopEndSeconds },
+                         { "loopStartBars", TempoProvider::clocksToBars (loopClocks.getStart()) + 1.0 },
+                         { "loopEndBars", TempoProvider::clocksToBars (loopClocks.getEnd()) + 1.0 } });
 }
 
 int runCreateTrack (const juce::ArgumentList& args, CliContext& context)

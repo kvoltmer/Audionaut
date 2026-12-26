@@ -568,6 +568,30 @@ SCENARIO("a hosted transport moves the open document's transport, without an und
                                         "transport", agent::isHostableVerb ("transport"), context);
         };
 
+        WHEN("an agent sets the loop and switches it on") {
+            THEN("the live transport loops there, and the document and the file are untouched") {
+                REQUIRE (run ("--loop on --loop-start 3 --loop-end 7 --unit seconds").exitCode == exitOk);
+                REQUIRE (envelope["result"]["loopActive"] == true);
+                REQUIRE (envelope["result"]["loopStartSeconds"].get<double>() == Catch::Approx (3.0));
+                REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (7.0));
+
+                auto loop = scheduler->getTransportLoop();
+                REQUIRE (loop->isLoopActive());
+                REQUIRE (loop->getLoopPositionRange (audium::seconds).getStart() == Catch::Approx (3.0));
+                REQUIRE (loop->getLoopPositionRange (audium::seconds).getEnd() == Catch::Approx (7.0));
+                REQUIRE_FALSE (undoManager->canUndo());
+                REQUIRE (mutations == 0);
+                REQUIRE (projectJson.getLastModificationTime() == savedAt);
+
+                AND_THEN("switching it off leaves the range") {
+                    REQUIRE (run ("--loop off").exitCode == exitOk);
+                    REQUIRE_FALSE (loop->isLoopActive());
+                    REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (7.0));
+                    REQUIRE_FALSE (undoManager->canUndo());
+                }
+            }
+        }
+
         // No audio device runs here, and it is the audio thread that takes a
         // start up: the result says what was asked for.
         WHEN("an agent starts and stops the transport") {

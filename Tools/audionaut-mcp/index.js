@@ -336,7 +336,8 @@ server.registerTool(
   {
     title: "Export audio",
     description:
-      "Renders the project offline to an audio file (no audio device needed). The output's extension " +
+      "Renders the project offline to an audio file (no audio device needed), straight through from start " +
+      "to end whatever the transport's loop is set to. The output's extension " +
       "picks the format: .wav (8/16/24/32 bit), .flac (lossless and compressed, 16/24 bit, at most 8 " +
       "channels per file), .aiff (8/16/24 bit), .ogg (Ogg Vorbis, lossy, at most 8 channels) or .mp3 " +
       "(lossy, mono or stereo, at most 48 kHz). Lossy formats take bitrate_kbps instead of bit_depth. " +
@@ -1006,15 +1007,16 @@ server.registerTool(
 // audio thread a moment later, so playing says what was asked for.
 const transportResult =
   "The result gives positionSeconds and positionBars (1-based; where playback starts), playheadSeconds, " +
-  "playing, recording and recordArmed.";
+  "playing, recording and recordArmed, and the loop: loopActive, loopStartSeconds and loopEndSeconds, " +
+  "loopStartBars and loopEndBars (1-based).";
 
 server.registerTool(
   "get_transport_state",
   {
     title: "Get the transport state",
     description:
-      "Reports the transport: its position, where the playhead is, and - for a project open in Audionaut - " +
-      "whether it is playing or recording. Changes nothing. " + transportResult,
+      "Reports the transport: its position, where the playhead is, the loop and - for a project open in " +
+      "Audionaut - whether it is playing or recording. Changes nothing. " + transportResult,
     inputSchema: { project: projectParam },
   },
   async ({ project }) => runCli(["transport", project])
@@ -1023,9 +1025,10 @@ server.registerTool(
 server.registerTool(
   "transport",
   {
-    title: "Work the transport: position, play, stop, record",
+    title: "Work the transport: position, play, stop, record, loop",
     description:
-      "Sets the transport position (to) and/or plays, stops or records (action). None of it is an edit of " +
+      "Sets the transport position (to), the loop (loop, loop_start, loop_end) and/or plays, stops or " +
+      "records (action). None of it is an edit of " +
       "the project, so it takes no task. The position is where playback starts, the start marker of the " +
       "timeline ruler: in the open app it moves at once, and while the app plays the playhead runs on and " +
       "the next start begins there; on a project that is not open it is saved with the project file. The " +
@@ -1033,22 +1036,32 @@ server.registerTool(
       "not_open otherwise: play starts at the position; stop stops, and ends a take; record arms the " +
       "transport and starts it (or punches in while it plays), recording the channels that are " +
       "record-enabled in the app - it fails with nothing_record_enabled without one, and the take lands " +
-      "in the project as new audio, undoable in the app. With both, the position is set first. " +
+      "in the project as new audio, undoable in the app. With both, the position is set first. loop " +
+      "switches the loop on or off; loop_start and loop_end set its range in unit (one alone keeps the " +
+      "other, and a range alone does not switch the loop on). Playback wraps at an active loop; " +
+      "export_audio does not. Like the position, the loop changes at once in the open app and is saved " +
+      "with a project that is not open. " +
       transportResult,
     inputSchema: {
       project: projectParam,
       to: z.number().optional().describe("Timeline position to move to, e.g. 23 for bar 23"),
       unit: unitParam,
       action: z.enum(["play", "stop", "record"]).optional().describe("Play, stop or record in the open app"),
+      loop: z.boolean().optional().describe("Switch the loop on or off"),
+      loop_start: z.number().optional().describe("Where the loop starts, in unit, e.g. 5 for bar 5"),
+      loop_end: z.number().optional().describe("Where the loop ends, in unit; after its start"),
     },
   },
-  async ({ project, to, unit, action }) =>
+  async ({ project, to, unit, action, loop, loop_start, loop_end }) =>
     runCli([
       "transport",
       project,
       ...(to !== undefined ? ["--to", String(to)] : []),
       ...(unit ? ["--unit", unit] : []),
       ...(action ? [`--${action}`] : []),
+      ...(loop !== undefined ? ["--loop", loop ? "on" : "off"] : []),
+      ...(loop_start !== undefined ? ["--loop-start", String(loop_start)] : []),
+      ...(loop_end !== undefined ? ["--loop-end", String(loop_end)] : []),
     ])
 );
 
