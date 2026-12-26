@@ -451,6 +451,28 @@ try {
   );
   await client.callTool({ name: "transport", arguments: { project, to: 0, unit: "seconds" } });
 
+  // the loop: set and switched on, reported, switched off again (#347)
+  const looped = await client.callTool({
+    name: "transport",
+    arguments: { project, loop: true, loop_start: 3, loop_end: 7, unit: "seconds" },
+  });
+  const loopedState = await client.callTool({ name: "get_transport_state", arguments: { project } });
+  const loopOf = (result) => (result.isError ? {} : JSON.parse(result.content[0].text));
+  // seconds come back through the tempo's clocks: equal but for rounding
+  const near = (value, expected) => Math.abs(value - expected) < 1e-9;
+  check(
+    "transport sets the loop",
+    loopOf(looped).loopActive === true && near(loopOf(looped).loopStartSeconds, 3) && near(loopOf(looped).loopEndSeconds, 7) &&
+      loopOf(loopedState).loopActive === true && near(loopOf(loopedState).loopEndSeconds, 7),
+    looped.content?.[0]?.text
+  );
+  const unlooped = await client.callTool({ name: "transport", arguments: { project, loop: false } });
+  check(
+    "transport switches the loop off and keeps its range",
+    loopOf(unlooped).loopActive === false && near(loopOf(unlooped).loopStartSeconds, 3),
+    unlooped.content?.[0]?.text
+  );
+
   const played = await client.callTool({ name: "transport", arguments: { project, action: "play" } });
   check(
     "transport play needs the open app",

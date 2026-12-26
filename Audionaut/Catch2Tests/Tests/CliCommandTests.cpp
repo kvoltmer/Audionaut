@@ -2643,7 +2643,8 @@ SCENARIO ("cli transport", "[cli][transport]")
             context.quiet = true;
 
             // the state as a line as well, for a run without --json
-            REQUIRE (log.joinIntoString ("\n").contains ("transport: position 0.000 s (bar 1.000), playhead 0.000 s, stopped"));
+            REQUIRE (log.joinIntoString ("\n").contains ("transport: position 0.000 s (bar 1.000), playhead 0.000 s, stopped, "
+                                                         "loop off 2.000 - 6.000 s"));
 
             REQUIRE (envelope["result"]["positionSeconds"].get<double>() == Catch::Approx (0.0));
             REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
@@ -2686,6 +2687,72 @@ SCENARIO ("cli transport", "[cli][transport]")
                 REQUIRE (envelope["result"]["positionBars"].get<double>() == Catch::Approx (1.0));
                 REQUIRE (envelope["result"]["recording"] == false);
                 REQUIRE (envelope["result"]["recordArmed"] == false);
+            }
+        }
+
+        THEN ("the loop is reported: off, bars 2 to 4") {
+            REQUIRE (transport() == cli::exitOk);
+            REQUIRE (envelope["result"]["loopActive"] == false);
+            REQUIRE (envelope["result"]["loopStartSeconds"].get<double>() == Catch::Approx (2.0));
+            REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (6.0));
+            REQUIRE (envelope["result"]["loopStartBars"].get<double>() == Catch::Approx (2.0));
+            REQUIRE (envelope["result"]["loopEndBars"].get<double>() == Catch::Approx (4.0));
+        }
+
+        WHEN ("the loop is set to 3 - 7 seconds and switched on") {
+            REQUIRE (transport ("--loop on --loop-start 3 --loop-end 7 --unit seconds") == cli::exitOk);
+
+            THEN ("the result has it, and the project file keeps it") {
+                REQUIRE (envelope["result"]["loopActive"] == true);
+                REQUIRE (envelope["result"]["loopStartSeconds"].get<double>() == Catch::Approx (3.0));
+                REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (7.0));
+
+                const auto saved = readProjectJson (project)["audium"]["loop_data"];
+                REQUIRE (saved["loopActive"] == true);
+                REQUIRE (saved["loopStartPositionClocks"].get<double>() == Catch::Approx (144.0));
+                REQUIRE (saved["loopEndPositionClocks"].get<double>() == Catch::Approx (336.0));
+
+                REQUIRE (transport() == cli::exitOk);
+                REQUIRE (envelope["result"]["loopActive"] == true);
+                REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (7.0));
+            }
+
+            AND_WHEN ("it is switched off") {
+                REQUIRE (transport ("--loop off") == cli::exitOk);
+
+                THEN ("the range stays") {
+                    REQUIRE (envelope["result"]["loopActive"] == false);
+                    REQUIRE (envelope["result"]["loopStartSeconds"].get<double>() == Catch::Approx (3.0));
+                    REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (7.0));
+                }
+            }
+
+            AND_WHEN ("only the end is set, in bars") {
+                REQUIRE (transport ("--loop-end 9") == cli::exitOk);
+
+                THEN ("the start stays, and the loop stays on") {
+                    REQUIRE (envelope["result"]["loopActive"] == true);
+                    REQUIRE (envelope["result"]["loopStartSeconds"].get<double>() == Catch::Approx (3.0));
+                    REQUIRE (envelope["result"]["loopEndBars"].get<double>() == Catch::Approx (9.0));
+                }
+            }
+
+            AND_WHEN ("the loop gets unusable options") {
+                THEN ("each call fails and the loop stays") {
+                    REQUIRE (transport ("--loop") == cli::exitUsage);
+                    REQUIRE (transport ("--loop yes") == cli::exitUsage);
+                    REQUIRE (transport ("--loop-start") == cli::exitUsage);
+                    REQUIRE (transport ("--loop-end soon --unit seconds") == cli::exitUsage);
+                    REQUIRE (transport ("--loop-start -1 --unit seconds") == cli::exitUsage);   // before the start
+                    REQUIRE (transport ("--loop-start 7 --unit seconds") == cli::exitUsage);    // no length
+                    REQUIRE (transport ("--loop-end 1 --unit seconds") == cli::exitUsage);      // ends before it starts
+                    REQUIRE (transport ("--loop off --loop-start 8 --loop-end 7 --unit seconds") == cli::exitUsage);
+
+                    REQUIRE (transport() == cli::exitOk);
+                    REQUIRE (envelope["result"]["loopActive"] == true);
+                    REQUIRE (envelope["result"]["loopStartSeconds"].get<double>() == Catch::Approx (3.0));
+                    REQUIRE (envelope["result"]["loopEndSeconds"].get<double>() == Catch::Approx (7.0));
+                }
             }
         }
 
