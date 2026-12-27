@@ -33,9 +33,9 @@ namespace {
  */
 void mirrorAnalyticsConsentFromAppContainer (Preferences& preferences)
 {
-    const auto containerDomain =
-        juce::File ("~/Library/Containers/com.voltmer-systems.audionaut"
-                    "/Data/Library/Preferences/com.voltmer-systems.audionaut").getFullPathName();
+    const auto containerDomain = Preferences::macSandboxLibraryDirectory()
+                                     .getChildFile ("Preferences")
+                                     .getChildFile (Preferences::macBundleIdentifier).getFullPathName();
 
     auto copyKey = [&containerDomain] (const char* key) {
         std::string result;

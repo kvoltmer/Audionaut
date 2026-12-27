@@ -158,7 +158,8 @@ std::vector<juce::File> hostRegistryDirectories()
    #if JUCE_MAC
     // Inside the sandbox this path lies within the container and does not
     // exist; outside, it is where the sandboxed app publishes.
-    const auto inContainer = juce::File ("~/Library/Containers/com.voltmer-systems.audionaut/Data/Library/Audionaut")
+    const auto inContainer = Preferences::macSandboxLibraryDirectory()
+                                 .getChildFile (Preferences::applicationDataDirectory().getFileName())
                                  .getChildFile (registryFolderName);
     if (inContainer != directories.front())
         directories.push_back (inContainer);

@@ -46,6 +46,22 @@ public:
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Audionaut");
     }
 
+    /** @brief The app's bundle identifier on macOS. */
+    static constexpr const char* macBundleIdentifier = "com.voltmer-systems.audionaut";
+
+    /**
+     * @brief The user's Library folder as the sandboxed macOS app sees it:
+     *        inside its container.
+     *
+     * For a console binary outside the sandbox, which finds the app's
+     * settings and application data there and not in the user's own Library.
+     * Inside the sandbox the path leads nowhere.
+     */
+    static juce::File macSandboxLibraryDirectory()
+    {
+        return juce::File ("~/Library/Containers").getChildFile (macBundleIdentifier).getChildFile ("Data/Library");
+    }
+
 private:
     
     class Impl;

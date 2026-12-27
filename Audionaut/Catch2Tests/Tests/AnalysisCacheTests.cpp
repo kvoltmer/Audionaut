@@ -475,3 +475,37 @@ SCENARIO("AnalysisCache survives an unreadable sidecar",
 
     projectFolder.deleteRecursively();
 }
+
+SCENARIO("AnalysisCache takes over another cache's contents", "[engine][analysis][cache]")
+{
+    const auto fileA = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("cache-copy-a.wav");
+    const auto fileB = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("cache-copy-b.wav");
+
+    AnalysisCache live;
+    live.put(fileA, AnalysisType::Segments, { 1.0f, 2.0f });
+    live.put(fileA, AnalysisType::Beats, { 0.5f, 1.0f }, 120.0f);
+
+    AnalysisCache copy;
+    copy.put(fileB, AnalysisType::Onsets, { 3.0f });
+
+    WHEN("it copies from the other")
+    {
+        const auto generationBefore = copy.getGeneration();
+        copy.copyFrom(live);
+
+        THEN("it holds exactly what the other holds, and says it changed")
+        {
+            REQUIRE(copy.size() == 2);
+            REQUIRE(copy.get(fileA, AnalysisType::Segments) == std::vector<float> { 1.0f, 2.0f });
+            REQUIRE(copy.getBpm(fileA, AnalysisType::Beats) == 120.0f);
+            REQUIRE_FALSE(copy.get(fileB, AnalysisType::Onsets).has_value());
+            REQUIRE(copy.getGeneration() != generationBefore);
+        }
+
+        THEN("the other is untouched, and later changes to either stay apart")
+        {
+            copy.clear();
+            REQUIRE(live.size() == 2);
+        }
+    }
+}

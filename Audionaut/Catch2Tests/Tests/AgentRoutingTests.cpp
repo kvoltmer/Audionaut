@@ -11,6 +11,8 @@
 #include "Cli/AgentProtocol.h"
 #include "Cli/CommandSession.h"
 #include "Cli/Commands/Commands.h"
+#include "Engine/Analysis/AnalysisCache.h"
+#include "Engine/Analysis/AnalysisProvider.h"
 #include "Engine/AudiumEngine.h"
 #include "Engine/Effects/Hosting/HostedEffect.h"
 #include "Engine/Effects/Hosting/PluginHost.h"
@@ -462,6 +464,47 @@ SCENARIO("a document that was never saved is hosted and can be found",
                              .getNumberOfChildFiles (juce::File::findFiles) > 0);
                 REQUIRE_FALSE (address.existsAsFile());
                 REQUIRE (fileStore->getCurrentProjectFile() == juce::File());
+            }
+        }
+
+        WHEN("the app has analysed the document's audio, which nothing has written to disk") {
+            const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/120-funk-1-sec.wav";
+
+            auto imported = agent::routeCommand (
+                argsFor ("import " + tempPackage.getFullPathName() + " " + sourceAudio),
+                "import", agent::isHostableVerb ("import"), context);
+            REQUIRE (imported.exitCode == exitOk);
+
+            const auto audio = AudioResourceContainer::getAudioFileDirectory (tempPackage).getChildFile ("120-funk-1-sec.wav");
+            REQUIRE (audio.existsAsFile());
+
+            const auto track = static_cast<int> (engine->getAudioTrackContainer()->getAudioTracks().size()) - 1;
+            const auto autoEdit = argsFor ("auto-edit " + tempPackage.getFullPathName()
+                                           + " --track " + juce::String (track) + " --segments 2");
+
+            // what auto-edit says while an analysis it needs is missing: it names the analysis
+            auto namesMissingAnalysis = [&envelope] {
+                const auto message = envelope.value ("error", json::object()).value ("message", std::string());
+                return message.find (analysisTypeToString (AnalysisType::Beats)) != std::string::npos
+                    || message.find (analysisTypeToString (AnalysisType::Segments)) != std::string::npos;
+            };
+
+            agent::routeCommand (autoEdit, "auto-edit", agent::isHostableVerb ("auto-edit"), context);
+            REQUIRE (namesMissingAnalysis());
+
+            auto cache = engine->getAudioTrackContainer()->getAnalysisProvider()->getCache();
+            cache->put (audio, AnalysisType::Segments, { 0.0f, 0.25f, 0.5f, 0.75f });
+            cache->put (audio, AnalysisType::Beats, { 0.0f, 0.5f }, 120.0f);
+            REQUIRE_FALSE (tempPackage.getChildFile (AnalysisCache::fileName).existsAsFile());
+
+            auto edited = agent::routeCommand (autoEdit, "auto-edit", agent::isHostableVerb ("auto-edit"), context);
+
+            THEN("a hosted auto-edit finds those analyses") {
+                // whether these made-up boundaries yield a cut in a one-second
+                // file is not the point; that no analysis is missed is
+                REQUIRE (edited.handled);
+                INFO (envelope.dump());
+                REQUIRE_FALSE (namesMissingAnalysis());
             }
         }
 

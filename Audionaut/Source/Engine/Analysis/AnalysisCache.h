@@ -126,6 +126,15 @@ public:
     void clear();
 
     /**
+     * @brief Replaces the contents with a copy of another cache's.
+     *
+     * For an engine that works on a copy of a live session: what the session
+     * has analysed is in its cache, and only as much of it on disk as the
+     * last save put there.
+     */
+    void copyFrom(const AnalysisCache& other);
+
+    /**
      * @brief Counter that changes whenever the cached contents change.
      *
      * Lets displays skip re-querying (and re-copying) results when nothing

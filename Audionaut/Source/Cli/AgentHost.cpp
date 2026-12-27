@@ -414,9 +414,7 @@ void AgentHost::stop()
 
 void AgentHost::setProject (const juce::File& newProjectFile)
 {
-    // a first save into the package the document was hosted in keeps the
-    // address, but what is published about it is no longer true
-    if (newProjectFile == projectFile && isHosting() && publishedAsSaved == newProjectFile.existsAsFile())
+    if (newProjectFile == projectFile && isHosting())
         return;
 
     stop();
@@ -455,7 +453,6 @@ void AgentHost::setProject (const juce::File& newProjectFile)
 
     server = std::move (candidate);
     projectFile = newProjectFile;
-    publishedAsSaved = newProjectFile.existsAsFile();
 }
 
 AgentHost::Refusal AgentHost::refusalFor (const juce::String& verb) const

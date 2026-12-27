@@ -861,18 +861,24 @@ juce::File ProjectFileStore::findOrphanedTempAutosave() const
     return findOrphanedTempAutosave(getTemporaryDirectory());
 }
 
+juce::Array<juce::File> ProjectFileStore::findOtherTempPackages (const juce::File& tempRoot,
+                                                                 const juce::File& currentTempDirectory)
+{
+    const auto pattern = juce::String(temporaryPackagePrefix) + "*" + projectFileExtension;
+
+    auto packages = tempRoot.findChildFiles(juce::File::findDirectories, false, pattern);
+    packages.removeAllInstancesOf(currentTempDirectory); // this session's own
+    return packages;
+}
+
 juce::File ProjectFileStore::findOrphanedTempAutosave (const juce::File& currentTempDirectory)
 {
     juce::File newest;
     juce::Time newestTime;
 
     const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory);
-    const auto pattern = "temp-*" + juce::String(projectFileExtension);
 
-    for (const auto& dir : tempRoot.findChildFiles(juce::File::findDirectories, false, pattern)) {
-
-        if (dir == currentTempDirectory)
-            continue; // this session's own temp directory
+    for (const auto& dir : findOtherTempPackages(tempRoot, currentTempDirectory)) {
 
         const auto autosave = dir.getChildFile(autosaveFileName);
         if (!autosave.existsAsFile())
@@ -904,15 +910,11 @@ int ProjectFileStore::removeEmptyOrphanedTempDirectories (const juce::File& temp
                                                           const std::function<bool (const juce::File& package)>& isHeld,
                                                           juce::RelativeTime minimumAge)
 {
-    const auto pattern = "temp-*" + juce::String(projectFileExtension);
     const auto newestToRemove = juce::Time::getCurrentTime() - minimumAge;
 
     auto removed = 0;
 
-    for (const auto& dir : tempRoot.findChildFiles(juce::File::findDirectories, false, pattern)) {
-
-        if (dir == currentTempDirectory)
-            continue; // this session's own temp directory
+    for (const auto& dir : findOtherTempPackages(tempRoot, currentTempDirectory)) {
 
         // not followed: what a link leads to is not ours to judge or delete
         if (dir.isSymbolicLink())

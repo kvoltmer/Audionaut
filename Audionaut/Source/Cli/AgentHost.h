@@ -58,9 +58,8 @@ public:
      *        there is no package to publish in.
      *
      * For a never-saved document pass `unsavedDocumentFileIn` of the
-     * session's temp package. Call again once the document has been saved,
-     * also when its address stayed the same: what is published says whether
-     * there is a file.
+     * session's temp package; its first save moves it to a package of its
+     * own, and the host with it. Safe to call repeatedly with the same project.
      */
     void setProject (const juce::File& projectFile);
 
@@ -124,7 +123,6 @@ private:
     juce::File registryDirectory;
     std::unique_ptr<Server> server;
     juce::File projectFile;
-    bool publishedAsSaved = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AgentHost)
 };

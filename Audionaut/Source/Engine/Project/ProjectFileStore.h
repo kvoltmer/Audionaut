@@ -361,6 +361,18 @@ public:
     juce::File findOrphanedTempAutosave() const;
     static juce::File findOrphanedTempAutosave(const juce::File& currentTempDirectory);
 
+    /** @brief What the name of a session's temp package starts with; the
+        project file extension ends it. */
+    static constexpr const char* temporaryPackagePrefix = "temp-";
+
+    /**
+     * @brief The temp packages in `tempRoot` other than this session's own:
+     *        what earlier sessions left behind, and what other running
+     *        processes are using.
+     */
+    static juce::Array<juce::File> findOtherTempPackages(const juce::File& tempRoot,
+                                                         const juce::File& currentTempDirectory);
+
     /**
      * @brief Removes the temp packages of sessions that ended without
      *        cleaning up and left nothing in them.

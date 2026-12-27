@@ -120,11 +120,11 @@ struct ProjectSession::Impl
         // the live engine's device is draining as usual and must not.
         engineRef->getAudioBusInterface()->setPumpsCommandsSynchronously (true);
 
-        // the analysis cache has to be loaded for the verbs that read it; a
-        // never-saved document has it in the temp package, where a hosted
-        // `analyze` left it
+        // The verbs that read analyses get what the live session has: its
+        // cache holds everything the app analysed, the sidecar on disk only
+        // what the last save wrote - and for a never-saved document nothing.
         engineRef->getAudioTrackContainer()->getAnalysisProvider()->getCache()
-                 ->loadFromFolder (liveDirectories.getSerializationBaseDirectory());
+                 ->copyFrom (*hostedContext().engine->getAudioTrackContainer()->getAnalysisProvider()->getCache());
 
         json seed = seedState;
         try {
