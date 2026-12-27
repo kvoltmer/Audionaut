@@ -60,9 +60,12 @@ struct EditTarget {
     // timeline.
     double clipStartClocks = 0.0;
 
+    // A resource without a local file is a take still being recorded, or the
+    // placeholder of a record-enabled channel: there is no audio to edit yet.
     bool isValid() const
     {
-        return track != nullptr && resourceGroup != nullptr && resource != nullptr;
+        return track != nullptr && resourceGroup != nullptr && resource != nullptr
+            && resource->getLocalFile() != juce::File();
     }
 };
 
@@ -598,7 +601,7 @@ bool AutoEdit::invokeAutoEdit(AutoEditConfig &config,
 
     auto resourceGroup = target.resourceGroup;
     auto resource = target.resource;
-    const auto audioFile = juce::File(resource->getFullPathName());
+    const auto audioFile = resource->getLocalFile();
 
     if (! audioFile.existsAsFile())
     {
@@ -684,7 +687,7 @@ bool AutoEdit::previewAutoEdit(AutoEditConfig &config)
         return false;
     }
 
-    const auto audioFile = juce::File(target.resource->getFullPathName());
+    const auto audioFile = target.resource->getLocalFile();
     std::string problem;
     auto cuts = audioFile.existsAsFile()
                     ? planCuts(config, target, *analysisProvider, *audioTrackContainer,
@@ -730,7 +733,7 @@ bool AutoEdit::isAnalysisDone(AutoEditConfig &config)
     if (analysisProvider == nullptr || ! target.isValid())
         return true;
 
-    const auto audioFile = juce::File(target.resource->getFullPathName());
+    const auto audioFile = target.resource->getLocalFile();
 
     return analysisProvider->findMissingMergeAnalyses(audioFile).empty();
 }
@@ -748,7 +751,7 @@ std::vector<AnalysisType> AutoEdit::findSwitchedOffMergeAnalyses(AutoEditConfig 
         return {};
 
     auto missing = analysisProvider->findMissingMergeAnalyses(
-        juce::File(target.resource->getFullPathName()));
+        target.resource->getLocalFile());
 
     // The master switch off stops every analysis; otherwise only the types
     // excluded from the worker's defaults are never going to run.
@@ -776,7 +779,7 @@ int AutoEdit::resolveNumSegments(AutoEditConfig &config)
     if (analysisProvider == nullptr || ! target.isValid())
         return config.numSegments;
 
-    const auto audioFile = juce::File(target.resource->getFullPathName());
+    const auto audioFile = target.resource->getLocalFile();
 
     // The merge parameter describes the whole file, but only what falls inside
     // the clip is cut. Counting the merged boundaries the same way
@@ -822,7 +825,7 @@ juce::Range<double> AutoEdit::resolveSegmentLengthBounds(AutoEditConfig &config)
     if (analysisProvider == nullptr || ! target.isValid())
         return {};
 
-    const auto audioFile = juce::File(target.resource->getFullPathName());
+    const auto audioFile = target.resource->getLocalFile();
     const auto bpm = analysisProvider->getBpm(AnalysisType::Beats, audioFile);
 
     // Both bounds are zero when the tempo is unknown, which is the empty range

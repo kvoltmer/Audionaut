@@ -338,7 +338,9 @@ void AudioResourceContainer::removeAudioResource(std::shared_ptr<AudioResource> 
                 voiceSourceContainer->removeVoiceSource(source);
             }
             audioResources.erase(it);
-            cancelAnalysisIfUnloaded(juce::File(resource->getFullPathName()));
+            // a recording placeholder has no file, and so no analysis to cancel
+            if (const auto file = resource->getLocalFile(); file != juce::File())
+                cancelAnalysisIfUnloaded(file);
             break;
         }
     }

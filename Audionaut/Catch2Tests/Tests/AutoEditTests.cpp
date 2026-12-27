@@ -267,6 +267,36 @@ SCENARIO("AutoEdit refuses to edit before the analyses are cached",
     }
 }
 
+// A record-enabled channel holds a resource without a file until its take is
+// on disk. Auto Edit asked about such a track right after recording into a
+// new project, and built a File from the placeholder path.
+SCENARIO("AutoEdit has nothing to do for a take that has no file yet",
+         "[engine][autoedit][recording]")
+{
+    Fixture fixture;
+
+    auto resources = fixture.track()->getAudioResources();
+    REQUIRE_FALSE(resources.empty());
+    for (auto& resource : resources)
+        resource->setUrl(juce::URL());
+
+    AutoEdit autoEdit(fixture.engine.ptr());
+
+    AutoEditConfig config;
+    config.trackId = 0;
+
+    THEN("nothing is pending, nothing is previewed, and the edit is refused with a reason")
+    {
+        REQUIRE(autoEdit.isAnalysisDone(config));
+        REQUIRE(autoEdit.findSwitchedOffMergeAnalyses(config).empty());
+        REQUIRE_FALSE(autoEdit.previewAutoEdit(config));
+
+        std::string reportedError;
+        REQUIRE_FALSE(autoEdit.invokeAutoEdit(config, [&] (std::string error) { reportedError = error; }));
+        REQUIRE_FALSE(reportedError.empty());
+    }
+}
+
 SCENARIO("AutoEdit reports whether the target's analyses are done",
          "[engine][autoedit]")
 {

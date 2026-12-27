@@ -48,7 +48,9 @@ void AnalysisProvider::analyzeTrack(AudioTrack& audioTrack, AnalysisType analysi
         if (resource == nullptr)
             continue;
 
-        analyzeFile(juce::File(resource->getFullPathName()), analysisType);
+        // a take still being recorded has no file to analyse yet
+        if (const auto file = resource->getLocalFile(); file != juce::File())
+            analyzeFile(file, analysisType);
     }
 }
 
