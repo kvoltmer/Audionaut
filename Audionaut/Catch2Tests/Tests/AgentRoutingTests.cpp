@@ -21,6 +21,7 @@
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Resource/AudioResourceContainer.h"
+#include "Engine/Analysis/AnalysisWorker.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Link/LinkAudioDevice.h"
@@ -347,6 +348,11 @@ SCENARIO("a document that was never saved is hosted and can be found",
     auto engine = AudiumFactory::createAudiumEngine();
     engine->getProjectSerializer()->createNewProject();
     engine->getAudioTrackContainer()->setMasterGain (0.3f);
+
+    // what this document has analysed is what the scenario puts there: the
+    // app's background analysis of an imported file would finish whenever it
+    // likes, before or after the checks below
+    engine->getAudioResourceContainer()->getAnalysisWorker()->setAutoAnalysisEnabled (false);
 
     auto fileStore = engine->getProjectFileStore();
     const auto tempPackage = fileStore->getTemporaryDirectory();
