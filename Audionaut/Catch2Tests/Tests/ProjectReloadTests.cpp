@@ -480,3 +480,28 @@ SCENARIO("discarding an unsaved agent edit keeps the saved project's audio", "[e
     // cleanup ... comment out in case you need to isolate an issue
     outProject.getParentDirectory().deleteRecursively();
 }
+
+SCENARIO("a new project starts at its beginning", "[engine][project][transport]")
+{
+    TestEngine engine;
+    auto serializer = engine->getProjectSerializer();
+    auto scheduler = engine->getPlayListScheduler();
+
+    serializer->createNewProject();
+
+    GIVEN("a project whose transport was moved along the timeline") {
+        scheduler->setAbsoluteStartPosition(960.0, audium::clocks);
+        REQUIRE(scheduler->getAbsoluteStartPosition(audium::clocks) == 960.0);
+        REQUIRE(scheduler->getAbsolutePosition(audium::clocks) == 960.0);
+
+        WHEN("it is replaced by a new project, as File > New Project does") {
+            serializer->cleanup();
+            serializer->createNewProject();
+
+            THEN("the start position and the play position are back at the start") {
+                REQUIRE(scheduler->getAbsoluteStartPosition(audium::clocks) == 0.0);
+                REQUIRE(scheduler->getAbsolutePosition(audium::clocks) == 0.0);
+            }
+        }
+    }
+}

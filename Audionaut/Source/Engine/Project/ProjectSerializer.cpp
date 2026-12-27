@@ -177,6 +177,10 @@ void ProjectSerializer::createNewProject(const int numChannels)
 
     audioResourceContainer->createTemporaryProjectDirectory(true);
 
+    // A new project starts at its beginning: the position the last project
+    // was left at means nothing in an empty arrangement.
+    playListScheduler->setAbsoluteStartPosition(0.0, audium::clocks);
+
     audium::WaveFormColours::resetWaveFormColour();
     for (auto i = 0; i < 1; i++) {
         auto track = audioTrackContainer->createNewAudioTrack("Track " + juce::String(i+1));
