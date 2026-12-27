@@ -155,8 +155,11 @@ void removeRegistryEntry (const juce::File& registryDirectory);
  * @brief The documents the running apps hold, as found in `registryDirectories`.
  *
  * An entry counts only while the marker in its package names the same live
- * process: a crashed app leaves its entry behind, and a recycled pid must not
- * bring a document back that nobody holds.
+ * process and port: a crashed app leaves its entry behind, and a recycled pid
+ * should not bring a document back that nobody holds. (Entry and marker of
+ * one crashed app agree with each other; such a document is listed for as
+ * long as some process has its pid and its temp package exists, and a verb
+ * sent there is refused as unreachable.)
  */
 std::vector<OpenDocument> readOpenDocuments (const std::vector<juce::File>& registryDirectories);
 

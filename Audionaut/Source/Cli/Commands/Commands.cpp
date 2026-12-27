@@ -260,8 +260,16 @@ juce::File resolveProjectFile (const juce::ArgumentList& args, int argumentIndex
     // is the document this verb was lent; outside, the marker says so and the
     // verb is handed over before anything looks for the file.
     if (isHostedExecution()) {
-        if (file == agent::projectPackageFor (hostedProjectFile()))
+        const auto hostedPackage = agent::projectPackageFor (hostedProjectFile());
+
+        // by its path, or by our own marker in it when the client spelled the
+        // path another way (through a symlink)
+        if (file == hostedPackage)
             return hostedProjectFile();
+
+        if (file.isDirectory())
+            if (const auto marker = agent::readHostMarker (file); marker.has_value() && marker->project == hostedPackage)
+                return hostedProjectFile();
     }
     else if (agent::isHeldUnsavedPackage (file)) {
         return agent::unsavedDocumentFileIn (file);

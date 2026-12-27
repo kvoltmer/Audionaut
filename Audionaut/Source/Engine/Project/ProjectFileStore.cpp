@@ -898,11 +898,12 @@ juce::File ProjectFileStore::findOrphanedTempAutosave (const juce::File& current
     return newest;
 }
 
-int ProjectFileStore::removeEmptyOrphanedTempDirectories (const juce::File& currentTempDirectory,
+int ProjectFileStore::removeEmptyOrphanedTempDirectories (const juce::File& tempRoot,
+                                                          const juce::File& currentTempDirectory,
                                                           const juce::StringArray& ignoredFileNames,
+                                                          const std::function<bool (const juce::File& package)>& isHeld,
                                                           juce::RelativeTime minimumAge)
 {
-    const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory);
     const auto pattern = "temp-*" + juce::String(projectFileExtension);
     const auto newestToRemove = juce::Time::getCurrentTime() - minimumAge;
 
@@ -919,6 +920,10 @@ int ProjectFileStore::removeEmptyOrphanedTempDirectories (const juce::File& curr
 
         if (dir.getLastModificationTime() > newestToRemove)
             continue; // may belong to a process that has only just started
+
+        // an instance left open on an empty document for days still holds its package
+        if (isHeld && isHeld(dir))
+            continue;
 
         auto holdsSomething = false;
         for (const auto& entry : juce::RangedDirectoryIterator(dir, true, "*", juce::File::findFiles)) {

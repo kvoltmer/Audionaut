@@ -371,15 +371,21 @@ public:
      * that holds any file - audio, a crash-recovery snapshot, a project file -
      * is kept: that is somebody's work.
      *
+     * @param tempRoot Where the temp packages are (the temp location).
      * @param currentTempDirectory This session's own package, never removed.
      * @param ignoredFileNames Files that do not make a package worth keeping
      *        (what a dead session leaves behind besides its work).
+     * @param isHeld Says whether a running process still holds a package;
+     *        such a package is kept however old and empty it is. Without
+     *        it, age alone decides.
      * @param minimumAge Younger packages are kept: another process that just
      *        started has an empty one too.
      * @return The number of packages removed.
      */
-    static int removeEmptyOrphanedTempDirectories(const juce::File& currentTempDirectory,
+    static int removeEmptyOrphanedTempDirectories(const juce::File& tempRoot,
+                                                  const juce::File& currentTempDirectory,
                                                   const juce::StringArray& ignoredFileNames = {},
+                                                  const std::function<bool (const juce::File& package)>& isHeld = {},
                                                   juce::RelativeTime minimumAge = juce::RelativeTime::days(1.0));
 
     // ==== file primitives (stamps by explicit file, pid/autosave files) =====

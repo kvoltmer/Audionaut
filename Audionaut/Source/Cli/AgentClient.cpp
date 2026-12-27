@@ -140,7 +140,10 @@ RouteOutcome routeCommand (const juce::ArgumentList& args,
         return { true, refuse (context, "Audionaut is holding this project but did not identify itself. "
                                         "Refusing to use the project file.") };
 
-    if (! helloMatches (connection.hello, projectFile))
+    // Compared with what the marker says, not with the path as it was typed:
+    // the marker was found through the filesystem, which resolves a symlinked
+    // spelling the host has never heard of.
+    if (! helloMatches (connection.hello, marker->project))
         return { true, refuse (context, "the process holding this project is not an Audionaut this "
                                         "version can talk to. Refusing to use the project file.") };
 

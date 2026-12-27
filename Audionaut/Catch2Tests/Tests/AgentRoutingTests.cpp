@@ -397,6 +397,34 @@ SCENARIO("a document that was never saved is hosted and can be found",
             REQUIRE (listed[0]["saved"] == false);
         }
 
+        THEN("an entry that disagrees with the marker about the port is nobody's") {
+            // a crashed app's entry whose pid went to a new app: that one
+            // wrote its own marker, with its own port
+            auto entryFile = registry.findChildFiles (juce::File::findFiles, false, "*.json")[0];
+            auto entry = json::parse (entryFile.loadFileAsString().toStdString());
+            entry["port"] = entry["port"].get<int>() + 1;
+            REQUIRE (entryFile.replaceWithText (entry.dump()));
+
+            REQUIRE (agent::readOpenDocuments ({ registry }).empty());
+        }
+
+       #if ! JUCE_WINDOWS
+        WHEN("a verb is addressed at its temp package through a symlink") {
+            auto link = workDir.getChildFile ("linked.audium");
+            REQUIRE (tempPackage.createSymbolicLink (link, true));
+
+            auto outcome = agent::routeCommand (argsFor ("info " + link.getFullPathName() + " --raw"),
+                                                "info", true, context);
+
+            THEN("the host still answers: the marker in it is what identifies the document") {
+                REQUIRE (outcome.handled);
+                INFO (envelope.dump());
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["audium"]["master_gain"].get<double>() == Catch::Approx (0.3));
+            }
+        }
+       #endif
+
         WHEN("a verb is addressed at its temp package") {
             auto outcome = agent::routeCommand (argsFor ("info " + tempPackage.getFullPathName() + " --raw"),
                                                 "info", true, context);

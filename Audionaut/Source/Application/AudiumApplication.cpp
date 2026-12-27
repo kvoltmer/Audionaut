@@ -471,9 +471,13 @@ void AudiumApplication::loadStartupProject()
 void AudiumApplication::offerOrphanedTempProjectRestore(std::function<void ()> then)
 {
     // a session that was killed leaves its temp package behind; the empty ones
-    // are nobody's work, and the marker of a dead host does not make one worth keeping
-    ProjectFileStore::removeEmptyOrphanedTempDirectories (audiumEngine->getProjectFileStore()->getTemporaryDirectory(),
-                                                          { cli::agent::hostMarkerFileName });
+    // are nobody's work, and the marker of a dead host does not make one worth
+    // keeping - the marker of a live one does
+    ProjectFileStore::removeEmptyOrphanedTempDirectories (
+        File::getSpecialLocation (File::tempDirectory),
+        audiumEngine->getProjectFileStore()->getTemporaryDirectory(),
+        { cli::agent::hostMarkerFileName },
+        [] (const File& package) { return cli::agent::readHostMarker (package).has_value(); });
 
     // crash recovery for never-saved projects: a leftover temp package with an
     // autosave means a previous session died with unsaved work
@@ -655,6 +659,12 @@ void AudiumApplication::startAgentHost()
         // whatever the user has not saved. Say so where they will see it.
         std::cout << "agent access unavailable for "
                   << projectFile.getParentDirectory().getFileName() << std::endl;
+
+        // A document that was never saved has no file an agent could work on
+        // behind the user's back: it is out of reach, which is how it was
+        // before such documents were hosted, and nothing to warn about.
+        if (! projectFile.existsAsFile())
+            return;
 
         NativeMessageBox::showMessageBoxAsync (
             MessageBoxIconType::WarningIcon,

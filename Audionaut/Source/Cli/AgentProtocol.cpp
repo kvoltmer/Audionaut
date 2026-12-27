@@ -175,6 +175,12 @@ bool writeRegistryEntry (const juce::File& registryDirectory, const juce::File& 
         return false;
     }
 
+    // what crashed apps left behind: nobody else will ever remove it
+    for (const auto& file : registryDirectory.findChildFiles (juce::File::findFiles, false, "*.json"))
+        if (const auto pid = file.getFileNameWithoutExtension().getIntValue();
+            pid > 0 && pid != currentProcessId() && ! ProjectFileStore::isProcessAlive (pid))
+            file.deleteFile();
+
     const auto package = projectPackageFor (projectFile);
     const auto saved = projectFile.existsAsFile();
 
@@ -217,9 +223,14 @@ std::vector<OpenDocument> readOpenDocuments (const std::vector<juce::File>& regi
                 document.saved   = parsed.value ("saved", false);
                 document.pid     = parsed.value ("pid", 0);
 
-                // the marker is what a verb will go by, so it has the last word
+                // The marker is what a verb will go by, so it has the last
+                // word. The port has to agree as well: after a crash entry and
+                // marker both stay, and with the pid reused by some process
+                // they would vouch for each other - unless that process is an
+                // app of ours, which then wrote a marker with its own port.
                 const auto marker = readHostMarker (document.package);
-                if (! marker.has_value() || marker->pid != document.pid)
+                if (! marker.has_value() || marker->pid != document.pid
+                    || marker->port != parsed.value ("port", 0))
                     continue;
 
                 const auto known = std::any_of (documents.begin(), documents.end(), [&document] (const OpenDocument& other) {
