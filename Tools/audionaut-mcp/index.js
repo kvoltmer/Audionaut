@@ -21,6 +21,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 import {
+  isUnsavedDocumentPackage,
   notFoundMessage,
   outsideMusicFolder,
   parseEnvelope,
@@ -188,7 +189,7 @@ function progressRelay(extra) {
 //
 // extra is the tool call's request context: with it, progress the verb
 // reports reaches the client and a cancelled call stops the CLI.
-const verbsWithoutProject = new Set(["list-effects"]);
+const verbsWithoutProject = new Set(["list-effects", "open-documents"]);
 
 async function runCli(args, pathIndexes = [], extra = undefined) {
   if (!cli.path) return errorResult(notFoundMessage(cli));
@@ -200,7 +201,10 @@ async function runCli(args, pathIndexes = [], extra = undefined) {
   for (const index of paths) args[index] = userPath(args[index]);
 
   if (cli.sandboxed && !process.env.AUDIONAUT_SKIP_PATH_CHECK) {
-    const outside = outsideMusicFolder(paths.map((index) => args[index]));
+    // the package of a never-saved open document is the app's own, in its container
+    const outside = outsideMusicFolder(
+      paths.filter((index) => !(projectIndex.includes(index) && isUnsavedDocumentPackage(args[index]))).map((index) => args[index])
+    );
     if (outside)
       return errorResult(
         `sandbox_denied: "${outside}" is outside the Music folder. Audionaut on macOS is sandboxed and can ` +
@@ -243,7 +247,10 @@ async function runCli(args, pathIndexes = [], extra = undefined) {
 // and when the app holds the project the tools reach it through the app.
 const projectParam = z
   .string()
-  .describe("Path to the .audium project package (absolute paths recommended)");
+  .describe(
+    "Path to the .audium project package (absolute paths recommended). For the document open in Audionaut " +
+      "whose path you were not given - an Untitled one has none the user could name - take it from list_open_documents"
+  );
 
 const taskParam = z
   .string()
@@ -267,6 +274,9 @@ const server = new McpServer(
       "editing tools' task parameter: edits with the same task name share one undo step, so keep the " +
       "name for the whole task and change it when the next one starts. Otherwise the tools read and " +
       "write the project file directly. Either way you never need to ask the user to save first. " +
+      "When the user means the document they have open and gives no path, or it is still Untitled, " +
+      "call list_open_documents: it names what the running app holds and the path to pass as project, " +
+      "also for a document that was never saved. " +
       "If a task needs something these tools cannot do - a missing verb, option " +
       "or limit - tell the user and use request_feature to send the gap to the maintainer. If a tool " +
       "misbehaves - a crash, a wrong result, a project left in a bad state - tell the user and use " +
@@ -291,6 +301,22 @@ server.registerTool(
     },
   },
   async ({ project, raw }) => runCli(["info", project, ...(raw ? ["--raw"] : [])])
+);
+
+server.registerTool(
+  "list_open_documents",
+  {
+    title: "List open documents",
+    description:
+      "Lists the documents the running Audionaut has open: name, whether it was ever saved, and the path to " +
+      "pass as project to the other tools. A document that was never saved (Untitled) is listed too, with " +
+      "the path of its temporary package - the tools work on it like on a saved one, in the open app, and " +
+      "nothing is written to disk. An empty list means Audionaut is not running; an unknown_command error " +
+      "means the installed Audionaut is too old to say, and the user has to save the document and name its path. " +
+      "The temporary path is gone once the user saves the document or opens another: list again then.",
+    inputSchema: {},
+  },
+  async () => runCli(["open-documents"])
 );
 
 server.registerTool(

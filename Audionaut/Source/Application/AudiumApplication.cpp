@@ -19,6 +19,7 @@
 #include "Application/ProjectMonitor.h"
 #include "Application/GuiUserPrompter.h"
 #include "Cli/AgentHost.h"
+#include "Cli/AgentProtocol.h"
 #include "Util/EngineAccess.h"
 #include "Util/Preferences.h"
 #include "Util/LaunchHistory.h"
@@ -469,6 +470,15 @@ void AudiumApplication::loadStartupProject()
 
 void AudiumApplication::offerOrphanedTempProjectRestore(std::function<void ()> then)
 {
+    // a session that was killed leaves its temp package behind; the empty ones
+    // are nobody's work, and the marker of a dead host does not make one worth
+    // keeping - the marker of a live one does
+    ProjectFileStore::removeEmptyOrphanedTempDirectories (
+        File::getSpecialLocation (File::tempDirectory),
+        audiumEngine->getProjectFileStore()->getTemporaryDirectory(),
+        { cli::agent::hostMarkerFileName },
+        [] (const File& package) { return cli::agent::readHostMarker (package).has_value(); });
+
     // crash recovery for never-saved projects: a leftover temp package with an
     // autosave means a previous session died with unsaved work
     const auto orphanedTempProject = audiumEngine->getProjectFileStore()->findOrphanedTempAutosave();
@@ -627,7 +637,9 @@ void AudiumApplication::startProjectMonitor()
 
 void AudiumApplication::startAgentHost()
 {
-    agentHost = std::make_unique<cli::agent::AgentHost> (audiumEngine);
+    agentHost = std::make_unique<cli::agent::AgentHost> (audiumEngine,
+                                                         cli::agent::AgentHost::MessageThreadExecutor(),
+                                                         cli::agent::hostRegistryDirectory());
 
     agentHost->onProjectMutated = [this] {
         // A plain refresh, not rebuildUI(): the forced rebuild tore down the
@@ -648,6 +660,12 @@ void AudiumApplication::startAgentHost()
         std::cout << "agent access unavailable for "
                   << projectFile.getParentDirectory().getFileName() << std::endl;
 
+        // A document that was never saved has no file an agent could work on
+        // behind the user's back: it is out of reach, which is how it was
+        // before such documents were hosted, and nothing to warn about.
+        if (! projectFile.existsAsFile())
+            return;
+
         NativeMessageBox::showMessageBoxAsync (
             MessageBoxIconType::WarningIcon,
             TRANS ("Agent access unavailable"),
@@ -661,8 +679,16 @@ void AudiumApplication::startAgentHost()
 
 void AudiumApplication::updateAgentHost()
 {
-    if (agentHost != nullptr)
-        agentHost->setProject (fileStore->getCurrentProjectFile());
+    if (agentHost == nullptr)
+        return;
+
+    // A document that was never saved is hosted in the session's temp
+    // package: an agent reaches "Untitled" like any other document.
+    auto projectFile = fileStore->getCurrentProjectFile();
+    if (projectFile == juce::File() && fileStore->getTemporaryDirectory() != juce::File())
+        projectFile = cli::agent::unsavedDocumentFileIn (fileStore->getTemporaryDirectory());
+
+    agentHost->setProject (projectFile);
 }
 
 void AudiumApplication::askForUsageStatisticsConsent(std::function<void ()> then)
@@ -1339,6 +1365,9 @@ bool AudiumApplication::perform (const InvocationInfo& info)
 void AudiumApplication::createNewProject()
 {
     askToSaveIfDirtyAndInvoke([this](void) {
+        // a running take ends in the project it belongs to, before that is taken down
+        audiumEngine->getPlayListScheduler()->stopPlaying();
+
         serializer->cleanup();
         serializer->createNewProject();
         updateUI();

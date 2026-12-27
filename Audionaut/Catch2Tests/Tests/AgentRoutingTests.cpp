@@ -11,6 +11,8 @@
 #include "Cli/AgentProtocol.h"
 #include "Cli/CommandSession.h"
 #include "Cli/Commands/Commands.h"
+#include "Engine/Analysis/AnalysisCache.h"
+#include "Engine/Analysis/AnalysisProvider.h"
 #include "Engine/AudiumEngine.h"
 #include "Engine/Effects/Hosting/HostedEffect.h"
 #include "Engine/Effects/Hosting/PluginHost.h"
@@ -18,6 +20,8 @@
 #include "Engine/Factory/AudiumFactory.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
+#include "Engine/Resource/AudioResourceContainer.h"
+#include "Engine/Analysis/AnalysisWorker.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Link/LinkAudioDevice.h"
@@ -320,6 +324,306 @@ SCENARIO("a hosted verb changes the open document, not the project file",
         }
 
         host.setProject (juce::File());
+    }
+
+    engine = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// #354: "Untitled" is a document like any other to the user, so an agent must
+// reach it too - although it has no project file and its package is a temp
+// directory nobody outside the app can name.
+SCENARIO("a document that was never saved is hosted and can be found",
+         "[cli][agent][routing][untitled]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto registry = workDir.getChildFile ("registry");
+
+    // the "app" with a new document: nothing saved, the audio goes to the temp package
+    auto engine = AudiumFactory::createAudiumEngine();
+    engine->getProjectSerializer()->createNewProject();
+    engine->getAudioTrackContainer()->setMasterGain (0.3f);
+
+    // what this document has analysed is what the scenario puts there: the
+    // app's background analysis of an imported file would finish whenever it
+    // likes, before or after the checks below
+    engine->getAudioResourceContainer()->getAnalysisWorker()->setAutoAnalysisEnabled (false);
+
+    auto fileStore = engine->getProjectFileStore();
+    const auto tempPackage = fileStore->getTemporaryDirectory();
+    REQUIRE (tempPackage.isDirectory());
+    REQUIRE (fileStore->getCurrentProjectFile() == juce::File());
+
+    const auto address = agent::unsavedDocumentFileIn (tempPackage);
+    REQUIRE_FALSE (address.existsAsFile());
+
+    CliContext context;
+    context.quiet = true;
+    context.json = true;
+
+    json envelope;
+    context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+    GIVEN("no host") {
+        THEN("its package is no project to anybody") {
+            REQUIRE_FALSE (agent::isHeldUnsavedPackage (tempPackage));
+            REQUIRE (resolveProjectFile (argsFor ("info " + tempPackage.getFullPathName())) == juce::File());
+            REQUIRE (agent::readOpenDocuments ({ registry }).empty());
+        }
+    }
+
+    GIVEN("the app hosting it") {
+        agent::AgentHost host (engine, inlineExecutor(), registry);
+        host.setProject (address);
+
+        REQUIRE (host.isHosting());
+        REQUIRE (agent::markerFileFor (address).existsAsFile());
+        REQUIRE (agent::isHeldUnsavedPackage (tempPackage));
+
+        THEN("it is listed as an open document that was never saved") {
+            const auto documents = agent::readOpenDocuments ({ registry });
+            REQUIRE (documents.size() == 1);
+            REQUIRE (documents[0].package == tempPackage);
+            REQUIRE (documents[0].name == "Untitled");
+            REQUIRE_FALSE (documents[0].saved);
+        }
+
+        THEN("the open-documents verb gives the path to address it by") {
+            ScopedEnvironmentVariable registryOverride (agent::hostRegistryEnvVar,
+                                                        registry.getFullPathName().toRawUTF8());
+
+            REQUIRE (runOpenDocuments (argsFor ("open-documents"), context) == exitOk);
+
+            const auto listed = envelope["result"]["documents"];
+            REQUIRE (listed.size() == 1);
+            REQUIRE (juce::File (juce::String (listed[0]["project"].get<std::string>())) == tempPackage);
+            REQUIRE (listed[0]["saved"] == false);
+        }
+
+        THEN("an entry that disagrees with the marker about the port is nobody's") {
+            // a crashed app's entry whose pid went to a new app: that one
+            // wrote its own marker, with its own port
+            auto entryFile = registry.findChildFiles (juce::File::findFiles, false, "*.json")[0];
+            auto entry = json::parse (entryFile.loadFileAsString().toStdString());
+            entry["port"] = entry["port"].get<int>() + 1;
+            REQUIRE (entryFile.replaceWithText (entry.dump()));
+
+            REQUIRE (agent::readOpenDocuments ({ registry }).empty());
+        }
+
+       #if ! JUCE_WINDOWS
+        WHEN("a verb is addressed at its temp package through a symlink") {
+            auto link = workDir.getChildFile ("linked.audium");
+            REQUIRE (tempPackage.createSymbolicLink (link, true));
+
+            auto outcome = agent::routeCommand (argsFor ("info " + link.getFullPathName() + " --raw"),
+                                                "info", true, context);
+
+            THEN("the host still answers: the marker in it is what identifies the document") {
+                REQUIRE (outcome.handled);
+                INFO (envelope.dump());
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope["result"]["audium"]["master_gain"].get<double>() == Catch::Approx (0.3));
+            }
+        }
+       #endif
+
+        WHEN("a verb is addressed at its temp package") {
+            auto outcome = agent::routeCommand (argsFor ("info " + tempPackage.getFullPathName() + " --raw"),
+                                                "info", true, context);
+
+            THEN("the host answers from the live graph") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope.value ("ok", false));
+                REQUIRE (envelope["result"]["audium"]["master_gain"].get<double>() == Catch::Approx (0.3));
+                REQUIRE_FALSE (address.existsAsFile());
+            }
+        }
+
+        WHEN("an agent imports audio and edits the clip") {
+            const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/120-funk-1-sec.wav";
+
+            auto imported = agent::routeCommand (
+                argsFor ("import " + tempPackage.getFullPathName() + " " + sourceAudio),
+                "import", agent::isHostableVerb ("import"), context);
+            REQUIRE (imported.handled);
+            INFO (envelope.dump());
+            REQUIRE (imported.exitCode == exitOk);
+
+            auto edited = agent::routeCommand (
+                argsFor ("clip-gain " + tempPackage.getFullPathName() + " --at 1 --gain 0.5"),
+                "clip-gain", agent::isHostableVerb ("clip-gain"), context);
+
+            THEN("both land on the open document, the audio in its temp package, and no file is written") {
+                REQUIRE (edited.handled);
+                INFO (envelope.dump());
+                REQUIRE (edited.exitCode == exitOk);
+
+                REQUIRE (engine->getUndoManager()->canUndo());
+                REQUIRE (AudioResourceContainer::getAudioFileDirectory (tempPackage)
+                             .getNumberOfChildFiles (juce::File::findFiles) > 0);
+                REQUIRE_FALSE (address.existsAsFile());
+                REQUIRE (fileStore->getCurrentProjectFile() == juce::File());
+            }
+        }
+
+        WHEN("the app has analysed the document's audio, which nothing has written to disk") {
+            const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/120-funk-1-sec.wav";
+
+            auto imported = agent::routeCommand (
+                argsFor ("import " + tempPackage.getFullPathName() + " " + sourceAudio),
+                "import", agent::isHostableVerb ("import"), context);
+            REQUIRE (imported.exitCode == exitOk);
+
+            const auto audio = AudioResourceContainer::getAudioFileDirectory (tempPackage).getChildFile ("120-funk-1-sec.wav");
+            REQUIRE (audio.existsAsFile());
+
+            const auto track = static_cast<int> (engine->getAudioTrackContainer()->getAudioTracks().size()) - 1;
+            const auto autoEdit = argsFor ("auto-edit " + tempPackage.getFullPathName()
+                                           + " --track " + juce::String (track) + " --segments 2");
+
+            // what auto-edit says while an analysis it needs is missing: it names the analysis
+            auto namesMissingAnalysis = [&envelope] {
+                const auto message = envelope.value ("error", json::object()).value ("message", std::string());
+                return message.find (analysisTypeToString (AnalysisType::Beats)) != std::string::npos
+                    || message.find (analysisTypeToString (AnalysisType::Segments)) != std::string::npos;
+            };
+
+            agent::routeCommand (autoEdit, "auto-edit", agent::isHostableVerb ("auto-edit"), context);
+            REQUIRE (namesMissingAnalysis());
+
+            auto cache = engine->getAudioTrackContainer()->getAnalysisProvider()->getCache();
+            cache->put (audio, AnalysisType::Segments, { 0.0f, 0.25f, 0.5f, 0.75f });
+            cache->put (audio, AnalysisType::Beats, { 0.0f, 0.5f }, 120.0f);
+            REQUIRE_FALSE (tempPackage.getChildFile (AnalysisCache::fileName).existsAsFile());
+
+            auto edited = agent::routeCommand (autoEdit, "auto-edit", agent::isHostableVerb ("auto-edit"), context);
+
+            THEN("a hosted auto-edit finds those analyses") {
+                // whether these made-up boundaries yield a cut in a one-second
+                // file is not the point; that no analysis is missed is
+                REQUIRE (edited.handled);
+                INFO (envelope.dump());
+                REQUIRE_FALSE (namesMissingAnalysis());
+            }
+        }
+
+        WHEN("routing is switched off for the process") {
+            THEN("nobody would answer, so the package is no project") {
+                ScopedEnvironmentVariable routingOff (agent::routingDisabledEnvVar, "0");
+                REQUIRE (resolveProjectFile (argsFor ("info " + tempPackage.getFullPathName())) == juce::File());
+            }
+        }
+
+        WHEN("the user saves the document and the host moves with it") {
+            auto package = workDir.getChildFile ("first save.audium");
+            auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+            REQUIRE (fileStore->save (projectJson, nullptr));
+            host.setProject (projectJson);
+
+            THEN("it is listed as saved, under its own path, and the temp package is nobody's") {
+                const auto documents = agent::readOpenDocuments ({ registry });
+                REQUIRE (documents.size() == 1);
+                REQUIRE (documents[0].package == package);
+                REQUIRE (documents[0].name == "first save");
+                REQUIRE (documents[0].saved);
+
+                REQUIRE_FALSE (agent::markerFileFor (address).existsAsFile());
+                REQUIRE_FALSE (agent::isHeldUnsavedPackage (tempPackage));
+            }
+        }
+
+        WHEN("its temp package is duplicated while open, marker and all") {
+            auto copy = workDir.getChildFile ("temp-c0ffee.audium");
+            REQUIRE (tempPackage.copyDirectoryTo (copy));
+            REQUIRE (agent::markerFileFor (copy).existsAsFile());
+
+            THEN("the copy is nobody's: the marker in it is the original's") {
+                REQUIRE_FALSE (agent::readHostMarker (copy).has_value());
+                REQUIRE_FALSE (agent::isHeldUnsavedPackage (copy));
+
+                auto outcome = agent::routeCommand (argsFor ("info " + copy.getFullPathName() + " --raw"),
+                                                    "info", true, context);
+                REQUIRE_FALSE (outcome.handled);
+            }
+        }
+
+        WHEN("the marker is lost while the document stays open") {
+            REQUIRE (agent::markerFileFor (address).deleteFile());
+            REQUIRE_FALSE (agent::isHeldUnsavedPackage (tempPackage));
+
+            host.setProject (address);
+
+            THEN("telling the host its project again publishes it anew") {
+                REQUIRE (host.isHosting());
+                REQUIRE (agent::isHeldUnsavedPackage (tempPackage));
+                REQUIRE (agent::readOpenDocuments ({ registry }).size() == 1);
+            }
+        }
+
+        WHEN("a hosted verb runs an analysis on the way") {
+            const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/120-funk-1-sec.wav";
+
+            auto imported = agent::routeCommand (
+                argsFor ("import " + tempPackage.getFullPathName() + " " + sourceAudio),
+                "import", agent::isHostableVerb ("import"), context);
+            REQUIRE (imported.exitCode == exitOk);
+
+            const auto audio = AudioResourceContainer::getAudioFileDirectory (tempPackage).getChildFile ("120-funk-1-sec.wav");
+            auto cache = engine->getAudioTrackContainer()->getAnalysisProvider()->getCache();
+            REQUIRE_FALSE (cache->get (audio, AnalysisType::Beats).has_value());
+
+            auto locked = agent::routeCommand (
+                argsFor ("clip-speed " + tempPackage.getFullPathName() + " --at 1 --lock-tempo on"),
+                "clip-speed", agent::isHostableVerb ("clip-speed"), context);
+
+            THEN("the open document keeps the result for the verbs that follow") {
+                INFO (envelope.dump());
+                REQUIRE (locked.exitCode == exitOk);
+                REQUIRE (cache->get (audio, AnalysisType::Beats).has_value());
+            }
+        }
+
+        WHEN("the user saves the document, and the package is then copied or renamed while open") {
+            auto package = workDir.getChildFile ("held.audium");
+            auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+            REQUIRE (fileStore->save (projectJson, nullptr));
+            host.setProject (projectJson);
+
+            THEN("a copy is a project of its own, read from its file") {
+                auto copy = workDir.getChildFile ("held copy.audium");
+                REQUIRE (package.copyDirectoryTo (copy));
+                REQUIRE (agent::markerFileFor (copy).existsAsFile());
+
+                REQUIRE_FALSE (agent::readHostMarker (copy).has_value());
+                auto outcome = agent::routeCommand (argsFor ("info " + copy.getFullPathName() + " --raw"),
+                                                    "info", true, context);
+                REQUIRE_FALSE (outcome.handled);
+            }
+
+            THEN("under a new name it is refused: the app holds it under a path that is gone") {
+                auto renamed = workDir.getChildFile ("renamed.audium");
+                REQUIRE (package.moveFileTo (renamed));
+
+                auto outcome = agent::routeCommand (argsFor ("info " + renamed.getFullPathName() + " --raw"),
+                                                    "info", true, context);
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode != exitOk);
+                REQUIRE (envelope["error"]["code"] == "host_unavailable");
+
+                REQUIRE (renamed.moveFileTo (package));
+            }
+        }
+
+        host.setProject (juce::File());
+        REQUIRE_FALSE (agent::markerFileFor (address).existsAsFile());
+        REQUIRE (agent::readOpenDocuments ({ registry }).empty());
     }
 
     engine = nullptr;

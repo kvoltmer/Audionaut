@@ -366,9 +366,11 @@ private:
 // ============================================================================
 
 AgentHost::AgentHost (std::shared_ptr<AudiumEngine> engine_,
-                      MessageThreadExecutor messageThreadExecutor_) :
+                      MessageThreadExecutor messageThreadExecutor_,
+                      juce::File registryDirectory_) :
     engine (std::move (engine_)),
-    messageThreadExecutor (std::move (messageThreadExecutor_))
+    messageThreadExecutor (std::move (messageThreadExecutor_)),
+    registryDirectory (std::move (registryDirectory_))
 {
    #if ! JUCE_WINDOWS
     // A client may be gone by the time we answer it - one that gave up on its
@@ -399,8 +401,12 @@ AgentHost::~AgentHost()
 
 void AgentHost::stop()
 {
-    if (projectFile != juce::File())
+    if (projectFile != juce::File()) {
         removeHostMarker (projectFile);
+
+        if (registryDirectory != juce::File())
+            removeRegistryEntry (registryDirectory);
+    }
 
     server.reset();
     projectFile = juce::File();
@@ -408,13 +414,16 @@ void AgentHost::stop()
 
 void AgentHost::setProject (const juce::File& newProjectFile)
 {
-    if (newProjectFile == projectFile && isHosting())
+    // still published, that is: a temp package the system purged and the app
+    // made anew has lost its marker, and with it every client's way here
+    if (newProjectFile == projectFile && isHosting() && markerFileFor (projectFile).existsAsFile())
         return;
 
     stop();
 
-    // A never-saved project has no package to publish a marker in.
-    if (newProjectFile == juce::File() || ! newProjectFile.existsAsFile())
+    // No package, nowhere to publish a marker. A never-saved document has
+    // one: the session's temp package, which only lacks the project file.
+    if (newProjectFile == juce::File() || ! projectPackageFor (newProjectFile).isDirectory())
         return;
 
     auto candidate = std::make_unique<Server>(*this);
@@ -437,6 +446,12 @@ void AgentHost::setProject (const juce::File& newProjectFile)
             onBindFailed (newProjectFile);
         return;
     }
+
+    // The marker is what keeps a client off the project file; the registry
+    // only makes the document findable. Failing to write there costs the
+    // listing and nothing else, so hosting goes on.
+    if (registryDirectory != juce::File() && ! writeRegistryEntry (registryDirectory, newProjectFile, port, error))
+        std::cout << "agent host: " << error << std::endl;
 
     server = std::move (candidate);
     projectFile = newProjectFile;

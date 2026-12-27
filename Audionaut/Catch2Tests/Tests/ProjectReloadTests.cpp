@@ -12,6 +12,7 @@
 
 #include "TestEngine.h"
 #include "TestUtils.h"
+#include "LiveRenderHarness.h"
 
 #include <optional>
 
@@ -479,4 +480,68 @@ SCENARIO("discarding an unsaved agent edit keeps the saved project's audio", "[e
 
     // cleanup ... comment out in case you need to isolate an issue
     outProject.getParentDirectory().deleteRecursively();
+}
+
+SCENARIO("a new project starts at its beginning", "[engine][project][transport]")
+{
+    TestEngine engine;
+    auto serializer = engine->getProjectSerializer();
+    auto scheduler = engine->getPlayListScheduler();
+
+    serializer->createNewProject();
+
+    GIVEN("a project whose transport was moved along the timeline") {
+        scheduler->setAbsoluteStartPosition(960.0, audium::clocks);
+        REQUIRE(scheduler->getAbsoluteStartPosition(audium::clocks) == 960.0);
+        REQUIRE(scheduler->getAbsolutePosition(audium::clocks) == 960.0);
+
+        WHEN("it is replaced by a new project, as File > New Project does") {
+            serializer->cleanup();
+            serializer->createNewProject();
+
+            THEN("the start position and the play position are back at the start") {
+                REQUIRE(scheduler->getAbsoluteStartPosition(audium::clocks) == 0.0);
+                REQUIRE(scheduler->getAbsolutePosition(audium::clocks) == 0.0);
+            }
+        }
+    }
+}
+
+SCENARIO("a new project stops the transport", "[engine][project][transport]")
+{
+    TestEngine engine;
+    auto serializer = engine->getProjectSerializer();
+    auto scheduler = engine->getPlayListScheduler();
+    const auto linkEngine = scheduler->getLinkEngine();
+
+    serializer->createNewProject();
+
+    GIVEN("a project that plays, a second into the timeline") {
+        audium::test::FakeAudioIODevice device(44100.0, 512);
+        audium::test::LiveBlockDriver driver(*engine, device);
+        driver.play(1.0);
+        driver.render(0.25);
+
+        // Link's app-side state follows the audio thread's commits a little later
+        for (auto i = 0; i < 100 && !linkEngine->isPlaying(); ++i)
+            juce::Thread::sleep(10);
+        REQUIRE(linkEngine->isPlaying());
+        REQUIRE(scheduler->getAbsolutePosition(audium::seconds) > 1.0);
+
+        WHEN("it is replaced by a new project, as File > New Project does") {
+            serializer->cleanup();
+            serializer->createNewProject();
+
+            // the callbacks the device runs afterwards take the stop
+            driver.idle(2);
+            for (auto i = 0; i < 100 && linkEngine->isPlaying(); ++i)
+                juce::Thread::sleep(10);
+
+            THEN("the transport is stopped, at the start") {
+                REQUIRE_FALSE(linkEngine->isPlaying());
+                REQUIRE(scheduler->getAbsoluteStartPosition(audium::clocks) == 0.0);
+                REQUIRE(scheduler->getAbsolutePosition(audium::clocks) == 0.0);
+            }
+        }
+    }
 }

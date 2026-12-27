@@ -162,5 +162,9 @@ public:
 /** @brief Whether a verb is currently running inside a `HostedSessionScope`. */
 bool isHostedExecution();
 
+/** @brief The address of the document the host lent, or an invalid file when
+    no verb is running hosted. For a never-saved document no file is there. */
+juce::File hostedProjectFile();
+
 } // namespace cli
 } // namespace audium

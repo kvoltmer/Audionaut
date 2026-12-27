@@ -361,6 +361,45 @@ public:
     juce::File findOrphanedTempAutosave() const;
     static juce::File findOrphanedTempAutosave(const juce::File& currentTempDirectory);
 
+    /** @brief What the name of a session's temp package starts with; the
+        project file extension ends it. */
+    static constexpr const char* temporaryPackagePrefix = "temp-";
+
+    /**
+     * @brief The temp packages in `tempRoot` other than this session's own:
+     *        what earlier sessions left behind, and what other running
+     *        processes are using.
+     */
+    static juce::Array<juce::File> findOtherTempPackages(const juce::File& tempRoot,
+                                                         const juce::File& currentTempDirectory);
+
+    /**
+     * @brief Removes the temp packages of sessions that ended without
+     *        cleaning up and left nothing in them.
+     *
+     * A session deletes its temp package when it ends; one that was killed or
+     * crashed leaves it behind, and without a recording or an import in it
+     * that is a skeleton of empty folders nobody will ever ask for. A package
+     * that holds any file - audio, a crash-recovery snapshot, a project file -
+     * is kept: that is somebody's work.
+     *
+     * @param tempRoot Where the temp packages are (the temp location).
+     * @param currentTempDirectory This session's own package, never removed.
+     * @param ignoredFileNames Files that do not make a package worth keeping
+     *        (what a dead session leaves behind besides its work).
+     * @param isHeld Says whether a running process still holds a package;
+     *        such a package is kept however old and empty it is. Without
+     *        it, age alone decides.
+     * @param minimumAge Younger packages are kept: another process that just
+     *        started has an empty one too.
+     * @return The number of packages removed.
+     */
+    static int removeEmptyOrphanedTempDirectories(const juce::File& tempRoot,
+                                                  const juce::File& currentTempDirectory,
+                                                  const juce::StringArray& ignoredFileNames = {},
+                                                  const std::function<bool (const juce::File& package)>& isHeld = {},
+                                                  juce::RelativeTime minimumAge = juce::RelativeTime::days(1.0));
+
     // ==== file primitives (stamps by explicit file, pid/autosave files) =====
 
     void refreshStamps(const juce::File& projectFile, const juce::File& analysisFile);

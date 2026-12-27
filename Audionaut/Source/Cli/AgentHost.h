@@ -29,10 +29,10 @@ namespace agent {
  * what the user can see, and nothing reaches the project file.
  *
  * Presence is published as a marker beside `Project.json` (see AgentProtocol),
- * and withdrawn as soon as the project changes or the app goes away.
- *
- * Only read-only verbs are served so far. Verbs that change the project need
- * a scratch engine and the guards that come with it.
+ * and withdrawn as soon as the project changes or the app goes away. A
+ * document that was never saved is hosted too: its marker goes into the
+ * session's temp package, under the address of the project file that package
+ * does not have yet (`unsavedDocumentFileIn`).
  */
 class AgentHost
 {
@@ -42,18 +42,24 @@ public:
      * @param messageThreadExecutor_ Runs a task on the message thread and
      *        waits for it. Injectable because the default blocks on a running
      *        dispatch loop, which a test process does not have.
+     * @param registryDirectory_ Where the hosted document is listed for
+     *        clients that do not know its path (see AgentProtocol). Invalid:
+     *        it is listed nowhere and can only be reached by its path.
      */
     using MessageThreadExecutor = std::function<void (std::function<void()>)>;
 
     explicit AgentHost (std::shared_ptr<AudiumEngine> engine_,
-                        MessageThreadExecutor messageThreadExecutor_ = {});
+                        MessageThreadExecutor messageThreadExecutor_ = {},
+                        juce::File registryDirectory_ = {});
     ~AgentHost();
 
     /**
-     * @brief Starts (or moves) hosting to `projectFile`, or stops it when the
-     *        file is invalid - a never-saved project has nowhere to publish.
+     * @brief Starts (or moves) hosting to `projectFile`, or stops it when
+     *        there is no package to publish in.
      *
-     * Safe to call repeatedly with the same project.
+     * For a never-saved document pass `unsavedDocumentFileIn` of the
+     * session's temp package; its first save moves it to a package of its
+     * own, and the host with it. Safe to call repeatedly with the same project.
      */
     void setProject (const juce::File& projectFile);
 
@@ -114,6 +120,7 @@ private:
 
     std::shared_ptr<AudiumEngine> engine;
     MessageThreadExecutor messageThreadExecutor;
+    juce::File registryDirectory;
     std::unique_ptr<Server> server;
     juce::File projectFile;
 

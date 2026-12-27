@@ -542,6 +542,18 @@ void PlayListScheduler::stopPlaying()
     audioBusInterface->stopAllVoices();
 }
 
+void PlayListScheduler::stopPlayingAt(double positionClocks)
+{
+    stopPlaying();
+
+    // a few device blocks at most; without a device nothing plays
+    constexpr auto maxWaitMs = 200;
+    for (auto waited = 0; waited < maxWaitMs && linkEngine != nullptr && linkEngine->isPlaying(); ++waited)
+        juce::Thread::sleep(1);
+
+    moveTransportTo(std::max(0.0, positionClocks));
+}
+
 bool PlayListScheduler::isPlayingOrStarting() const
 {
     const auto playing = isPlaying();

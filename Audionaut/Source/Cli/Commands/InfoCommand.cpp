@@ -8,6 +8,7 @@
 #include "Cli/Commands/Commands.h"
 #include "Engine/Project/ProjectSerializer.h"
 #include "Engine/Project/ProjectFileStore.h"
+#include "Cli/AgentProtocol.h"
 #include "Cli/CommandSession.h"
 #include "Cli/ProjectSummary.h"
 
@@ -44,6 +45,20 @@ int runInfo (const juce::ArgumentList& args, CliContext& context)
 
     std::cout << result.dump (2) << std::endl;
     return exitOk;
+}
+
+int runOpenDocuments (const juce::ArgumentList&, CliContext& context)
+{
+    // Read from what the running apps published; none of them is asked, so
+    // this answers while an app is busy with a verb or a render too.
+    auto documents = nlohmann::json::array();
+    for (const auto& document : agent::readOpenDocuments (agent::hostRegistryDirectories()))
+        documents.push_back ({ { "project", document.package.getFullPathName().toStdString() },
+                               { "name",    document.name.toStdString() },
+                               { "saved",   document.saved } });
+
+    context.log (juce::String (static_cast<int> (documents.size())) + " open documents");
+    return context.ok ({ { "documents", documents } });
 }
 
 } // namespace cli
