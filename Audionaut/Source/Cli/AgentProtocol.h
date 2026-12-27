@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 #include <JuceHeader.h>
 #include <nlohmann/json.hpp>
 
@@ -44,6 +45,10 @@ constexpr const char* hostMarkerFileName = "Host.json";
 
 /** Set to "0" to make every verb ignore a running host and use the file. */
 constexpr const char* routingDisabledEnvVar = "AUDIONAUT_AGENT_ROUTING";
+
+/** Set to a directory to look for the running apps' entries there and nowhere
+    else (the test suites do). */
+constexpr const char* hostRegistryEnvVar = "AUDIONAUT_AGENT_REGISTRY";
 
 /** What a hosting app published about itself. */
 struct HostMarker
@@ -83,6 +88,77 @@ std::optional<HostMarker> readHostMarker (const juce::File& projectFile);
 
 /** @brief Whether routing is switched off for this process. */
 bool routingDisabled();
+
+// ==== documents that were never saved ======================================
+
+/**
+ * @brief The address of the document in `package` while it was never saved:
+ *        the Project.json the package does not have yet.
+ *
+ * The app keeps a never-saved document in a temp package that holds its audio
+ * and its crash-recovery snapshot but no project file. The host is published
+ * under this address all the same, so the marker, the handshake and the verbs
+ * treat the document like a saved one - only nothing can be read from the file.
+ */
+juce::File unsavedDocumentFileIn (const juce::File& package);
+
+/**
+ * @brief Whether `package` is a never-saved document a running app holds: a
+ *        project package without a project file, with a live marker in it.
+ *
+ * Only the app can answer for such a document. Always false while routing is
+ * switched off, as nobody would be asked.
+ */
+bool isHeldUnsavedPackage (const juce::File& package);
+
+// ==== the registry of running apps ==========================================
+
+/**
+ * The marker says who holds a project whose path is known. The registry is
+ * for the other direction: which documents are open at all - the only way to
+ * a never-saved one, whose temp package nobody outside the app can name. Each
+ * hosting app keeps one entry there, named after its pid.
+ */
+
+/** What a running app says about the document it holds. */
+struct OpenDocument
+{
+    juce::File package;
+    juce::String name;
+    bool saved = false;
+    int pid = 0;
+};
+
+/** @brief Where an app of this process's kind keeps its entry. */
+juce::File hostRegistryDirectory();
+
+/**
+ * @brief Where to look for the running apps' entries.
+ *
+ * On macOS that is the app's sandbox container as well: a console binary
+ * outside the sandbox resolves the application-data folder differently from
+ * the app it is looking for.
+ */
+std::vector<juce::File> hostRegistryDirectories();
+
+/**
+ * @brief Publishes this process's entry for `projectFile` in `registryDirectory`.
+ * @return False (with `error` set) when the entry could not be written.
+ */
+bool writeRegistryEntry (const juce::File& registryDirectory, const juce::File& projectFile,
+                         int port, std::string& error);
+
+/** @brief Removes this process's entry from `registryDirectory`. */
+void removeRegistryEntry (const juce::File& registryDirectory);
+
+/**
+ * @brief The documents the running apps hold, as found in `registryDirectories`.
+ *
+ * An entry counts only while the marker in its package names the same live
+ * process: a crashed app leaves its entry behind, and a recycled pid must not
+ * bring a document back that nobody holds.
+ */
+std::vector<OpenDocument> readOpenDocuments (const std::vector<juce::File>& registryDirectories);
 
 // ==== message shapes ========================================================
 

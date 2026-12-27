@@ -178,6 +178,13 @@ function realpathOfNearestExisting(path) {
   }
 }
 
+// The package the app keeps a never-saved document in (temp-<hex>.audium in
+// its temp folder), as list_open_documents reports it. On macOS it lies in the
+// app's sandbox container: outside ~/Music, and reachable all the same.
+export function isUnsavedDocumentPackage(path) {
+  return /(^|[\\/])temp-[0-9a-f]+\.audium[\\/]?$/i.test(path);
+}
+
 // The first of the given absolute paths the sandboxed app cannot reach, or
 // null. A path that does not exist yet (an export target, a new project)
 // counts by its nearest existing parent; symlinks count by where they lead.

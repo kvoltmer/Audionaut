@@ -19,6 +19,7 @@
 #include "Application/ProjectMonitor.h"
 #include "Application/GuiUserPrompter.h"
 #include "Cli/AgentHost.h"
+#include "Cli/AgentProtocol.h"
 #include "Util/EngineAccess.h"
 #include "Util/Preferences.h"
 #include "Util/LaunchHistory.h"
@@ -469,6 +470,11 @@ void AudiumApplication::loadStartupProject()
 
 void AudiumApplication::offerOrphanedTempProjectRestore(std::function<void ()> then)
 {
+    // a session that was killed leaves its temp package behind; the empty ones
+    // are nobody's work, and the marker of a dead host does not make one worth keeping
+    ProjectFileStore::removeEmptyOrphanedTempDirectories (audiumEngine->getProjectFileStore()->getTemporaryDirectory(),
+                                                          { cli::agent::hostMarkerFileName });
+
     // crash recovery for never-saved projects: a leftover temp package with an
     // autosave means a previous session died with unsaved work
     const auto orphanedTempProject = audiumEngine->getProjectFileStore()->findOrphanedTempAutosave();
@@ -627,7 +633,9 @@ void AudiumApplication::startProjectMonitor()
 
 void AudiumApplication::startAgentHost()
 {
-    agentHost = std::make_unique<cli::agent::AgentHost> (audiumEngine);
+    agentHost = std::make_unique<cli::agent::AgentHost> (audiumEngine,
+                                                         cli::agent::AgentHost::MessageThreadExecutor(),
+                                                         cli::agent::hostRegistryDirectory());
 
     agentHost->onProjectMutated = [this] {
         // A plain refresh, not rebuildUI(): the forced rebuild tore down the
@@ -661,8 +669,16 @@ void AudiumApplication::startAgentHost()
 
 void AudiumApplication::updateAgentHost()
 {
-    if (agentHost != nullptr)
-        agentHost->setProject (fileStore->getCurrentProjectFile());
+    if (agentHost == nullptr)
+        return;
+
+    // A document that was never saved is hosted in the session's temp
+    // package: an agent reaches "Untitled" like any other document.
+    auto projectFile = fileStore->getCurrentProjectFile();
+    if (projectFile == juce::File() && fileStore->getTemporaryDirectory() != juce::File())
+        projectFile = cli::agent::unsavedDocumentFileIn (fileStore->getTemporaryDirectory());
+
+    agentHost->setProject (projectFile);
 }
 
 void AudiumApplication::askForUsageStatisticsConsent(std::function<void ()> then)

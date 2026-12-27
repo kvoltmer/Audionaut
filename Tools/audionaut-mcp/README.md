@@ -118,6 +118,7 @@ read or edit them.
 | `get_transport_state` | `transport` | The transport's position and loop, and whether the open app plays or records |
 | `transport` | `transport` | Set the transport position and the loop, and play, stop or record in the open app; no undo step |
 | `set_main_gain` | `set-main-gain` | Set the gain of the main mix, linear or dB, absolute or relative |
+| `list_open_documents` | `open-documents` | The documents open in the running app and the path to address each by, never-saved ones included |
 | `list_effects` | `list-effects` | The effect types (Trim, EQ, Compressor, Delay) and their parameters |
 | `add_insert` | `add-insert` | Insert an effect into a track's, an aux bus's or the main mix's chain |
 | `remove_insert` | `remove-insert` | Remove an insert from a chain |

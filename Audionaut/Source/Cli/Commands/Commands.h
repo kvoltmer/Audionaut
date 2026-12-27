@@ -98,6 +98,9 @@ int runAddInsert (const juce::ArgumentList& args, CliContext& context);
 int runRemoveInsert (const juce::ArgumentList& args, CliContext& context);
 /** `set-insert <project> (--track N [--channel C] | --main) --index I [--param ID --value V] [--enabled on|off]` */
 int runSetInsert (const juce::ArgumentList& args, CliContext& context);
+/** `open-documents` - the documents the running apps hold, never-saved ones included. */
+int runOpenDocuments (const juce::ArgumentList& args, CliContext& context);
+
 /** `list-effects [--type ID]` - the effect types; with --type one type's parameters. */
 int runListEffects (const juce::ArgumentList& args, CliContext& context);
 
@@ -197,7 +200,12 @@ bool parseNumericOption (const juce::String& option,
 std::vector<std::pair<std::shared_ptr<AudioTrack>, std::shared_ptr<AudioRegion>>>
 findRegionsByName (const AudioTrackContainer& tracks, const juce::String& name, int trackId = -1);
 
-/** Resolves a project argument to its Project.json; invalid File() if absent. */
+/**
+ * Resolves a project argument to its Project.json; invalid File() if absent.
+ *
+ * The package of a never-saved document the app holds resolves too, to the
+ * project file it does not have yet: the app answers for it, nothing reads it.
+ */
 juce::File resolveProjectFile (const juce::ArgumentList& args, int argumentIndex = 0);
 
 /** What an edit reports once its work is saved: a log line, then the result. */

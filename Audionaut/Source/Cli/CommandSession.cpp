@@ -120,9 +120,11 @@ struct ProjectSession::Impl
         // the live engine's device is draining as usual and must not.
         engineRef->getAudioBusInterface()->setPumpsCommandsSynchronously (true);
 
-        // the analysis cache has to be loaded for the verbs that read it
+        // the analysis cache has to be loaded for the verbs that read it; a
+        // never-saved document has it in the temp package, where a hosted
+        // `analyze` left it
         engineRef->getAudioTrackContainer()->getAnalysisProvider()->getCache()
-                 ->loadFromFolder (liveDirectories.getProjectDirectory());
+                 ->loadFromFolder (liveDirectories.getSerializationBaseDirectory());
 
         json seed = seedState;
         try {
@@ -181,6 +183,11 @@ HostedSessionScope::~HostedSessionScope()
 bool isHostedExecution()
 {
     return hostedContext().engine != nullptr;
+}
+
+juce::File hostedProjectFile()
+{
+    return hostedContext().projectFile;
 }
 
 ProjectSession::ProjectSession() noexcept = default;

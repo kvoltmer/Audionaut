@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "Cli/AgentProtocol.h"
 #include "Cli/CommandSession.h"
 #include "Engine/AudiumEngine.h"
 #include "Engine/Project/ProjectFileStore.h"
@@ -253,6 +254,18 @@ juce::File resolveProjectFile (const juce::ArgumentList& args, int argumentIndex
     // a project file given directly (Project.json, or a legacy single-file .audium)
     if (ProjectFileStore::isJsonProjectFile (file))
         return file;
+
+    // The document the app has open and never saved: its package has no
+    // project file, and only the app can answer for it. Inside the app that
+    // is the document this verb was lent; outside, the marker says so and the
+    // verb is handed over before anything looks for the file.
+    if (isHostedExecution()) {
+        if (file == agent::projectPackageFor (hostedProjectFile()))
+            return hostedProjectFile();
+    }
+    else if (agent::isHeldUnsavedPackage (file)) {
+        return agent::unsavedDocumentFileIn (file);
+    }
 
     return {};
 }

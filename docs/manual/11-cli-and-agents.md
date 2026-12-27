@@ -46,6 +46,16 @@ than have your work replaced. Commands are refused while you are recording
 — all but `transport`, which is how an agent stops the take — and exports are
 refused while the transport is playing.
 
+A document you have not saved yet is served as well. *Untitled* has no path
+you could give an agent, so the agent asks the app instead: `open-documents`
+(the MCP tool `list_open_documents`) lists what the running app has open —
+name, whether it was ever saved, and the path to address it by. For a
+never-saved document that path is its temporary package, and a verb given it
+works on the open document like on a saved one: audio an agent imports goes
+where your own recordings go until the first save, and nothing is written as
+a project file. Once you save, the document moves to its own package and the
+temporary path is gone.
+
 With no app holding the project, verbs read and write the project file exactly
 as they always have.
 
@@ -122,6 +132,7 @@ set-main-gain   set the gain of the main mix (--gain G, --db, --relative)
 add-insert      put an effect on a track, an aux bus or the main mix
 remove-insert   take an insert off a chain
 set-insert      set an insert's parameter, or bypass it
+open-documents  the documents the running app has open, with their paths
 list-effects    the effect types: built-ins and this machine's plugins
 scan-plugins    find the plugins installed on this machine
 add-aux         add an aux bus

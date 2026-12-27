@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-import { outsideMusicFolder, parseEnvelope, parseProgressLine, resolveCli, userPath } from "./locate.js";
+import { isUnsavedDocumentPackage, outsideMusicFolder, parseEnvelope, parseProgressLine, resolveCli, userPath } from "./locate.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..");
@@ -64,6 +64,12 @@ function check(name, condition, detail = "") {
         outsideMusicFolder([join(scratch, "Music", "new", "mix.wav")], { home: scratch }) === null);
   check("paths outside ~/Music are named",
         outsideMusicFolder([join(scratch, "Music", "a"), join(scratch, "b.wav")], { home: scratch }) === join(scratch, "b.wav"));
+
+  check("the temp package of a never-saved document is recognised",
+        isUnsavedDocumentPackage("/c/Data/Library/Caches/Audionaut/temp-50a181e5.audium") &&
+        isUnsavedDocumentPackage("C:\\Temp\\temp-9f.audium\\") &&
+        !isUnsavedDocumentPackage("/h/Music/temp-song.audium") &&
+        !isUnsavedDocumentPackage("/h/Music/temp-50a181e5.audium/Media"));
 
   check("a plain envelope parses", parseEnvelope('{"ok":true,"result":1}')?.result === 1);
   check("a log line ahead of the envelope is skipped (Linux 1.6.2)",
@@ -194,7 +200,9 @@ const transport = new StdioClientTransport({
   args: [join(here, "index.js")],
   // the smoke suite must never send usage analytics, whatever the local
   // consent preference says - and feature requests go to the stand-in above
-  env: { ...process.env, AUDIONAUT_DISABLE_ANALYTICS: "1", AUDIONAUT_FEATURE_REQUEST_URL: featureEndpointUrl },
+  // and the open documents are looked for where none is, not in a running app's registry
+  env: { ...process.env, AUDIONAUT_DISABLE_ANALYTICS: "1", AUDIONAUT_FEATURE_REQUEST_URL: featureEndpointUrl,
+         AUDIONAUT_AGENT_REGISTRY: join(workDir, "no-registry") },
 });
 const client = new Client({ name: "audionaut-mcp-test", version: "0.0.1" });
 await client.connect(transport);
@@ -203,11 +211,12 @@ try {
   const { tools } = await client.listTools();
   const names = tools.map((tool) => tool.name).sort();
   check(
-    "all thirty-nine tools listed",
+    "all forty tools listed",
     JSON.stringify(names) ===
       JSON.stringify(["add_aux", "add_insert", "analyze", "assemble", "auto_edit", "cleanup_regions", "clip_fades",
                       "clip_gain", "clip_speed", "create_project", "create_region", "create_track", "export_audio",
-                      "get_project_info", "get_transport_state", "import_audio", "list_effects", "move_clip", "place_clip",
+                      "get_project_info", "get_transport_state", "import_audio", "list_effects", "list_open_documents", "move_clip",
+                      "place_clip",
                       "remove_aux", "remove_channel", "remove_clip", "remove_insert", "remove_send", "remove_track", "report_bug",
                       "request_feature", "separate_stems", "set_aux", "set_insert", "set_main_gain", "set_region", "set_send",
                       "set_tempo", "set_track", "split", "track_pan", "track_volume", "transport"]),
@@ -491,6 +500,14 @@ try {
   await client.callTool({ name: "set_tempo", arguments: { project, bpm: 120 } });
   await client.callTool({ name: "set_main_gain", arguments: { project, gain: 1 } });
   await client.callTool({ name: "remove_track", arguments: { project, track: madeTrack } });
+
+  // #354: the documents the running app holds; none here, as the registry is pointed at nothing
+  const openDocuments = await client.callTool({ name: "list_open_documents", arguments: {} });
+  check(
+    "list_open_documents answers without a project",
+    !openDocuments.isError && JSON.parse(openDocuments.content[0].text).documents.length === 0,
+    openDocuments.content?.[0]?.text
+  );
 
   // Insert effects: the types, then a trim on track 0's first strip, set, listed, removed.
   const effects = await client.callTool({ name: "list_effects", arguments: {} });

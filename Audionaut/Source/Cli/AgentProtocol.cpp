@@ -5,6 +5,7 @@
 
 #include "Cli/AgentProtocol.h"
 #include "Engine/Project/ProjectFileStore.h"
+#include "Util/Preferences.h"
 
 #if JUCE_WINDOWS
  #include <windows.h>
@@ -31,6 +32,13 @@ int currentProcessId()
 juce::String canonicalKey (const juce::File& projectFileOrPackage)
 {
     return projectPackageFor (projectFileOrPackage).getFullPathName().trimCharactersAtEnd ("/\\");
+}
+
+constexpr const char* registryFolderName = "AgentHosts";
+
+juce::File registryEntryFor (const juce::File& registryDirectory, int pid)
+{
+    return registryDirectory.getChildFile (juce::String (pid) + ".json");
 }
 
 } // namespace
@@ -113,6 +121,120 @@ std::optional<HostMarker> readHostMarker (const juce::File& projectFile)
 bool routingDisabled()
 {
     return juce::SystemStats::getEnvironmentVariable (routingDisabledEnvVar, "") == "0";
+}
+
+juce::File unsavedDocumentFileIn (const juce::File& package)
+{
+    return package.getChildFile (ProjectFileStore::projectFileName);
+}
+
+bool isHeldUnsavedPackage (const juce::File& package)
+{
+    if (routingDisabled())
+        return false;
+
+    if (! package.isDirectory() || ! package.getFileName().endsWith (ProjectFileStore::projectFileExtension))
+        return false;
+
+    if (unsavedDocumentFileIn (package).existsAsFile())
+        return false;
+
+    return readHostMarker (package).has_value();
+}
+
+juce::File hostRegistryDirectory()
+{
+    return Preferences::applicationDataDirectory().getChildFile (registryFolderName);
+}
+
+std::vector<juce::File> hostRegistryDirectories()
+{
+    if (const auto overridden = juce::SystemStats::getEnvironmentVariable (hostRegistryEnvVar, {});
+        overridden.isNotEmpty())
+        return { juce::File (overridden) };
+
+    std::vector<juce::File> directories { hostRegistryDirectory() };
+
+   #if JUCE_MAC
+    // Inside the sandbox this path lies within the container and does not
+    // exist; outside, it is where the sandboxed app publishes.
+    const auto inContainer = juce::File ("~/Library/Containers/com.voltmer-systems.audionaut/Data/Library/Audionaut")
+                                 .getChildFile (registryFolderName);
+    if (inContainer != directories.front())
+        directories.push_back (inContainer);
+   #endif
+
+    return directories;
+}
+
+bool writeRegistryEntry (const juce::File& registryDirectory, const juce::File& projectFile,
+                         int port, std::string& error)
+{
+    if (! registryDirectory.isDirectory() && ! registryDirectory.createDirectory()) {
+        error = "could not create " + registryDirectory.getFullPathName().toStdString();
+        return false;
+    }
+
+    const auto package = projectPackageFor (projectFile);
+    const auto saved = projectFile.existsAsFile();
+
+    json entry = { { "protocol", protocolVersion },
+                   { "app",      appIdentifier },
+                   { "pid",      currentProcessId() },
+                   { "port",     port },
+                   { "project",  canonicalKey (projectFile).toStdString() },
+                   { "name",     (saved ? package.getFileNameWithoutExtension() : juce::String ("Untitled")).toStdString() },
+                   { "saved",    saved } };
+
+    if (! registryEntryFor (registryDirectory, currentProcessId()).replaceWithText (entry.dump (2))) {
+        error = "could not write the entry in " + registryDirectory.getFullPathName().toStdString();
+        return false;
+    }
+
+    return true;
+}
+
+void removeRegistryEntry (const juce::File& registryDirectory)
+{
+    registryEntryFor (registryDirectory, currentProcessId()).deleteFile();
+}
+
+std::vector<OpenDocument> readOpenDocuments (const std::vector<juce::File>& registryDirectories)
+{
+    std::vector<OpenDocument> documents;
+
+    for (auto& directory : registryDirectories) {
+        for (const auto& file : directory.findChildFiles (juce::File::findFiles, false, "*.json")) {
+            try {
+                const auto parsed = json::parse (file.loadFileAsString().toStdString());
+
+                if (parsed.value ("app", std::string()) != appIdentifier)
+                    continue;
+
+                OpenDocument document;
+                document.package = juce::File (juce::String (parsed.value ("project", std::string())));
+                document.name    = juce::String (parsed.value ("name", std::string()));
+                document.saved   = parsed.value ("saved", false);
+                document.pid     = parsed.value ("pid", 0);
+
+                // the marker is what a verb will go by, so it has the last word
+                const auto marker = readHostMarker (document.package);
+                if (! marker.has_value() || marker->pid != document.pid)
+                    continue;
+
+                const auto known = std::any_of (documents.begin(), documents.end(), [&document] (const OpenDocument& other) {
+                    return other.package == document.package;
+                });
+                if (! known)
+                    documents.push_back (std::move (document));
+            }
+            catch (const std::exception&) {
+                // not an entry of ours
+            }
+        }
+    }
+
+    return documents;
 }
 
 json makeHello (const juce::File& project, int hostPid)

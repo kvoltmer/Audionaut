@@ -898,4 +898,42 @@ juce::File ProjectFileStore::findOrphanedTempAutosave (const juce::File& current
     return newest;
 }
 
+int ProjectFileStore::removeEmptyOrphanedTempDirectories (const juce::File& currentTempDirectory,
+                                                          const juce::StringArray& ignoredFileNames,
+                                                          juce::RelativeTime minimumAge)
+{
+    const auto tempRoot = juce::File::getSpecialLocation(juce::File::tempDirectory);
+    const auto pattern = "temp-*" + juce::String(projectFileExtension);
+    const auto newestToRemove = juce::Time::getCurrentTime() - minimumAge;
+
+    auto removed = 0;
+
+    for (const auto& dir : tempRoot.findChildFiles(juce::File::findDirectories, false, pattern)) {
+
+        if (dir == currentTempDirectory)
+            continue; // this session's own temp directory
+
+        // not followed: what a link leads to is not ours to judge or delete
+        if (dir.isSymbolicLink())
+            continue;
+
+        if (dir.getLastModificationTime() > newestToRemove)
+            continue; // may belong to a process that has only just started
+
+        auto holdsSomething = false;
+        for (const auto& entry : juce::RangedDirectoryIterator(dir, true, "*", juce::File::findFiles)) {
+            const auto name = entry.getFile().getFileName();
+            if (name != ".DS_Store" && !ignoredFileNames.contains(name)) {
+                holdsSomething = true;
+                break;
+            }
+        }
+
+        if (!holdsSomething && dir.deleteRecursively())
+            ++removed;
+    }
+
+    return removed;
+}
+
 } // namespace audium

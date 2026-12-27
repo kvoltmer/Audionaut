@@ -18,6 +18,7 @@
 #include "Engine/Factory/AudiumFactory.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Engine/Project/ProjectSerializer.h"
+#include "Engine/Resource/AudioResourceContainer.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Group/AudioTrack.h"
 #include "Engine/Link/LinkAudioDevice.h"
@@ -320,6 +321,150 @@ SCENARIO("a hosted verb changes the open document, not the project file",
         }
 
         host.setProject (juce::File());
+    }
+
+    engine = nullptr;
+    workDir.deleteRecursively();
+    DeletedAtShutdown::deleteAll();
+    MessageManager::deleteInstance();
+}
+
+// #354: "Untitled" is a document like any other to the user, so an agent must
+// reach it too - although it has no project file and its package is a temp
+// directory nobody outside the app can name.
+SCENARIO("a document that was never saved is hosted and can be found",
+         "[cli][agent][routing][untitled]")
+{
+    MessageManager::getInstance();
+    MessageManagerLock mmLock (Thread::getCurrentThread());
+
+    auto workDir = makeRoutingWorkDirectory();
+    auto registry = workDir.getChildFile ("registry");
+
+    // the "app" with a new document: nothing saved, the audio goes to the temp package
+    auto engine = AudiumFactory::createAudiumEngine();
+    engine->getProjectSerializer()->createNewProject();
+    engine->getAudioTrackContainer()->setMasterGain (0.3f);
+
+    auto fileStore = engine->getProjectFileStore();
+    const auto tempPackage = fileStore->getTemporaryDirectory();
+    REQUIRE (tempPackage.isDirectory());
+    REQUIRE (fileStore->getCurrentProjectFile() == juce::File());
+
+    const auto address = agent::unsavedDocumentFileIn (tempPackage);
+    REQUIRE_FALSE (address.existsAsFile());
+
+    CliContext context;
+    context.quiet = true;
+    context.json = true;
+
+    json envelope;
+    context.envelopeSink = [&envelope] (const json& produced) { envelope = produced; };
+
+    GIVEN("no host") {
+        THEN("its package is no project to anybody") {
+            REQUIRE_FALSE (agent::isHeldUnsavedPackage (tempPackage));
+            REQUIRE (resolveProjectFile (argsFor ("info " + tempPackage.getFullPathName())) == juce::File());
+            REQUIRE (agent::readOpenDocuments ({ registry }).empty());
+        }
+    }
+
+    GIVEN("the app hosting it") {
+        agent::AgentHost host (engine, inlineExecutor(), registry);
+        host.setProject (address);
+
+        REQUIRE (host.isHosting());
+        REQUIRE (agent::markerFileFor (address).existsAsFile());
+        REQUIRE (agent::isHeldUnsavedPackage (tempPackage));
+
+        THEN("it is listed as an open document that was never saved") {
+            const auto documents = agent::readOpenDocuments ({ registry });
+            REQUIRE (documents.size() == 1);
+            REQUIRE (documents[0].package == tempPackage);
+            REQUIRE (documents[0].name == "Untitled");
+            REQUIRE_FALSE (documents[0].saved);
+        }
+
+        THEN("the open-documents verb gives the path to address it by") {
+            ScopedEnvironmentVariable registryOverride (agent::hostRegistryEnvVar,
+                                                        registry.getFullPathName().toRawUTF8());
+
+            REQUIRE (runOpenDocuments (argsFor ("open-documents"), context) == exitOk);
+
+            const auto listed = envelope["result"]["documents"];
+            REQUIRE (listed.size() == 1);
+            REQUIRE (juce::File (juce::String (listed[0]["project"].get<std::string>())) == tempPackage);
+            REQUIRE (listed[0]["saved"] == false);
+        }
+
+        WHEN("a verb is addressed at its temp package") {
+            auto outcome = agent::routeCommand (argsFor ("info " + tempPackage.getFullPathName() + " --raw"),
+                                                "info", true, context);
+
+            THEN("the host answers from the live graph") {
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode == exitOk);
+                REQUIRE (envelope.value ("ok", false));
+                REQUIRE (envelope["result"]["audium"]["master_gain"].get<double>() == Catch::Approx (0.3));
+                REQUIRE_FALSE (address.existsAsFile());
+            }
+        }
+
+        WHEN("an agent imports audio and edits the clip") {
+            const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/120-funk-1-sec.wav";
+
+            auto imported = agent::routeCommand (
+                argsFor ("import " + tempPackage.getFullPathName() + " " + sourceAudio),
+                "import", agent::isHostableVerb ("import"), context);
+            REQUIRE (imported.handled);
+            INFO (envelope.dump());
+            REQUIRE (imported.exitCode == exitOk);
+
+            auto edited = agent::routeCommand (
+                argsFor ("clip-gain " + tempPackage.getFullPathName() + " --at 1 --gain 0.5"),
+                "clip-gain", agent::isHostableVerb ("clip-gain"), context);
+
+            THEN("both land on the open document, the audio in its temp package, and no file is written") {
+                REQUIRE (edited.handled);
+                INFO (envelope.dump());
+                REQUIRE (edited.exitCode == exitOk);
+
+                REQUIRE (engine->getUndoManager()->canUndo());
+                REQUIRE (AudioResourceContainer::getAudioFileDirectory (tempPackage)
+                             .getNumberOfChildFiles (juce::File::findFiles) > 0);
+                REQUIRE_FALSE (address.existsAsFile());
+                REQUIRE (fileStore->getCurrentProjectFile() == juce::File());
+            }
+        }
+
+        WHEN("routing is switched off for the process") {
+            THEN("nobody would answer, so the package is no project") {
+                ScopedEnvironmentVariable routingOff (agent::routingDisabledEnvVar, "0");
+                REQUIRE (resolveProjectFile (argsFor ("info " + tempPackage.getFullPathName())) == juce::File());
+            }
+        }
+
+        WHEN("the user saves the document and the host moves with it") {
+            auto package = workDir.getChildFile ("first save.audium");
+            auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+            REQUIRE (fileStore->save (projectJson, nullptr));
+            host.setProject (projectJson);
+
+            THEN("it is listed as saved, under its own path, and the temp package is nobody's") {
+                const auto documents = agent::readOpenDocuments ({ registry });
+                REQUIRE (documents.size() == 1);
+                REQUIRE (documents[0].package == package);
+                REQUIRE (documents[0].name == "first save");
+                REQUIRE (documents[0].saved);
+
+                REQUIRE_FALSE (agent::markerFileFor (address).existsAsFile());
+                REQUIRE_FALSE (agent::isHeldUnsavedPackage (tempPackage));
+            }
+        }
+
+        host.setProject (juce::File());
+        REQUIRE_FALSE (agent::markerFileFor (address).existsAsFile());
+        REQUIRE (agent::readOpenDocuments ({ registry }).empty());
     }
 
     engine = nullptr;

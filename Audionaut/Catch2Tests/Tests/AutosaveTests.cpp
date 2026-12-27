@@ -97,6 +97,71 @@ SCENARIO("autosave writes a snapshot without touching the project file", "[engin
     outProject.getParentDirectory().deleteRecursively();
 }
 
+SCENARIO("empty temp packages of ended sessions are removed, anything holding a file is kept", "[engine][autosave][orphan][cleanup]")
+{
+    TestEngine engine;
+    auto store = engine->getProjectFileStore();
+    engine->getProjectSerializer()->createNewProject();
+
+    const auto tempRoot = File::getSpecialLocation(File::tempDirectory);
+    const auto longAgo = Time::getCurrentTime() - RelativeTime::days(3.0);
+
+    auto makePackage = [&] (const String& name, bool old) {
+        auto package = tempRoot.getChildFile("temp-" + name + String(ProjectFileStore::projectFileExtension));
+        package.deleteRecursively();
+        REQUIRE(AudioResourceContainer::getAudioFileDirectory(package).createDirectory());
+        if (old)
+            REQUIRE(package.setLastModificationTime(longAgo));
+        return package;
+    };
+
+    // a file put in afterwards bumps the directory's time again
+    auto age = [&] (const File& package) { REQUIRE(package.setLastModificationTime(longAgo)); };
+
+    GIVEN("old and new leftovers, empty and not") {
+        const auto emptyOld = makePackage("cleanup-empty-old", true);
+        const auto emptyNew = makePackage("cleanup-empty-new", false);
+
+        const auto withAudio = makePackage("cleanup-audio", true);
+        REQUIRE(AudioResourceContainer::getAudioFileDirectory(withAudio).getChildFile("take.wav").replaceWithText("x"));
+        age(withAudio);
+
+        const auto withAutosave = makePackage("cleanup-autosave", true);
+        REQUIRE(withAutosave.getChildFile(ProjectFileStore::autosaveFileName).replaceWithText("{}"));
+        age(withAutosave);
+
+        const auto withMarkerOnly = makePackage("cleanup-marker", true);
+        REQUIRE(withMarkerOnly.getChildFile("Host.json").replaceWithText("{}"));
+        age(withMarkerOnly);
+
+        const auto own = store->getTemporaryDirectory();
+        REQUIRE(own.isDirectory());
+        const auto ownTime = own.getLastModificationTime();
+        REQUIRE(own.setLastModificationTime(longAgo));
+
+        WHEN("the leftovers are cleaned up") {
+            const auto removed = ProjectFileStore::removeEmptyOrphanedTempDirectories(own, { "Host.json" });
+
+            THEN("the old empty ones go, also one holding a dead host's marker only") {
+                REQUIRE(removed >= 2);
+                REQUIRE_FALSE(emptyOld.exists());
+                REQUIRE_FALSE(withMarkerOnly.exists());
+            }
+
+            THEN("a young one, this session's own, and any with audio or a snapshot stay") {
+                REQUIRE(emptyNew.isDirectory());
+                REQUIRE(own.isDirectory());
+                REQUIRE(withAudio.isDirectory());
+                REQUIRE(withAutosave.isDirectory());
+            }
+        }
+
+        own.setLastModificationTime(ownTime);
+        for (auto& package : { emptyOld, emptyNew, withAudio, withAutosave, withMarkerOnly })
+            package.deleteRecursively();
+    }
+}
+
 SCENARIO("orphaned temp autosaves are found, live sessions are left alone", "[engine][autosave][orphan]")
 {
     TestEngine engine;

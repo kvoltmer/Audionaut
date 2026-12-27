@@ -121,6 +121,15 @@ const std::vector<CliCommandSpec>& getCliCommands()
           "Prints a summary of the project. --raw dumps the full persistence JSON instead.",
           runInfo },
 
+        { "open-documents",
+          "open-documents [--json]",
+          "Lists the documents open in Audionaut, with the path to address each by.",
+          "The documents the running Audionaut holds: name, whether it was ever saved, and the "
+          "project path the other verbs take. A document that was never saved (\"Untitled\") is "
+          "listed with the path of its temporary package; verbs given that path work on the open "
+          "document like on a saved one. Needs no project.",
+          runOpenDocuments },
+
         { "create",
           "create <project.audium> [--channels N] [--json]",
           "Creates a new empty project with one N-channel track.",

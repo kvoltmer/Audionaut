@@ -361,6 +361,27 @@ public:
     juce::File findOrphanedTempAutosave() const;
     static juce::File findOrphanedTempAutosave(const juce::File& currentTempDirectory);
 
+    /**
+     * @brief Removes the temp packages of sessions that ended without
+     *        cleaning up and left nothing in them.
+     *
+     * A session deletes its temp package when it ends; one that was killed or
+     * crashed leaves it behind, and without a recording or an import in it
+     * that is a skeleton of empty folders nobody will ever ask for. A package
+     * that holds any file - audio, a crash-recovery snapshot, a project file -
+     * is kept: that is somebody's work.
+     *
+     * @param currentTempDirectory This session's own package, never removed.
+     * @param ignoredFileNames Files that do not make a package worth keeping
+     *        (what a dead session leaves behind besides its work).
+     * @param minimumAge Younger packages are kept: another process that just
+     *        started has an empty one too.
+     * @return The number of packages removed.
+     */
+    static int removeEmptyOrphanedTempDirectories(const juce::File& currentTempDirectory,
+                                                  const juce::StringArray& ignoredFileNames = {},
+                                                  juce::RelativeTime minimumAge = juce::RelativeTime::days(1.0));
+
     // ==== file primitives (stamps by explicit file, pid/autosave files) =====
 
     void refreshStamps(const juce::File& projectFile, const juce::File& analysisFile);
