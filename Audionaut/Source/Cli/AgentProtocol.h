@@ -73,6 +73,12 @@ juce::File markerFileFor (const juce::File& projectFileOrPackage);
  */
 bool writeHostMarker (const juce::File& projectFile, int port, std::string& error);
 
+/**
+ * @brief Whether two paths name the same directory on disk, however each is
+ *        spelled (through a symlink, say). False when either does not exist.
+ */
+bool isSameDirectory (const juce::File& first, const juce::File& second);
+
 /** @brief Removes any marker beside `projectFile`. */
 void removeHostMarker (const juce::File& projectFile);
 
@@ -83,6 +89,12 @@ void removeHostMarker (const juce::File& projectFile);
  * gone - a crashed app leaves its marker behind, so the pid is what separates
  * a host from a leftover. A stale marker whose pid has been recycled survives
  * this check and is caught by the handshake instead.
+ *
+ * Nothing either for a marker that came along with a copy: a package
+ * duplicated while it was open carries the original's marker, and the
+ * original, still there under the path the marker names, is the one that is
+ * held. (A package renamed while open keeps its marker: what it names is gone,
+ * so it cannot be told from the held one, and the client refuses.)
  */
 std::optional<HostMarker> readHostMarker (const juce::File& projectFile);
 

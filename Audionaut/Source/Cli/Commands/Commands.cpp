@@ -262,14 +262,10 @@ juce::File resolveProjectFile (const juce::ArgumentList& args, int argumentIndex
     if (isHostedExecution()) {
         const auto hostedPackage = agent::projectPackageFor (hostedProjectFile());
 
-        // by its path, or by our own marker in it when the client spelled the
+        // by its path, or as the same directory when the client spelled the
         // path another way (through a symlink)
-        if (file == hostedPackage)
+        if (file == hostedPackage || agent::isSameDirectory (file, hostedPackage))
             return hostedProjectFile();
-
-        if (file.isDirectory())
-            if (const auto marker = agent::readHostMarker (file); marker.has_value() && marker->project == hostedPackage)
-                return hostedProjectFile();
     }
     else if (agent::isHeldUnsavedPackage (file)) {
         return agent::unsavedDocumentFileIn (file);

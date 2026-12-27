@@ -414,7 +414,9 @@ void AgentHost::stop()
 
 void AgentHost::setProject (const juce::File& newProjectFile)
 {
-    if (newProjectFile == projectFile && isHosting())
+    // still published, that is: a temp package the system purged and the app
+    // made anew has lost its marker, and with it every client's way here
+    if (newProjectFile == projectFile && isHosting() && markerFileFor (projectFile).existsAsFile())
         return;
 
     stop();

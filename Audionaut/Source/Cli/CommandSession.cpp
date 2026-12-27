@@ -234,6 +234,12 @@ bool ProjectSession::commit (std::string& error)
         // user still decides when their document is written.
         json after;
         impl->engine()->getProjectSerializer()->writeToJson (after);
+
+        // what the verb analysed on the way (a tempo lock runs the beat
+        // tracker) is the live session's to keep: the next verb starts from
+        // its cache, and a never-saved document has no sidecar to find it in
+        hostedContext().engine->getAudioTrackContainer()->getAnalysisProvider()->getCache()
+            ->mergeFrom (*impl->engine()->getAudioTrackContainer()->getAnalysisProvider()->getCache());
         hostedContext().stagedState = std::move (after);
         hostedContext().staged = true;
         return true;

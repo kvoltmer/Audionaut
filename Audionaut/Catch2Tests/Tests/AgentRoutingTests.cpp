@@ -533,6 +533,88 @@ SCENARIO("a document that was never saved is hosted and can be found",
             }
         }
 
+        WHEN("its temp package is duplicated while open, marker and all") {
+            auto copy = workDir.getChildFile ("temp-c0ffee.audium");
+            REQUIRE (tempPackage.copyDirectoryTo (copy));
+            REQUIRE (agent::markerFileFor (copy).existsAsFile());
+
+            THEN("the copy is nobody's: the marker in it is the original's") {
+                REQUIRE_FALSE (agent::readHostMarker (copy).has_value());
+                REQUIRE_FALSE (agent::isHeldUnsavedPackage (copy));
+
+                auto outcome = agent::routeCommand (argsFor ("info " + copy.getFullPathName() + " --raw"),
+                                                    "info", true, context);
+                REQUIRE_FALSE (outcome.handled);
+            }
+        }
+
+        WHEN("the marker is lost while the document stays open") {
+            REQUIRE (agent::markerFileFor (address).deleteFile());
+            REQUIRE_FALSE (agent::isHeldUnsavedPackage (tempPackage));
+
+            host.setProject (address);
+
+            THEN("telling the host its project again publishes it anew") {
+                REQUIRE (host.isHosting());
+                REQUIRE (agent::isHeldUnsavedPackage (tempPackage));
+                REQUIRE (agent::readOpenDocuments ({ registry }).size() == 1);
+            }
+        }
+
+        WHEN("a hosted verb runs an analysis on the way") {
+            const auto sourceAudio = juce::String (CURRENT_SOURCE_DIR) + "/TestFiles/120-funk-1-sec.wav";
+
+            auto imported = agent::routeCommand (
+                argsFor ("import " + tempPackage.getFullPathName() + " " + sourceAudio),
+                "import", agent::isHostableVerb ("import"), context);
+            REQUIRE (imported.exitCode == exitOk);
+
+            const auto audio = AudioResourceContainer::getAudioFileDirectory (tempPackage).getChildFile ("120-funk-1-sec.wav");
+            auto cache = engine->getAudioTrackContainer()->getAnalysisProvider()->getCache();
+            REQUIRE_FALSE (cache->get (audio, AnalysisType::Beats).has_value());
+
+            auto locked = agent::routeCommand (
+                argsFor ("clip-speed " + tempPackage.getFullPathName() + " --at 1 --lock-tempo on"),
+                "clip-speed", agent::isHostableVerb ("clip-speed"), context);
+
+            THEN("the open document keeps the result for the verbs that follow") {
+                INFO (envelope.dump());
+                REQUIRE (locked.exitCode == exitOk);
+                REQUIRE (cache->get (audio, AnalysisType::Beats).has_value());
+            }
+        }
+
+        WHEN("the user saves the document, and the package is then copied or renamed while open") {
+            auto package = workDir.getChildFile ("held.audium");
+            auto projectJson = package.getChildFile (ProjectFileStore::projectFileName);
+            REQUIRE (fileStore->save (projectJson, nullptr));
+            host.setProject (projectJson);
+
+            THEN("a copy is a project of its own, read from its file") {
+                auto copy = workDir.getChildFile ("held copy.audium");
+                REQUIRE (package.copyDirectoryTo (copy));
+                REQUIRE (agent::markerFileFor (copy).existsAsFile());
+
+                REQUIRE_FALSE (agent::readHostMarker (copy).has_value());
+                auto outcome = agent::routeCommand (argsFor ("info " + copy.getFullPathName() + " --raw"),
+                                                    "info", true, context);
+                REQUIRE_FALSE (outcome.handled);
+            }
+
+            THEN("under a new name it is refused: the app holds it under a path that is gone") {
+                auto renamed = workDir.getChildFile ("renamed.audium");
+                REQUIRE (package.moveFileTo (renamed));
+
+                auto outcome = agent::routeCommand (argsFor ("info " + renamed.getFullPathName() + " --raw"),
+                                                    "info", true, context);
+                REQUIRE (outcome.handled);
+                REQUIRE (outcome.exitCode != exitOk);
+                REQUIRE (envelope["error"]["code"] == "host_unavailable");
+
+                REQUIRE (renamed.moveFileTo (package));
+            }
+        }
+
         host.setProject (juce::File());
         REQUIRE_FALSE (agent::markerFileFor (address).existsAsFile());
         REQUIRE (agent::readOpenDocuments ({ registry }).empty());

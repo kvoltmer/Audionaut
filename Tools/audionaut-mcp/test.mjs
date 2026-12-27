@@ -15,7 +15,7 @@
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -65,11 +65,20 @@ function check(name, condition, detail = "") {
   check("paths outside ~/Music are named",
         outsideMusicFolder([join(scratch, "Music", "a"), join(scratch, "b.wav")], { home: scratch }) === join(scratch, "b.wav"));
 
+  const container = join(scratch, "Library", "Containers", "com.voltmer-systems.audionaut", "Data");
+  for (const name of ["temp-50a181e5.audium", "temp-9f.audium", "temp-song.audium"])
+    mkdirSync(join(container, "tmp", name, "Media"), { recursive: true });
+  mkdirSync(join(scratch, "Music", "temp-50a181e5.audium"));
+  mkdirSync(join(scratch, "temp-50a181e5.audium"));
+
   check("the temp package of a never-saved document is recognised",
-        isUnsavedDocumentPackage("/c/Data/Library/Caches/Audionaut/temp-50a181e5.audium") &&
-        isUnsavedDocumentPackage("C:\\Temp\\temp-9f.audium\\") &&
-        !isUnsavedDocumentPackage("/h/Music/temp-song.audium") &&
-        !isUnsavedDocumentPackage("/h/Music/temp-50a181e5.audium/Media"));
+        isUnsavedDocumentPackage(join(container, "tmp", "temp-50a181e5.audium"), { home: scratch }) &&
+        isUnsavedDocumentPackage(join(container, "tmp", "temp-9f.audium") + sep, { home: scratch }) &&
+        !isUnsavedDocumentPackage(join(container, "tmp", "temp-song.audium"), { home: scratch }) &&
+        !isUnsavedDocumentPackage(join(container, "tmp", "temp-50a181e5.audium", "Media"), { home: scratch }));
+  check("a package of that name outside the app's container is not",
+        !isUnsavedDocumentPackage(join(scratch, "Music", "temp-50a181e5.audium"), { home: scratch }) &&
+        !isUnsavedDocumentPackage(join(scratch, "temp-50a181e5.audium"), { home: scratch }));
 
   check("a plain envelope parses", parseEnvelope('{"ok":true,"result":1}')?.result === 1);
   check("a log line ahead of the envelope is skipped (Linux 1.6.2)",

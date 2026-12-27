@@ -1365,6 +1365,9 @@ bool AudiumApplication::perform (const InvocationInfo& info)
 void AudiumApplication::createNewProject()
 {
     askToSaveIfDirtyAndInvoke([this](void) {
+        // a running take ends in the project it belongs to, before that is taken down
+        audiumEngine->getPlayListScheduler()->stopPlaying();
+
         serializer->cleanup();
         serializer->createNewProject();
         updateUI();

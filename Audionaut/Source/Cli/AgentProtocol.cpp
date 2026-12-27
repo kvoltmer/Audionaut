@@ -3,6 +3,9 @@
 //
 //    Audionaut uses a GPL/commercial licence - see LICENCE.md for details.
 
+#include <filesystem>
+#include <system_error>
+
 #include "Cli/AgentProtocol.h"
 #include "Engine/Project/ProjectFileStore.h"
 #include "Util/Preferences.h"
@@ -32,6 +35,15 @@ int currentProcessId()
 juce::String canonicalKey (const juce::File& projectFileOrPackage)
 {
     return projectPackageFor (projectFileOrPackage).getFullPathName().trimCharactersAtEnd ("/\\");
+}
+
+std::filesystem::path nativePath (const juce::File& file)
+{
+   #if JUCE_WINDOWS
+    return std::filesystem::path (file.getFullPathName().toWideCharPointer());
+   #else
+    return std::filesystem::path (file.getFullPathName().toRawUTF8());
+   #endif
 }
 
 constexpr const char* registryFolderName = "AgentHosts";
@@ -79,6 +91,18 @@ bool writeHostMarker (const juce::File& projectFile, int port, std::string& erro
     return true;
 }
 
+bool isSameDirectory (const juce::File& first, const juce::File& second)
+{
+    if (! first.isDirectory() || ! second.isDirectory())
+        return false;
+
+    if (first == second)
+        return true;
+
+    std::error_code error;
+    return std::filesystem::equivalent (nativePath (first), nativePath (second), error) && ! error;
+}
+
 void removeHostMarker (const juce::File& projectFile)
 {
     markerFileFor (projectFile).deleteFile();
@@ -109,6 +133,11 @@ std::optional<HostMarker> readHostMarker (const juce::File& projectFile)
         // A crashed app leaves its marker behind; the pid is what separates a
         // live host from the leftovers.
         if (! ProjectFileStore::isProcessAlive (marker.pid))
+            return {};
+
+        // it came along with a copy of the package: the original is still
+        // where the marker says, and that is the one the host holds
+        if (marker.project.isDirectory() && ! isSameDirectory (marker.project, projectPackageFor (projectFile)))
             return {};
 
         return marker;

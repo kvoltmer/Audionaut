@@ -124,8 +124,23 @@ RouteOutcome routeCommand (const juce::ArgumentList& args,
         return {};
 
     const auto marker = readHostMarker (projectFile);
-    if (! marker.has_value())
+    if (! marker.has_value()) {
+        // A document that was never saved has no file to fall back on. It was
+        // held when its address was resolved, a moment ago; the app has closed
+        // it since.
+        if (! projectFile.existsAsFile() && projectFile == unsavedDocumentFileIn (projectPackageFor (projectFile)))
+            return { true, refuse (context, "this document was never saved and is no longer open in Audionaut.") };
+
         return {}; // nobody holds it - the file is ours to read
+    }
+
+    // The marker must be the one of the package that was addressed. One that
+    // names another place is the trace of a package renamed or moved while
+    // open: the app holds it under a path that is gone, and nothing says
+    // whether its document is still this one.
+    if (! isSameDirectory (marker->project, projectPackageFor (projectFile)))
+        return { true, refuse (context, "Audionaut is holding this project under another path - it was "
+                                        "moved or renamed while open. Refusing to use the project file.") };
 
     // From here the app holds this project, so every path must end in an
     // answer. Returning "not handled" would send the verb to the file.
@@ -141,8 +156,8 @@ RouteOutcome routeCommand (const juce::ArgumentList& args,
                                         "Refusing to use the project file.") };
 
     // Compared with what the marker says, not with the path as it was typed:
-    // the marker was found through the filesystem, which resolves a symlinked
-    // spelling the host has never heard of.
+    // the two are the same directory (see above), and the host has never
+    // heard of a symlinked spelling of it.
     if (! helloMatches (connection.hello, marker->project))
         return { true, refuse (context, "the process holding this project is not an Audionaut this "
                                         "version can talk to. Refusing to use the project file.") };

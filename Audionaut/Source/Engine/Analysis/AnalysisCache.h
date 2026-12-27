@@ -135,6 +135,14 @@ public:
     void copyFrom(const AnalysisCache& other);
 
     /**
+     * @brief Adds another cache's entries, replacing those with the same key.
+     *
+     * The way back for an engine that worked on a copy of a live session:
+     * what it analysed on the way is the session's to keep.
+     */
+    void mergeFrom(const AnalysisCache& other);
+
+    /**
      * @brief Counter that changes whenever the cached contents change.
      *
      * Lets displays skip re-querying (and re-copying) results when nothing

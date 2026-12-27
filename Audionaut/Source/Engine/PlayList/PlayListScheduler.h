@@ -112,6 +112,13 @@ public:
     void stopPlaying();
     bool isPlaying() const;
 
+    /// Stops the transport, and a take with it, and puts it at positionClocks.
+    /// The stop reaches the audio thread with its next block and that thread
+    /// writes the play position until then, so this waits for it (briefly,
+    /// and not at all when nothing plays) before it moves the transport.
+    /// Message thread.
+    void stopPlayingAt(double positionClocks);
+
     /// Whether the transport plays or is about to. A start or a stop asked
     /// for here reaches Link's session with the audio thread's next block;
     /// until then isPlaying() still says what was, and this what was asked.

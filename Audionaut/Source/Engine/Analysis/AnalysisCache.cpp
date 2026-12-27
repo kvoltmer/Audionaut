@@ -189,6 +189,26 @@ void AnalysisCache::copyFrom(const AnalysisCache& other)
     ++generation;
 }
 
+void AnalysisCache::mergeFrom(const AnalysisCache& other)
+{
+    if (&other == this)
+        return;
+
+    std::unordered_map<std::string, Entry> copied;
+    {
+        const std::lock_guard<std::mutex> lock(other.mutex);
+        copied = other.entries;
+    }
+
+    if (copied.empty())
+        return;
+
+    const std::lock_guard<std::mutex> lock(mutex);
+    for (auto& [key, entry] : copied)
+        entries.insert_or_assign(key, std::move(entry));
+    ++generation;
+}
+
 size_t AnalysisCache::size() const
 {
     const std::lock_guard<std::mutex> lock(mutex);

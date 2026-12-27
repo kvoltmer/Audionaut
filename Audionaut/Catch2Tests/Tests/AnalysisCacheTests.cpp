@@ -508,4 +508,32 @@ SCENARIO("AnalysisCache takes over another cache's contents", "[engine][analysis
             REQUIRE(live.size() == 2);
         }
     }
+
+    WHEN("it merges the other in")
+    {
+        live.put(fileB, AnalysisType::Onsets, { 9.0f });
+        const auto generationBefore = copy.getGeneration();
+        copy.mergeFrom(live);
+
+        THEN("it has the other's entries, the other's where both had one, and says it changed")
+        {
+            REQUIRE(copy.size() == 3);
+            REQUIRE(copy.get(fileA, AnalysisType::Segments) == std::vector<float> { 1.0f, 2.0f });
+            REQUIRE(copy.get(fileB, AnalysisType::Onsets) == std::vector<float> { 9.0f });
+            REQUIRE(copy.getGeneration() != generationBefore);
+        }
+    }
+
+    WHEN("it merges an empty cache in")
+    {
+        AnalysisCache empty;
+        const auto generationBefore = copy.getGeneration();
+        copy.mergeFrom(empty);
+
+        THEN("nothing changes")
+        {
+            REQUIRE(copy.size() == 1);
+            REQUIRE(copy.getGeneration() == generationBefore);
+        }
+    }
 }
