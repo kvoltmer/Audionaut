@@ -267,12 +267,6 @@
   sandbox-safe flag into Apple's hosting service when the host is sandboxed
   (what Logic does; the OS refuses them in-process with -3000). A pull request
   to juce-framework/JUCE lets the submodule return to upstream once merged.
-- [ ] **Say how many Audio Units macOS will ask about before plugins are
-  turned on.** "Plugins enabled" in Manage Plugins also allows the Audio
-  Units macOS wants lowered security settings for, and the message box only
-  says that this may happen. The sandbox-safe flag and the component's name
-  are readable without loading (`AudioComponentGetDescription`), so the
-  message could name the number, or be left out where there are none.
 - [ ] **Try the Audio Unit listing without a scan with real plugins.** The
   list comes from the system's registry (`AudioUnitRegistry`), not scanned
   entries are offered as inserts and first loaded when used, and the
