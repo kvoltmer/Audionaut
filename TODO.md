@@ -48,11 +48,6 @@
   - `duplicate-clip` — GUI's Duplicate (Cmd+D) lives in `MainComponent::duplicate()`;
     engine equivalent needs a look.
 
-  *Track operations*
-  - `copy-channels-to-new-track` —
-    `AudioTrackContainer::copySelectedChannelsToNewTrack`, which the channel
-    view calls for the selected channels.
-
   Deliberately excluded: transport/view/window commands (play, loop, zoom,
   snap, fullscreen, browsers — meaningless headless) and undo: on a project
   file there is no history between invocations (every verb saves at once),
