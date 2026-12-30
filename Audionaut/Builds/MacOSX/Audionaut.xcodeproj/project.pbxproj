@@ -347,6 +347,7 @@
 		2C9C30EF26B933F5249C37D8 /* presets.c */ /* presets.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = presets.c; path = ../../../ThirdParty/lame/libmp3lame/presets.c; sourceTree = SOURCE_ROOT; };
 		2DBC2B906A322A93C6867BBE /* AudioTrack.h */ /* AudioTrack.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudioTrack.h; path = ../../Source/Engine/Group/AudioTrack.h; sourceTree = SOURCE_ROOT; };
 		2E146D46199124CB4DC74349 /* AudiumMenuModel.h */ /* AudiumMenuModel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudiumMenuModel.h; path = ../../Source/Application/AudiumMenuModel.h; sourceTree = SOURCE_ROOT; };
+		2F50FFE7DCE245A59AEF4AFB /* LinkAudioSend.h */ /* LinkAudioSend.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LinkAudioSend.h; path = ../../Source/Engine/Link/LinkAudioSend.h; sourceTree = SOURCE_ROOT; };
 		2FE373B95CF4904654564FC3 /* Recording.cpp */ /* Recording.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Recording.cpp; path = ../../Source/Engine/Recording/Recording.cpp; sourceTree = SOURCE_ROOT; };
 		2FF7F20495C5C2ED094448A4 /* UndoableTempoAction.h */ /* UndoableTempoAction.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = UndoableTempoAction.h; path = ../../Source/Engine/Undo/UndoableTempoAction.h; sourceTree = SOURCE_ROOT; };
 		3065A0EF51E5048D0437D3F4 /* CrashReporter.cpp */ /* CrashReporter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CrashReporter.cpp; path = ../../Source/Application/CrashReporter.cpp; sourceTree = SOURCE_ROOT; };
@@ -459,6 +460,7 @@
 		6373A60BC5F852259A3F5976 /* Cocoa.framework */ /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
 		639F020B0D320DB9D05ECAF9 /* Recording.h */ /* Recording.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = Recording.h; path = ../../Source/Engine/Recording/Recording.h; sourceTree = SOURCE_ROOT; };
 		63AB895C2148E1A6B8DE256C /* AudioUnit.framework */ /* AudioUnit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioUnit.framework; path = System/Library/Frameworks/AudioUnit.framework; sourceTree = SDKROOT; };
+		63F2D61F13C70A44F17FA24C /* LinkLibrary.h */ /* LinkLibrary.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LinkLibrary.h; path = ../../Source/Engine/Link/LinkLibrary.h; sourceTree = SOURCE_ROOT; };
 		645496D8217E1422BD5E28E2 /* AnalysisProvider.h */ /* AnalysisProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AnalysisProvider.h; path = ../../Source/Engine/Analysis/AnalysisProvider.h; sourceTree = SOURCE_ROOT; };
 		649CB1C28B4A32EADB0E19C2 /* InsertChain.cpp */ /* InsertChain.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = InsertChain.cpp; path = ../../Source/Engine/Effects/InsertChain.cpp; sourceTree = SOURCE_ROOT; };
 		65A6EAD1842D8FFA4768DC84 /* RegionLabel.cpp */ /* RegionLabel.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = RegionLabel.cpp; path = ../../Source/Interface/Controls/RegionLabel.cpp; sourceTree = SOURCE_ROOT; };
@@ -764,6 +766,7 @@
 		E609DEBB0F91F85BC7E50244 /* include_juce_graphics_libjpg_2.c */ /* include_juce_graphics_libjpg_2.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = include_juce_graphics_libjpg_2.c; path = ../../JuceLibraryCode/include_juce_graphics_libjpg_2.c; sourceTree = SOURCE_ROOT; };
 		E6834688EEB90BEBE0EE3693 /* CliContext.h */ /* CliContext.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = CliContext.h; path = ../../Source/Cli/CliContext.h; sourceTree = SOURCE_ROOT; };
 		E6DCD352ACB3EED55C6A25FD /* lstm.cpp */ /* lstm.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = lstm.cpp; path = ../../../Submodules/demucs.cpp/src/lstm.cpp; sourceTree = SOURCE_ROOT; };
+		E73768088B70A65CBB4919CE /* LinkSettingsComponent.h */ /* LinkSettingsComponent.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LinkSettingsComponent.h; path = ../../Source/Interface/Dialogs/LinkSettingsComponent.h; sourceTree = SOURCE_ROOT; };
 		E7768EA8D1C6B90D158FD9BE /* SeparationTypes.h */ /* SeparationTypes.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SeparationTypes.h; path = ../../Source/Engine/Separation/SeparationTypes.h; sourceTree = SOURCE_ROOT; };
 		E7DCC773606E61410D6A0216 /* SelectionContext.h */ /* SelectionContext.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = SelectionContext.h; path = ../../Source/Engine/Selection/SelectionContext.h; sourceTree = SOURCE_ROOT; };
 		E7E2B0BB192B8377F4275BBE /* PositionableBase.cpp */ /* PositionableBase.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PositionableBase.cpp; path = ../../Source/Engine/PlayList/PositionableBase.cpp; sourceTree = SOURCE_ROOT; };
@@ -915,8 +918,10 @@
 			children = (
 				817FA0302FB2D6FBC495236D,
 				D9F6FF045AFA099516727064,
+				2F50FFE7DCE245A59AEF4AFB,
 				A106C95595EC1075A3006383,
 				D0FD3C88C9809AA0C63BB2DB,
+				63F2D61F13C70A44F17FA24C,
 			);
 			name = Link;
 			sourceTree = "<group>";
@@ -1482,6 +1487,7 @@
 			children = (
 				A83249715DF7ACB1168CDA31,
 				6B01CBEC63522628ED584952,
+				E73768088B70A65CBB4919CE,
 				E9BB1F2ABA78F5813BD2E267,
 				204B1BB4D8C049D8D493D1FC,
 				D8C1AF693BE879822DC0F700,

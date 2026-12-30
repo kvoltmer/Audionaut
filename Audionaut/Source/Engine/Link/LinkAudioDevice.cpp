@@ -55,7 +55,8 @@ void LinkAudioDevice::audioDeviceIOCallbackWithContext (const float* const* inpu
         const auto bufferBeginAtOutput = hostTime + latencyToOutput();
         const auto isPlaying = linkEngine->audioCallback(bufferBeginAtOutput,
                                                          static_cast<std::size_t>(numSamples));
-        const auto beats = linkEngine->beatAtTime(bufferBeginAtOutput, linkEngine->quantum());
+        const auto quantum = linkEngine->quantum();
+        const auto beats = linkEngine->beatAtTime(bufferBeginAtOutput, quantum);
         
         // The blocks refer straight to this callback's channel arrays: no
         // allocation, and nothing outlives the block. In particular an
@@ -72,6 +73,11 @@ void LinkAudioDevice::audioDeviceIOCallbackWithContext (const float* const* inpu
         juce::dsp::ProcessContextNonReplacing<float> context (in, out);
         
         playListScheduler->process(context, isPlaying, beats, numSamples);
+
+        // the main mix of this block for the Link session's listeners, on
+        // the beat it is heard at here (nothing happens while nobody listens)
+        linkEngine->sendMainMix(playListScheduler->getAudioBusInterface()->getRenderedMainMix(),
+                                beats, quantum, sampleRate);
         
         sample_time += static_cast<std::uint64_t>(numSamples);
     }
@@ -85,6 +91,7 @@ void LinkAudioDevice::audioDeviceAboutToStart (juce::AudioIODevice* device)
     sampleRate = device->getCurrentSampleRate();
     linkEngine->setSampleRate(sampleRate);
     bufferSize = device->getCurrentBufferSizeSamples();
+    linkEngine->prepareMainMixSend(bufferSize);
     
     if (playListScheduler != nullptr)
     {

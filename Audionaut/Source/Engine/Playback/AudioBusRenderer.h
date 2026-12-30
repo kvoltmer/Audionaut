@@ -149,6 +149,20 @@ public:
      */
     void setStemExport(bool bStemExport) { stemExport.store(bStemExport); }
 
+    /**
+     * @brief The main mix of the block process() rendered last, after the
+     *        main inserts and the main gain: two sides (the same twice for a
+     *        one-channel output), whatever else the device's outputs carry.
+     *        Empty when that block had no main mix (a stem export, nothing
+     *        prepared). Valid on the render thread until the next process().
+     */
+    AudioBlock<const SampleType> getRenderedMainMix() const noexcept
+    {
+        return AudioBlock<const SampleType> (mainMixBuffer.getArrayOfReadPointers(),
+                                             static_cast<size_t> (mainMixBuffer.getNumChannels()),
+                                             static_cast<size_t> (renderedMainMixSamples));
+    }
+
     void resetGains();
 
     const Gain<SampleType>& getGain(int channel) { return gains[channel]; }
@@ -317,6 +331,7 @@ private:
 
     juce::AudioBuffer<SampleType> audioBus;
     juce::AudioBuffer<SampleType> mainMixBuffer;
+    int renderedMainMixSamples = 0;              ///< how much of mainMixBuffer the last block filled, see getRenderedMainMix
     juce::AudioBuffer<SampleType> trackOutput;   ///< a track's output: stereo partial per job, channels 2j, 2j+1
     juce::AudioBuffer<SampleType> panOutput;     ///< a channel's panned output: one stereo pair per worker slot
     juce::AudioBuffer<float> voiceOutput;        ///< a voice's output: one mono row per worker slot

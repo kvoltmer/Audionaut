@@ -87,6 +87,7 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
     auto outputBlock = context.getOutputBlock();
     outputBlock.clear();
     const auto outputChannels = static_cast<int> (outputBlock.getNumChannels());
+    renderedMainMixSamples = 0;   // until renderMaster has mixed this block
 
     // the buffers are sized by prepareToPlay; a device handing over a
     // longer block than announced is clamped, never read out of bounds
@@ -899,6 +900,8 @@ void AudioBusRenderer<SampleType>::renderMaster (AudioBlock<SampleType>& outputB
             if (m < mainOutputs)
                 outputBlock.getSingleChannelBlock (static_cast<size_t> (m)).add (mainMixBlock.getSingleChannelBlock (static_cast<size_t> (m)));
         }
+
+        renderedMainMixSamples = ctx.numSamples;
     }
 }
 

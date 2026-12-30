@@ -63,6 +63,9 @@ public:
     }
 
     
+    /** @brief The main mix of the block process() rendered last, see AudioBusRenderer::getRenderedMainMix. Render thread. */
+    juce::dsp::AudioBlock<const float> getRenderedMainMix() const noexcept { return audioBusRenderer->getRenderedMainMix(); }
+
     void invokeCommands () noexcept
     {
         lockFreeCommander->invoke();

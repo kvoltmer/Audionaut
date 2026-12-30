@@ -3611,7 +3611,9 @@
     <ClInclude Include="..\..\Source\Engine\Group\ResourceGroup.h"/>
     <ClInclude Include="..\..\Source\Engine\Group\WaveFormColours.h"/>
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioDevice.h"/>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkAudioSend.h"/>
     <ClInclude Include="..\..\Source\Engine\Link\LinkEngine.hpp"/>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkLibrary.h"/>
     <ClInclude Include="..\..\Source\Engine\Playback\AudioBusInterface.h"/>
     <ClInclude Include="..\..\Source\Engine\Playback\AudioBusRenderer.h"/>
     <ClInclude Include="..\..\Source\Engine\Playback\RenderTransport.h"/>
@@ -3671,6 +3673,7 @@
     <ClInclude Include="..\..\Source\Interface\UIContext.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\AnalysisSettingsComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ModelDownloadThread.h"/>
+    <ClInclude Include="..\..\Source\Interface\Dialogs\LinkSettingsComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ProcessingSettingsComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\LoadSimulatorComponent.h"/>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ProcessingLoadComponent.h"/>

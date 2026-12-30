@@ -82,6 +82,7 @@ namespace PreferenceKeys
     static const char* const trackImportPlacement   = "TrackImportPlacement";
     static const char* const recentFiles            = "RecentProjectFiles";
     static const char* const audioDeviceSettings    = "AudioDeviceSettings";
+    static const char* const linkAudioEnabled       = "LinkAudioEnabled";    // "true": the main mix is offered to the Link session as a Link Audio channel
     static const char* const processingThreads      = "ProcessingThreads";   // "auto" or a thread count incl. the audio thread
     static const char* const mainWindowState        = "MainWindowState";
     static const char* const browserWindowState     = "BrowserWindowState";

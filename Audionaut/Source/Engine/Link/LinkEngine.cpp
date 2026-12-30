@@ -24,8 +24,9 @@ LinkEngine::LinkEngine() :
     mSharedEngineData({0., false, false, 4., false}),
     mLockfreeEngineData(mSharedEngineData),
     mIsPlaying(false),
-    mLink(std::make_unique<ableton::Link>(100.)),
-    sessionState(mLink->captureAudioSessionState())
+    mLink(std::make_unique<ableton::LinkAudio>(100., peerName)),
+    sessionState(mLink->captureAudioSessionState()),
+    mainMixSend(*mLink, mainMixChannelName)
 {
     if (!mOutputLatency.is_lock_free())
     {
@@ -98,6 +99,16 @@ void LinkEngine::enableLink(bool enabled)
 bool LinkEngine::isEnabled() const
 {
     return mLink->isEnabled();
+}
+
+void LinkEngine::setLinkAudioEnabled(bool enabled)
+{
+    mLink->enableLinkAudio(enabled);
+}
+
+bool LinkEngine::isLinkAudioEnabled() const
+{
+    return mLink->isLinkAudioEnabled();
 }
 
 int LinkEngine::numPeers() const
@@ -173,6 +184,19 @@ bool LinkEngine::audioCallback(const std::chrono::microseconds hostTime,
     mLink->commitAudioSessionState(sessionState);
 
     return mIsPlaying;
+}
+
+void LinkEngine::prepareMainMixSend(int maxFramesPerBlock) noexcept
+{
+    mainMixSend.prepare(maxFramesPerBlock);
+}
+
+bool LinkEngine::sendMainMix(const juce::dsp::AudioBlock<const float>& mainMix,
+                             double beatsAtBlockBegin,
+                             double quantum,
+                             double sampleRate) noexcept
+{
+    return mainMixSend.send(mainMix, sessionState, beatsAtBlockBegin, quantum, sampleRate);
 }
 
 } // namespace audium

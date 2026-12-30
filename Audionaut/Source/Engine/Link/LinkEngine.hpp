@@ -5,24 +5,9 @@
 
 #pragma once
 
-// Make sure to define this before <cmath> is included for Windows
-#define _USE_MATH_DEFINES
+#include "LinkLibrary.h"
+#include "LinkAudioSend.h"
 
-
-#include <JuceHeader.h>
-
-#if JUCE_MAC
-    #define LINK_PLATFORM_MACOSX 1
-#elif JUCE_WINDOWS
-    #define LINK_PLATFORM_WINDOWS 1
-#elif JUCE_LINUX
-    #define LINK_PLATFORM_LINUX 1
-#else
-    #error "define the LINK_PLATFORM for this platform"
-#endif
-
-
-#include <ableton/Link.hpp>
 #include <atomic>
 #include <mutex>
 
@@ -36,7 +21,7 @@ class LinkEngine
 public:
     LinkEngine();
     
-    ableton::Link* getLink() const { return mLink.get(); }
+    ableton::LinkAudio* getLink() const { return mLink.get(); }
 
     void startPlaying();
     void stopPlaying();
@@ -50,6 +35,17 @@ public:
 
     void enableLink(bool enabled);
     bool isEnabled() const;
+
+    /**
+        Link Audio: whether this engine offers its audio to the Link session.
+        It takes effect while Link itself is on. Message thread.
+    */
+    void setLinkAudioEnabled(bool enabled);
+    bool isLinkAudioEnabled() const;
+
+    /// The names this engine goes by in a Link Audio session.
+    static constexpr const char* peerName = "Audionaut";
+    static constexpr const char* mainMixChannelName = "Main";
     int numPeers() const;
 public:
     struct EngineData
@@ -70,6 +66,22 @@ public:
     
     bool audioCallback(const std::chrono::microseconds hostTime, std::size_t numSamples);
 
+    /** The longest block sendMainMix will be given. Real-time safe. */
+    void prepareMainMixSend(int maxFramesPerBlock) noexcept;
+
+    /**
+        Offers a block of the main mix to the Link session's listeners, after
+        audioCallback of the same block: it goes out with the session state
+        that call captured. beatsAtBlockBegin is the beat at the block's first
+        sample and quantum the one it was asked with. Audio thread.
+
+        @return whether it went out (see LinkAudioSend::send).
+    */
+    bool sendMainMix(const juce::dsp::AudioBlock<const float>& mainMix,
+                     double beatsAtBlockBegin,
+                     double quantum,
+                     double sampleRate) noexcept;
+
     
     double mSampleRate;
     std::atomic<std::chrono::microseconds> mOutputLatency;
@@ -81,12 +93,14 @@ public:
     static constexpr double beat_length = 1.;
     
 private:
-    std::unique_ptr<ableton::Link> mLink;   // before sessionState: it seeds it
+    std::unique_ptr<ableton::LinkAudio> mLink;   // before sessionState: it seeds it
 
     /// Re-captured at the start of every audio callback; a plain value
     /// (seeded in the constructor), since a fresh heap allocation per
     /// callback is not real-time safe. Audio thread only.
-    ableton::Link::SessionState sessionState;
+    ableton::LinkAudio::SessionState sessionState;
+
+    LinkAudioSend mainMixSend;   // after mLink: its channel lives in that session
   
 };
 

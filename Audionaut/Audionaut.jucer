@@ -463,8 +463,10 @@
                 file="Source/Engine/Link/LinkAudioDevice.cpp"/>
           <FILE id="oukIM3" name="LinkAudioDevice.h" compile="0" resource="0"
                 file="Source/Engine/Link/LinkAudioDevice.h"/>
+          <FILE id="LkASnd" name="LinkAudioSend.h" compile="0" resource="0" file="Source/Engine/Link/LinkAudioSend.h"/>
           <FILE id="CplGKz" name="LinkEngine.cpp" compile="1" resource="0" file="Source/Engine/Link/LinkEngine.cpp"/>
           <FILE id="Rf1W4c" name="LinkEngine.hpp" compile="0" resource="0" file="Source/Engine/Link/LinkEngine.hpp"/>
+          <FILE id="LkLibH" name="LinkLibrary.h" compile="0" resource="0" file="Source/Engine/Link/LinkLibrary.h"/>
         </GROUP>
         <GROUP id="{84F18645-3AA6-9931-BB2F-02E1E02A3A8A}" name="Playback">
           <FILE id="kbi6z3" name="AudioBusInterface.cpp" compile="1" resource="0"
@@ -647,6 +649,8 @@
                 file="Source/Interface/Dialogs/AnalysisSettingsComponent.h"/>
           <FILE id="DlgMdt" name="ModelDownloadThread.h" compile="0" resource="0"
                 file="Source/Interface/Dialogs/ModelDownloadThread.h"/>
+          <FILE id="LkStCm" name="LinkSettingsComponent.h" compile="0" resource="0"
+                file="Source/Interface/Dialogs/LinkSettingsComponent.h"/>
           <FILE id="DlgPrS" name="ProcessingSettingsComponent.h" compile="0" resource="0"
                 file="Source/Interface/Dialogs/ProcessingSettingsComponent.h"/>
           <FILE id="DlgLSm" name="LoadSimulatorComponent.h" compile="0" resource="0"
