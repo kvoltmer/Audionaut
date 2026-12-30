@@ -113,7 +113,7 @@ std::vector<InsertChain::EditorWindow> InsertChain::getEditorWindows() const
 {
     std::vector<EditorWindow> windows;
     for (const auto& slot : slots)
-        windows.push_back ({ slot->getEffect().getType().id, slot->getEditorPosition(), slot->isEditorOpen() });
+        windows.push_back ({ slot->getEffect().getType().id, slot->getEditorPosition(), slot->getEditorSize(), slot->isEditorOpen() });
     return windows;
 }
 
@@ -128,6 +128,7 @@ void InsertChain::setEditorWindows (const std::vector<EditorWindow>& windows)
             {
                 given[i] = true;
                 slots[i]->setEditorPosition (window.position);
+                slots[i]->setEditorSize (window.size);
                 slots[i]->setEditorOpen (window.open);
                 break;
             }
@@ -150,6 +151,10 @@ void InsertChain::writeToJson (json& output, const char* key) const
             element["plugin"] = std::move (plugin);   // how another machine finds the plugin
         if (const auto position = slot->getEditorPosition())
             element["editor"] = { { "x", position->x }, { "y", position->y } };
+        if (const auto size = slot->getEditorSize()) {
+            element["editor"]["width"] = size->width;
+            element["editor"]["height"] = size->height;
+        }
         if (slot->isEditorOpen())
             element["editor"]["open"] = true;
         inserts.push_back (std::move (element));
@@ -219,6 +224,9 @@ void InsertChain::readFromJson (const json& input, const char* key)
                 const auto& editor = element["editor"];
                 if (editor.contains ("x") && editor["x"].is_number_integer() && editor.contains ("y") && editor["y"].is_number_integer())
                     slot->setEditorPosition (juce::Point<int> (editor["x"].get<int>(), editor["y"].get<int>()));
+                if (editor.contains ("width") && editor["width"].is_number_integer() && editor.contains ("height") && editor["height"].is_number_integer())
+                    if (const EffectSlot::EditorSize size { editor["width"].get<int>(), editor["height"].get<int>() }; size.width > 0 && size.height > 0)
+                        slot->setEditorSize (size);
                 slot->setEditorOpen (editor.contains ("open") && editor["open"].is_boolean() && editor["open"].get<bool>());
             }
         }

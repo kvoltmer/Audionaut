@@ -393,6 +393,10 @@ void MixerComponent::openEditor (const InsertChainAddress& address, std::shared_
         if (resizable) {
             const auto limits = editor->getSizeLimits();
             panel->setResizeLimits (limits.minimumWidth, limits.minimumHeight, limits.maximumWidth, limits.maximumHeight);
+            // the size the user gave it, as far as the editor still allows it (another version of the plugin may not)
+            if (const auto size = slot->getEditorSize())
+                panel->setPanelSize (juce::jlimit (limits.minimumWidth, limits.maximumWidth, size->width),
+                                     juce::jlimit (limits.minimumHeight, limits.maximumHeight, size->height));
         }
         placeEditor (*panel, slot);
         return;
@@ -424,12 +428,25 @@ void MixerComponent::placeEditor (FloatingPanel& panel, const std::shared_ptr<Ef
         }
     }
 
-    // the user moving, opening or closing the window is something to save
+    // the user moving, resizing, opening or closing the window is something to save
     panel.onMoved = [ctx = context, weakSlot = std::weak_ptr<EffectSlot> (slot)] (juce::Point<int> topLeft)
     {
         if (auto moved = weakSlot.lock()) {
             moved->setEditorPosition (topLeft);
             ctx.editorWindowChanged();
+        }
+    };
+
+    // a size of the user's is kept; once there is one it follows the editor resizing itself too (a zoom
+    // chosen inside the plugin), so that the window does not come back with a size the editor has left
+    panel.onResized = [ctx = context, weakSlot = std::weak_ptr<EffectSlot> (slot)] (int width, int height, bool byUser)
+    {
+        if (auto resized = weakSlot.lock()) {
+            const EffectSlot::EditorSize size { width, height };
+            if ((byUser || resized->getEditorSize().has_value()) && resized->getEditorSize() != size) {
+                resized->setEditorSize (size);
+                ctx.editorWindowChanged();
+            }
         }
     };
 

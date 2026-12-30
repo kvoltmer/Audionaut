@@ -20,8 +20,16 @@ bool FloatingPanel::keyPressed (const juce::KeyPress& key)
 
 void FloatingPanel::childBoundsChanged (juce::Component* child)
 {
-    if (child == content.get() && ! settingSize && (child->getWidth() != getWidth() || child->getHeight() != getHeight()))
+    if (child == content.get() && ! settingSize && (child->getWidth() != getWidth() || child->getHeight() != getHeight())) {
+        juce::ScopedValueSetter<bool> guard (followingContent, true);
         setSize (child->getWidth(), child->getHeight());   // the content grew or shrank: the panel follows
+    }
+}
+
+void FloatingPanel::setPanelSize (int width, int height)
+{
+    juce::ScopedValueSetter<bool> guard (openingSize, true);
+    setSize (width, height);
 }
 
 void FloatingPanel::resized()
@@ -31,6 +39,9 @@ void FloatingPanel::resized()
         content->setBounds (getLocalBounds());
     }
     applySizeToNative();
+
+    if (! openingSize && onResized != nullptr)
+        onResized (getWidth(), getHeight(), ! followingContent);
 }
 
 void FloatingPanel::nativeMovedTo (juce::Point<int> topLeft)

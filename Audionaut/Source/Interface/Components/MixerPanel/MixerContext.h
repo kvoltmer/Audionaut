@@ -41,7 +41,7 @@ struct MixerContext
     audium::MixerPlanner* planner() const { return container().getMixerPlanner(); }
     juce::UndoManager& undoManager() const { return *container().getUndoManager(); }
 
-    /// An insert editor's window was moved, opened or closed by the user: saved with the project, though no edit.
+    /// An insert editor's window was moved, resized, opened or closed by the user: saved with the project, though no edit.
     void editorWindowChanged() const
     {
         if (auto store = engine->getProjectFileStore())

@@ -40,9 +40,17 @@ public:
     /// Puts the window's top left corner at a place on the desktop (it opens centred over the window in front).
     void setTopLeft (juce::Point<int> topLeft);
 
+    /// Gives the panel a size (the content's, without the title bar) as the one it opens with: the content
+    /// takes it, and onResized does not hear of it.
+    void setPanelSize (int width, int height);
+
     /// Told the window's top left corner on the desktop when the user moved the window - not when the panel
     /// was put somewhere (setTopLeft(), the place it opens at) or took a new size.
     std::function<void (juce::Point<int> topLeft)> onMoved;
+
+    /// Told the panel's size (the content's, without the title bar) when it changed: byUser where the user
+    /// dragged the window's edges, not where the content took a new size by itself.
+    std::function<void (int width, int height, bool byUser)> onResized;
 
     /// Told when the user closes the window (the close button or Escape), before it goes.
     std::function<void()> onUserClosed;
@@ -73,6 +81,8 @@ private:
     const bool userResizable;
     juce::Point<int> lastTopLeft;   ///< where the native window was last seen or put
     bool placing = false;         ///< the panel moves its native window itself: no move of the user's
+    bool followingContent = false;   ///< the panel takes the size its content gave itself: no resize of the user's
+    bool openingSize = false;        ///< the panel is given the size it opens with: nothing to tell
     bool settingSize = false;     ///< sizing the content to the panel: its change is not to come back as a panel size
     [[maybe_unused]] bool nativeResizing = false;  ///< the native window is being dragged: the panel follows it, not the other way round
 
