@@ -235,11 +235,11 @@
   feature/effects-pdc), which both touch the same passes: one of the three
   first, the others on top, not interleaved.
 
-- [ ] **Effect editor windows: restore size and z-order too.** A slot's
-  "editor" block saves the window's top left corner and whether it is open
-  (PR #273), and `MixerComponent::openEditorsLeftOpen` reopens the windows
-  there. Not saved: the size of a resized editor, and the stacking order -
-  the windows come back in track, aux, master order.
+- [ ] **Effect editor windows: restore the z-order too.** A slot's
+  "editor" block saves the window's top left corner, the size of a resized
+  editor and whether it is open, and `MixerComponent::openEditorsLeftOpen`
+  reopens the windows there. Not saved: the stacking order - the windows
+  come back in track, aux, master order.
 
 ## Export
 

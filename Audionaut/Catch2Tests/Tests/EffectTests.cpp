@@ -186,7 +186,7 @@ SCENARIO ("effect parameters and state round trip deterministically", "[engine][
     }
 }
 
-SCENARIO ("an insert chain saves where a slot's editor window was left and whether it is open", "[engine][effects][inserts]")
+SCENARIO ("an insert chain saves where a slot's editor window was left, its size and whether it is open", "[engine][effects][inserts]")
 {
     GIVEN ("a chain with a trim and an EQ, the EQ's editor window moved")
     {
@@ -197,7 +197,8 @@ SCENARIO ("an insert chain saves where a slot's editor window was left and wheth
         REQUIRE (chain.add ("builtin:trim") != nullptr);
         REQUIRE (chain.add ("builtin:eq3") != nullptr);
         chain.getSlot (1)->setEditorPosition (juce::Point<int> (640, -120));
-        chain.getSlot (0)->setEditorOpen (true);   // open where it came up, never moved
+        chain.getSlot (1)->setEditorSize (EffectSlot::EditorSize { 800, 450 });
+        chain.getSlot (0)->setEditorOpen (true);   // open where it came up, never moved or resized
 
         json saved;
         chain.writeToJson (saved);
@@ -209,6 +210,9 @@ SCENARIO ("an insert chain saves where a slot's editor window was left and wheth
             REQUIRE_FALSE (saved["inserts"][1]["editor"].contains ("open"));
             REQUIRE (saved["inserts"][1]["editor"]["x"] == 640);
             REQUIRE (saved["inserts"][1]["editor"]["y"] == -120);
+            REQUIRE_FALSE (saved["inserts"][0]["editor"].contains ("width"));
+            REQUIRE (saved["inserts"][1]["editor"]["width"] == 800);
+            REQUIRE (saved["inserts"][1]["editor"]["height"] == 450);
         }
 
         WHEN ("another chain reads it")
@@ -222,17 +226,38 @@ SCENARIO ("an insert chain saves where a slot's editor window was left and wheth
                 REQUIRE_FALSE (loaded.getSlot (1)->isEditorOpen());
                 REQUIRE_FALSE (loaded.getSlot (0)->getEditorPosition().has_value());
                 REQUIRE (loaded.getSlot (1)->getEditorPosition() == juce::Point<int> (640, -120));
+                REQUIRE_FALSE (loaded.getSlot (0)->getEditorSize().has_value());
+                REQUIRE (loaded.getSlot (1)->getEditorSize() == EffectSlot::EditorSize { 800, 450 });
+            }
+        }
+
+        WHEN ("another chain reads it with a size that is none")
+        {
+            saved["inserts"][0]["editor"]["width"] = 0;
+            saved["inserts"][0]["editor"]["height"] = 300;
+            saved["inserts"][1]["editor"]["width"] = "wide";
+            InsertChain loaded (&planner);
+            loaded.readFromJson (saved);
+
+            THEN ("the slots have no size, and the rest of the block is read")
+            {
+                REQUIRE_FALSE (loaded.getSlot (0)->getEditorSize().has_value());
+                REQUIRE_FALSE (loaded.getSlot (1)->getEditorSize().has_value());
+                REQUIRE (loaded.getSlot (0)->isEditorOpen());
+                REQUIRE (loaded.getSlot (1)->getEditorPosition() == juce::Point<int> (640, -120));
             }
         }
 
         WHEN ("the window moves on and the chain reads the earlier state again, as an undo step does")
         {
             chain.getSlot (1)->setEditorPosition (juce::Point<int> (10, 20));
+            chain.getSlot (1)->setEditorSize (EffectSlot::EditorSize { 640, 360 });
             chain.readFromJson (saved);
 
-            THEN ("the kept slot's window stays where it is now")
+            THEN ("the kept slot's window stays where it is now, at the size it has now")
             {
                 REQUIRE (chain.getSlot (1)->getEditorPosition() == juce::Point<int> (10, 20));
+                REQUIRE (chain.getSlot (1)->getEditorSize() == EffectSlot::EditorSize { 640, 360 });
             }
         }
     }

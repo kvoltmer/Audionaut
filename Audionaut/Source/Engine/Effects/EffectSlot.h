@@ -70,6 +70,17 @@ public:
     std::optional<juce::Point<int>> getEditorPosition() const noexcept { return editorPosition; }
     void setEditorPosition (std::optional<juce::Point<int>> topLeft) noexcept { editorPosition = topLeft; }
 
+    /// The size of an editor window's content (the window without its title bar).
+    struct EditorSize
+    {
+        int width = 0, height = 0;
+        bool operator== (const EditorSize&) const = default;
+    };
+
+    /// The size the user gave the editor window, none while it was never resized (most editors have one size).
+    std::optional<EditorSize> getEditorSize() const noexcept { return editorSize; }
+    void setEditorSize (std::optional<EditorSize> size) noexcept { editorSize = size; }
+
     /// Whether the editor window is open, or is to be: a slot read from a project saved with the window
     /// open says yes before any window is there, and the mixer opens it. Without windows (the CLI) it stays as read.
     bool isEditorOpen() const noexcept { return editorOpen; }
@@ -217,6 +228,7 @@ private:
     std::unique_ptr<Effect> effect;
     std::atomic<bool> enabled { true };
     std::optional<juce::Point<int>> editorPosition;   // message thread
+    std::optional<EditorSize> editorSize;             // message thread
     bool editorOpen = false;                          // message thread
 
     double sampleRate = 0.0;

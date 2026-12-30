@@ -62,6 +62,10 @@ public:
     /// The limits the plugin's editor sets: the window's resize limits.
     SizeLimits getSizeLimits() const;
 
+    /// Told when the plugin's editor arrived after the window opened on the placeholder (the plugin was still
+    /// loading), once this component has the editor's size: whether the user may resize it is known only now.
+    std::function<void()> onEditorArrived;
+
     void resized() override;
     void paint (juce::Graphics& g) override;
     void childBoundsChanged (juce::Component* child) override;
