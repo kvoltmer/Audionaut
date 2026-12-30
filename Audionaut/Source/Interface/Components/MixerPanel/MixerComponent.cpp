@@ -388,16 +388,31 @@ void MixerComponent::openEditor (const InsertChainAddress& address, std::shared_
         // a plugin: its own editor under the band, in a panel the user may resize where the editor allows it
         auto* editor = new HostedEffectEditorComponent (context, address, slot);
         editor->onSlotGone = onSlotGone;
-        const auto resizable = editor->isUserResizable();
-        auto* panel = new FloatingPanel (title, editor, holder, shortcuts, resizable);
-        if (resizable) {
-            const auto limits = editor->getSizeLimits();
-            panel->setResizeLimits (limits.minimumWidth, limits.minimumHeight, limits.maximumWidth, limits.maximumHeight);
-            // the size the user gave it, as far as the editor still allows it (another version of the plugin may not)
-            if (const auto size = slot->getEditorSize())
-                panel->setPanelSize (juce::jlimit (limits.minimumWidth, limits.maximumWidth, size->width),
+        auto* panel = new FloatingPanel (title, editor, holder, shortcuts, editor->isUserResizable());
+
+        // a resizable editor's limits are the window's, and the window takes the size the user gave it, as far
+        // as the editor still allows it (another version of the plugin may not)
+        const auto restoreSize = [] (FloatingPanel& window, const HostedEffectEditorComponent& hostedEditor, const EffectSlot& ofSlot)
+        {
+            window.setUserResizable (hostedEditor.isUserResizable());
+            if (! window.isUserResizable())
+                return;
+            const auto limits = hostedEditor.getSizeLimits();
+            window.setResizeLimits (limits.minimumWidth, limits.minimumHeight, limits.maximumWidth, limits.maximumHeight);
+            if (const auto size = ofSlot.getEditorSize())
+                window.setPanelSize (juce::jlimit (limits.minimumWidth, limits.maximumWidth, size->width),
                                      juce::jlimit (limits.minimumHeight, limits.maximumHeight, size->height));
-        }
+        };
+        restoreSize (*panel, *editor, *slot);
+
+        // a plugin still loading: the window opened on its placeholder, and all of that is known once the editor is there
+        editor->onEditorArrived = [restoreSize, panel = juce::Component::SafePointer<FloatingPanel> (panel),
+                                   editor = juce::Component::SafePointer<HostedEffectEditorComponent> (editor),
+                                   weakSlot = std::weak_ptr<EffectSlot> (slot)]
+        {
+            if (auto arrived = weakSlot.lock(); arrived != nullptr && panel != nullptr && editor != nullptr)
+                restoreSize (*panel, *editor, *arrived);
+        };
         placeEditor (*panel, slot);
         return;
     }
@@ -438,12 +453,15 @@ void MixerComponent::placeEditor (FloatingPanel& panel, const std::shared_ptr<Ef
     };
 
     // a size of the user's is kept; once there is one it follows the editor resizing itself too (a zoom
-    // chosen inside the plugin), so that the window does not come back with a size the editor has left
-    panel.onResized = [ctx = context, weakSlot = std::weak_ptr<EffectSlot> (slot)] (int width, int height, bool byUser)
+    // chosen inside the plugin), so that the window does not come back with a size the editor has left.
+    // Not while the window is not resizable, though: a plugin's editor arriving in a window that opened on
+    // its placeholder takes its own size first, and the size kept is the one to give it then
+    panel.onResized = [ctx = context, window = &panel, weakSlot = std::weak_ptr<EffectSlot> (slot)] (int width, int height, bool byUser)
     {
         if (auto resized = weakSlot.lock()) {
             const EffectSlot::EditorSize size { width, height };
-            if ((byUser || resized->getEditorSize().has_value()) && resized->getEditorSize() != size) {
+            const auto follows = window->isUserResizable() && resized->getEditorSize().has_value();
+            if ((byUser || follows) && resized->getEditorSize() != size) {
                 resized->setEditorSize (size);
                 ctx.editorWindowChanged();
             }

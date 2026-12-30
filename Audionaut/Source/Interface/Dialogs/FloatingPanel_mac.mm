@@ -166,6 +166,17 @@ void FloatingPanel::setResizeLimits (int minimumWidth, int minimumHeight, int ma
     [native->panel setContentMaxSize: NSMakeSize (maximumWidth, maximumHeight)];
 }
 
+void FloatingPanel::setUserResizable (bool shouldBeResizable)
+{
+    if (userResizable == shouldBeResizable)
+        return;
+    userResizable = shouldBeResizable;
+    if (native->panel == nil)
+        return;
+    const auto style = [native->panel styleMask];
+    [native->panel setStyleMask: userResizable ? (style | NSWindowStyleMaskResizable) : (style & ~NSWindowStyleMaskResizable)];
+}
+
 void FloatingPanel::applySizeToNative()
 {
     // the content grew or shrank (a plugin resized its editor): the panel's window takes the size, its top left staying put

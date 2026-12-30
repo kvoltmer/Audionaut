@@ -247,6 +247,8 @@ void HostedEffectEditorComponent::timerCallback()
         createEditor();
         followEditorSize();
         repaint();
+        if (editor != nullptr && onEditorArrived != nullptr)
+            onEditorArrived();
     }
     if (const auto status = hosted.getStatus(); status != shownStatus) {
         shownStatus = status;

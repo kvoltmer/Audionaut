@@ -37,6 +37,11 @@ public:
     /// For a resizable panel: how far the user may drag it (the content's size, without the title bar).
     void setResizeLimits (int minimumWidth, int minimumHeight, int maximumWidth, int maximumHeight);
 
+    /// Whether the user may drag the panel's edges. A panel may become resizable after it opened: its content
+    /// was not there yet (a plugin that loads while its window stands) and turns out to allow it.
+    bool isUserResizable() const noexcept { return userResizable; }
+    void setUserResizable (bool shouldBeResizable);
+
     /// Puts the window's top left corner at a place on the desktop (it opens centred over the window in front).
     void setTopLeft (juce::Point<int> topLeft);
 
@@ -78,7 +83,7 @@ private:
     std::unique_ptr<juce::Component>& owner;
     std::unique_ptr<juce::Component> content;
     std::unique_ptr<Native> native;
-    const bool userResizable;
+    bool userResizable;
     juce::Point<int> lastTopLeft;   ///< where the native window was last seen or put
     bool placing = false;         ///< the panel moves its native window itself: no move of the user's
     bool followingContent = false;   ///< the panel takes the size its content gave itself: no resize of the user's

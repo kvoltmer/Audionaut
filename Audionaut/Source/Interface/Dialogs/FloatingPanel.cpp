@@ -152,6 +152,16 @@ void FloatingPanel::setResizeLimits (int minimumWidth, int minimumHeight, int ma
         native->setResizeLimits (minimumWidth, minimumHeight, maximumWidth, maximumHeight);
 }
 
+void FloatingPanel::setUserResizable (bool shouldBeResizable)
+{
+    if (userResizable == shouldBeResizable)
+        return;
+    userResizable = shouldBeResizable;
+    juce::ScopedValueSetter<bool> guard (placing, true);   // the window may be made anew for it: no move of the user's
+    native->setResizable (userResizable, false);
+    lastTopLeft = native->getPosition();
+}
+
 void FloatingPanel::applySizeToNative()
 {
     // nothing to do: the panel is the window's content, and the window sizes itself to it
