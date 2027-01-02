@@ -150,9 +150,72 @@ public:
      */
     void setStemExport(bool bStemExport) { stemExport.store(bStemExport); }
 
+    /**
+     * @brief The main mix of the block process() rendered last, after the
+     *        main inserts and the main gain but before the main mute: two
+     *        sides (the same twice for a one-channel output), whatever else
+     *        the device's outputs carry. Muting the main mix silences the
+     *        outputs, not this.
+     *        Empty when that block had no main mix (a stem export, nothing
+     *        prepared). Valid on the render thread until the next process().
+     */
+    AudioBlock<const SampleType> getRenderedMainMix() const noexcept
+    {
+        return AudioBlock<const SampleType> (mainMixBuffer.getArrayOfReadPointers(),
+                                             static_cast<size_t> (mainMixBuffer.getNumChannels()),
+                                             static_cast<size_t> (renderedMainMixSamples));
+    }
+
+    /// One bus of the block rendered last: a track or an aux by its id, and its two sides.
+    struct RenderedBus
+    {
+        int id = -1;
+        AudioBlock<const SampleType> block;
+    };
+
+    /**
+     * @brief The tracks of the block process() rendered last, each with what
+     *        it gives to the main mix before its mutes and solos: after its
+     *        inserts, faders and pans, its bus channels summed, also while
+     *        they are muted or another channel is soloed; a channel with a
+     *        direct out is not in it. None for a block without a stereo
+     *        main mix (a one-channel output, a stem export). As late as
+     *        getTrackOutputLatencySamples() says. Valid on the render thread
+     *        until the next process().
+     */
+    int getNumRenderedTracks() const noexcept { return renderedTrackSamples > 0 ? numJobs : 0; }
+    RenderedBus getRenderedTrack (int index) const noexcept
+    {
+        jassert (index >= 0 && index < getNumRenderedTracks());
+        return { audioChannelData[jobs[index].firstChannel].trackId,
+                 AudioBlock<const SampleType> ((trackPreMuteSplit[index] ? trackPreMuteOutput : trackOutput).getArrayOfReadPointers() + 2 * index,
+                                               2, static_cast<size_t> (renderedTrackSamples)) };
+    }
+
+    /**
+     * @brief The aux returns of the block process() rendered last, in strip
+     *        order, as they joined the main mix: after the aux inserts and
+     *        the return's gain, pan, mute and solo. As late as
+     *        getAuxReturnLatencySamples() says. Valid on the render thread
+     *        until the next process().
+     */
+    int getNumRenderedAuxes() const noexcept { return renderedAuxPlan != nullptr ? static_cast<int> (renderedAuxPlan->auxes.size()) : 0; }
+    RenderedBus getRenderedAux (int index) const noexcept
+    {
+        jassert (index >= 0 && index < getNumRenderedAuxes());
+        if constexpr (std::is_same_v<SampleType, float>)
+            return { renderedAuxPlan->auxes[static_cast<size_t> (index)].id,
+                     AudioBlock<const float> (renderedAuxPlan->auxOutput.getArrayOfReadPointers() + 2 * index, 2, static_cast<size_t> (renderedAuxSamples)) };
+        else
+            return {};
+    }
+
     void resetGains();
 
     const Gain<SampleType>& getGain(int channel) { return gains[channel]; }
+
+    /// What the channel is heard at: its fader, or 0 while it is muted or another channel is soloed.
+    SampleType getAudibleGain (int channel) const noexcept { return gains[channel].getGainLinear() * muteGains[channel].getGainLinear(); }
 
     /** The track jobs the last block was split into (tests). */
     int getNumTrackJobs() const noexcept { return numJobs; }
@@ -175,6 +238,12 @@ public:
      * the one that frees them.
      */
     int getOutputLatencySamples() const noexcept;
+
+    /** How late getRenderedTrack()'s blocks are, in samples (MixPlan::Latency::atTrackOutput). Threads as getOutputLatencySamples(). */
+    int getTrackOutputLatencySamples() const noexcept;
+
+    /** How late getRenderedAux()'s blocks are, in samples (MixPlan::Latency::atAuxReturn). Threads as getOutputLatencySamples(). */
+    int getAuxReturnLatencySamples() const noexcept;
 
     /** The longest ring-out the adopted plan's chains add after the last input at the current output (main mix or stems), in seconds (see MixPlan::tailSeconds). */
     double getEffectTailSeconds() const noexcept;
@@ -226,6 +295,7 @@ private:
         AudioBlock<const SampleType> input;
         AudioBlock<SampleType> audioBus;       ///< the bus channels, the block's length
         AudioBlock<SampleType> trackOutput;    ///< the stereo partials, one pair per job
+        AudioBlock<SampleType> trackPreMuteOutput;   ///< the partials before mute and solo, for the jobs that silence a channel
         AudioBlock<SampleType> panOutput;      ///< one stereo pair per worker slot
         AudioBlock<float> voiceOutput;         ///< one mono row per worker slot
         AudioBlock<float> sendScratch;         ///< one stereo pair per worker slot, for a send's scaled copy
@@ -318,7 +388,14 @@ private:
 
     juce::AudioBuffer<SampleType> audioBus;
     juce::AudioBuffer<SampleType> mainMixBuffer;
+    juce::AudioBuffer<SampleType> mainOutputBuffer;   ///< the main mix on its way to the outputs while the main mute is on or fading
+    int renderedTrackSamples = 0;                ///< the length of the stereo partials the last block left in trackOutput, 0 = none, see getRenderedTrack
+    const MixPlan* renderedAuxPlan = nullptr;    ///< the plan whose aux returns the last block rendered, nullptr = none, see getRenderedAux
+    int renderedAuxSamples = 0;
+    int renderedMainMixSamples = 0;              ///< how much of mainMixBuffer the last block filled, see getRenderedMainMix
     juce::AudioBuffer<SampleType> trackOutput;   ///< a track's output: stereo partial per job, channels 2j, 2j+1
+    juce::AudioBuffer<SampleType> trackPreMuteOutput;   ///< a track's output before mute and solo, same layout; written only by a job that silences a channel
+    bool trackPreMuteSplit[MAX_AUDIO_CHANNELS] = {};    ///< per job of the last block: its output before the mutes is in trackPreMuteOutput, not trackOutput
     juce::AudioBuffer<SampleType> panOutput;     ///< a channel's panned output: one stereo pair per worker slot
     juce::AudioBuffer<float> voiceOutput;        ///< a voice's output: one mono row per worker slot
     juce::AudioBuffer<float> sendScratch;        ///< a send's scaled copy: one stereo pair per worker slot
@@ -363,9 +440,17 @@ private:
     bool directOutDelayed[MAX_AUDIO_CHANNELS] = {};   ///< render thread: whether the channel's direct-out delay ran last block, so one that starts again starts from silence
 
     Panner<SampleType> panners[MAX_AUDIO_CHANNELS];
-    Gain<SampleType> gains[MAX_AUDIO_CHANNELS];
+    Gain<SampleType> gains[MAX_AUDIO_CHANNELS];       ///< the faders
+    Gain<SampleType> muteGains[MAX_AUDIO_CHANNELS];   ///< unity, or silence while the channel is muted or another one is soloed
+
+    /// Render thread: whether the channel's mute gain has anything to do this block.
+    bool isSilenced (int channel) const noexcept
+    {
+        return muteGains[channel].getGainLinear() != static_cast<SampleType> (1) || muteGains[channel].isSmoothing();
+    }
     Gain<SampleType> dryGain;      ///< the dry main mix: unity, or silence while an aux return is soloed
-    Gain<SampleType> masterGain[2];   ///< the main mix's two sides: gain by balance, or silence while muted; set per block from the values below
+    Gain<SampleType> masterGain[2];   ///< the main mix's two sides: gain by balance; set per block from the values below
+    Gain<SampleType> masterMuteGain;  ///< the main mix on its way to the outputs: unity, or silence while muted
     float masterGainValue = 1.0f;
     float masterPanValue = 0.0f;
     bool masterMuted = false;

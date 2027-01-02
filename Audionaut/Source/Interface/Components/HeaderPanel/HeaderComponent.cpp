@@ -20,6 +20,10 @@
 #include "Interface/Components/MiddlePanel/ChannelView/ChannelComponent.h"
 #include "Interface/LookAndFeel/AudiumLookAndFeel.h"
 #include "Interface/Accessibility/KeyboardFocus.h"
+#ifndef AUDIONAUT_HEADLESS
+ #include "Application/AudiumApplication.h"
+ #include "Util/Preferences.h"
+#endif
 
 using namespace juce;
 
@@ -41,6 +45,12 @@ HeaderComponent::HeaderComponent (std::shared_ptr<audium::AudiumEngine> audiumEn
     linkButton->onClick = [this, linkEngine] {
         linkEngine->enableLink(linkButton->getToggleState());
     };
+
+    linkMenuButton = std::make_unique<juce::ArrowButton> ("Link options", 0.25f, findColour (audium::defaultTextColourId).withAlpha (0.7f));
+    linkMenuButton->setTitle (TRANS ("Link options"));
+    linkMenuButton->setTooltip (TRANS ("Link options"));
+    linkMenuButton->onClick = [this] { showLinkMenu(); };
+    addAndMakeVisible (linkMenuButton.get());
 
     
     // Tempo
@@ -240,6 +250,7 @@ void HeaderComponent::paint (juce::Graphics& g)
 void HeaderComponent::resized()
 {
     linkButton->setBounds (5, 10, 70, 20);
+    linkMenuButton->setBounds (79, 15, 12, 10);
     tempoSlider->setBounds (125, 10, 70, 20);
     
     barsSlider->setBounds (235, 10, 70, 20);
@@ -284,6 +295,27 @@ void HeaderComponent::commitTempoEdit (double tempoBefore)
     auto undoManager = audiumEngine->getUndoManager();
     undoManager->beginNewTransaction();
     undoManager->perform (new audium::UndoableTempoAction (tempoProvider, tempoBefore, tempoNow), "Set Tempo");
+}
+
+void HeaderComponent::showLinkMenu()
+{
+    // Link Audio: the app's setting, the one the Settings dialog's Link tab shows. While it is on and Link runs,
+    // the main mix is offered to the session's Link Audio devices.
+    const auto linkEngine = audiumEngine->getPlayListScheduler()->getLinkEngine();
+    const auto enabled = linkEngine->isLinkAudioEnabled();
+
+    juce::PopupMenu menu;
+    menu.addItem (TRANS ("Link Audio"), true, enabled, [linkEngine, enable = ! enabled]
+    {
+        linkEngine->setLinkAudioEnabled (enable);
+       #ifndef AUDIONAUT_HEADLESS   // the headless builds (tests, CLI) have no app preferences
+        auto& preferences = AudiumApplication::getPreferences();
+        preferences.setValue (audium::PreferenceKeys::linkAudioEnabled, enable ? "true" : "false");
+        preferences.synchronize();
+       #endif
+    });
+    menu.showMenuAsync (juce::PopupMenu::Options().withStandardItemHeight (AudiumLookAndFeel::popupMenuItemHeight)
+                                                  .withTargetComponent (linkButton.get()));
 }
 
 void HeaderComponent::timerCallback()

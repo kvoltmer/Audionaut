@@ -1384,6 +1384,9 @@
     <ClCompile Include="..\..\Source\Engine\Link\LinkAudioDevice.cpp">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Engine\Link\LinkAudioBusSends.cpp">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Engine\Link\LinkEngine.cpp">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClCompile>
@@ -5271,7 +5274,16 @@
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioDevice.h">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkAudioBusSends.h">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkAudioSend.h">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Link\LinkEngine.hpp">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkLibrary.h">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Playback\AudioBusInterface.h">
@@ -5452,6 +5464,9 @@
       <Filter>Audionaut\Source\Interface\Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ModelDownloadThread.h">
+      <Filter>Audionaut\Source\Interface\Dialogs</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Interface\Dialogs\LinkSettingsComponent.h">
       <Filter>Audionaut\Source\Interface\Dialogs</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Interface\Dialogs\ProcessingSettingsComponent.h">

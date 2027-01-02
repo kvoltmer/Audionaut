@@ -42,6 +42,8 @@ private:
     std::shared_ptr<audium::AudiumEngine> audiumEngine;
 
     std::unique_ptr<juce::TextButton> linkButton;
+    std::unique_ptr<juce::ArrowButton> linkMenuButton;   ///< beside the Link button: what Link shares besides tempo and transport
+    void showLinkMenu();
     std::unique_ptr<juce::Slider> tempoSlider;
     std::optional<double> tempoAtDragStart; ///< set while the tempo is being dragged
     std::unique_ptr<juce::Slider> barsSlider;

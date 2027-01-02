@@ -9,6 +9,7 @@
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Link/LinkAudioDevice.h"
 #include "Engine/Link/LinkEngine.hpp"
+#include "Engine/Link/LinkAudioBusSends.h"
 #include "Engine/Provider/TempoProvider.h"
 #include "Engine/Core/AudioClipContainer.h"
 #include "Engine/Selection/SelectionManager.h"
@@ -142,8 +143,12 @@ std::shared_ptr<AudiumEngine> AudiumFactory::createAudiumEngine(std::shared_ptr<
                                                                                transportLoop,
                                                                                playListScheduler);
     
+    auto linkAudioBusSends          = std::make_shared<LinkAudioBusSends>(linkEngine, audioBusInterface);
+    linkAudioBusSends->setSource(audioTrackContainer);
+
     auto linkAudioDevice            = std::make_shared<LinkAudioDevice>(linkEngine,
-                                                                        playListScheduler);
+                                                                        playListScheduler,
+                                                                        linkAudioBusSends);
 
     auto projectFileStore           = std::make_shared<ProjectFileStore>(audioTrackContainer,
                                                                          audioResourceContainer,

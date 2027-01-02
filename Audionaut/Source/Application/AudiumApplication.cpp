@@ -295,6 +295,9 @@ void AudiumApplication::initialise (const juce::String& commandLine)
     // before the device starts: its about-to-start callback starts the render workers
     audiumEngine->getAudioBusInterface()->setNumRenderThreads(ProcessingSettingsComponent::readNumRenderThreads(getPreferences()));
 
+    // takes effect once Link is switched on
+    audiumEngine->getPlayListScheduler()->getLinkEngine()->setLinkAudioEnabled(LinkSettingsComponent::readLinkAudioEnabled(getPreferences()));
+
     std::unique_ptr<XmlElement> savedAudioDeviceState;
     if (getPreferences().valueExists(PreferenceKeys::audioDeviceSettings))
         savedAudioDeviceState = juce::XmlDocument (getPreferences().getValue(PreferenceKeys::audioDeviceSettings)).getDocumentElement();

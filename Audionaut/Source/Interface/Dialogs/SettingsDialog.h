@@ -11,6 +11,7 @@
 #include "Application/AudiumApplication.h"
 #include "Interface/Dialogs/AnalysisSettingsComponent.h"
 #include "Interface/Dialogs/AutoEditSettingsComponent.h"
+#include "Interface/Dialogs/LinkSettingsComponent.h"
 #include "Interface/Dialogs/ProjectSettingsComponent.h"
 #include "Interface/Dialogs/PrivacySettingsComponent.h"
 #include "Interface/Dialogs/ProcessingSettingsComponent.h"
@@ -37,6 +38,7 @@ public:
         audioDevSelComp->setSize(500, 300);
 
         processingComp = std::make_unique<ProcessingSettingsComponent>(engine, AudiumApplication::getPreferences());
+        linkComp = std::make_unique<LinkSettingsComponent>(engine, AudiumApplication::getPreferences());
         projectComp = std::make_unique<ProjectSettingsComponent>(AudiumApplication::getPreferences());
         analysisComp = std::make_unique<AnalysisSettingsComponent>(engine, AudiumApplication::getPreferences());
         autoEditComp = std::make_unique<AutoEditSettingsComponent>(AudiumApplication::getPreferences());
@@ -51,6 +53,7 @@ public:
         tabbedComp->setOutline(0);
         tabbedComp->addTab(TRANS ("Audio"), tabColour, audioDevSelComp.get(), false);
         tabbedComp->addTab(TRANS ("Processing"), tabColour, processingComp.get(), false);
+        tabbedComp->addTab(TRANS ("Link"), tabColour, linkComp.get(), false);
         tabbedComp->addTab(TRANS ("Project"), tabColour, projectComp.get(), false);
         tabbedComp->addTab(TRANS ("Analysis"), tabColour, analysisComp.get(), false);
         tabbedComp->addTab(TRANS ("Auto Edit"), tabColour, autoEditComp.get(), false);
@@ -75,6 +78,7 @@ private:
                                                           "",
                                                           MessageBoxIconType::NoIcon, mainComponent);
         processingComp->refreshFromPreferences();
+        linkComp->refreshFromPreferences();
         projectComp->refreshFromPreferences();
         analysisComp->refreshFromPreferences();
         autoEditComp->refreshFromPreferences();
@@ -108,6 +112,7 @@ private:
     // must let go of the pages before they are destroyed.
     std::unique_ptr<juce::AudioDeviceSelectorComponent> audioDevSelComp;
     std::unique_ptr<ProcessingSettingsComponent> processingComp;
+    std::unique_ptr<LinkSettingsComponent> linkComp;
     std::unique_ptr<ProjectSettingsComponent> projectComp;
     std::unique_ptr<AnalysisSettingsComponent> analysisComp;
     std::unique_ptr<AutoEditSettingsComponent> autoEditComp;
