@@ -210,7 +210,7 @@ void LinkAudioDevice::setLatencyAfterOutputTime(std::optional<std::chrono::micro
 
 void LinkAudioDevice::startPlaying()
 {
-    linkEngine->startPlaying();
+    linkEngine->startPlaying(0.0);
 }
 
 void LinkAudioDevice::stopPlaying()

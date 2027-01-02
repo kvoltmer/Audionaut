@@ -517,8 +517,7 @@ void PlayListScheduler::startPlaying()
     if (linkEngine != nullptr) {
         commitPlayListData();
         primeStandbyAtPlayStart();
-        linkEngine->setStartPlayingTime(tempoProvider->clocksToBeats(data.startPositionClocks));
-        linkEngine->startPlaying();
+        linkEngine->startPlaying(tempoProvider->clocksToBeats(data.startPositionClocks));
         playRequest = PlayRequest { true, juce::Time::getMillisecondCounter() };
         transportLoop->reset();
         transportLoop->setAbsoluteStartPosition(data.startPositionClocks, audium::clocks);
