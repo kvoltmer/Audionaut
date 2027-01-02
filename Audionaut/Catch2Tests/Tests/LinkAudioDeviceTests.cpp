@@ -9,6 +9,9 @@
 
 #include "TestUtils.h"
 
+#include <chrono>
+#include <thread>
+
 using namespace audium;
 using namespace juce;
 
@@ -113,6 +116,133 @@ struct DeviceHarness
     AudioBuffer<float> outBuffer;
 };
 } // namespace
+
+// Needs a second Link peer on this machine's network, hence hidden: with
+// nobody else in the session a start is never held back.
+SCENARIO("playing from a position inside the arrangement in a Link session", "[engine][link][.network]")
+{
+    using namespace std::chrono_literals;
+
+    MessageManager::getInstance();
+    MessageManagerLock mmLock(Thread::getCurrentThread());
+
+    GIVEN("an engine in a Link session with another peer, the transport at bar 3")
+    {
+        DeviceHarness harness;
+        FakeDevice twoInputs(2);
+        harness.device->audioDeviceAboutToStart(&twoInputs);
+
+        auto linkEngine = harness.device->getLinkEngine();
+        auto scheduler = harness.engine->getPlayListScheduler();
+        auto tempoProvider = scheduler->getTempoProvider();
+
+        const auto blockDuration = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::duration<double>(kBlockSize / kSampleRate));
+        auto nextBlock = std::chrono::steady_clock::now();
+        auto renderBlock = [&]
+        {
+            harness.runCallback(harness.inBuffer.getArrayOfReadPointers(), 2);
+            nextBlock += blockDuration;
+            std::this_thread::sleep_until(nextBlock);
+        };
+
+        ableton::Link peer(120.);
+        peer.enable(true);
+        linkEngine->enableLink(true);
+
+        const auto deadline = std::chrono::steady_clock::now() + 10s;
+        while (linkEngine->numPeers() == 0 && std::chrono::steady_clock::now() < deadline)
+            renderBlock();
+        REQUIRE(linkEngine->numPeers() > 0);
+
+        const auto quantum = linkEngine->quantum();
+        const auto startBeats = 2.0 * quantum;
+        const auto startClocks = tempoProvider->beatsToClocks(startBeats);
+        scheduler->setAbsoluteStartPosition(startClocks, audium::clocks);
+
+        WHEN("play is pressed somewhere inside the session's bar")
+        {
+            // not on the bar line: a quarter of a bar after it at the latest
+            while (true)
+            {
+                renderBlock();
+                const auto phase = peer.captureAppSessionState().phaseAtTime(peer.clock().micros(), quantum);
+                if (phase > 0.25 * quantum && phase < 0.5 * quantum)
+                    break;
+            }
+
+            scheduler->startPlaying();
+
+            auto earliest = std::numeric_limits<double>::max();
+            auto heldBlocks = 0;
+            auto started = false;
+            for (auto block = 0; block < 4000 && ! started; ++block)
+            {
+                renderBlock();
+                const auto position = scheduler->getAbsolutePosition(audium::clocks);
+                earliest = std::min(earliest, position);
+                if (position > startClocks + 1.0)
+                    started = true;
+                else if (juce::approximatelyEqual(position, startClocks))
+                    ++heldBlocks;
+            }
+
+            THEN("the transport waits at its position for the session's bar line and goes on from there")
+            {
+                REQUIRE(started);
+                REQUIRE(earliest >= startClocks - 0.01);
+
+                // half a bar at least was left to wait
+                const auto halfBarBlocks = 0.5 * quantum * 60.0 / tempoProvider->getTempo() * kSampleRate / kBlockSize;
+                REQUIRE(heldBlocks > static_cast<int>(0.9 * halfBarBlocks));
+
+                // ... and the position is on the session's beat: bar 3 fell on a bar line
+                const auto beats = tempoProvider->clocksToBeats(scheduler->getAbsolutePosition(audium::clocks));
+                const auto phase = peer.captureAppSessionState().phaseAtTime(peer.clock().micros(), quantum);
+                auto difference = std::fmod(beats - phase, quantum);
+                if (difference > 0.5 * quantum) difference -= quantum;
+                if (difference < -0.5 * quantum) difference += quantum;
+                REQUIRE(std::abs(difference) < 0.05);
+            }
+        }
+    }
+}
+
+SCENARIO("a start alone in the Link session", "[engine][link]")
+{
+    GIVEN("a Link engine without peers, asked to play from beat 8")
+    {
+        LinkEngine linkEngine;
+        const auto blockDuration = std::chrono::microseconds(1333);
+        auto hostTime = linkEngine.getLink()->clock().micros();
+
+        REQUIRE_FALSE(linkEngine.audioCallback(hostTime, kBlockSize));
+
+        linkEngine.startPlaying(8.0);
+
+        THEN("the transport runs from the first block on, at the start beat")
+        {
+            hostTime += blockDuration;
+            REQUIRE(linkEngine.audioCallback(hostTime, kBlockSize));
+            REQUIRE(linkEngine.beatAtTime(hostTime, linkEngine.quantum()) == Catch::Approx(8.0).margin(1.0e-5));
+
+            hostTime += blockDuration;
+            REQUIRE(linkEngine.audioCallback(hostTime, kBlockSize));
+            REQUIRE(linkEngine.beatAtTime(hostTime, linkEngine.quantum()) > 8.0);
+
+            AND_WHEN("it is stopped")
+            {
+                linkEngine.stopPlaying();
+                hostTime += blockDuration;
+
+                THEN("it does not run any more")
+                {
+                    REQUIRE_FALSE(linkEngine.audioCallback(hostTime, kBlockSize));
+                }
+            }
+        }
+    }
+}
 
 SCENARIO("switching to an output-only device", "[engine][link][routing]")
 {

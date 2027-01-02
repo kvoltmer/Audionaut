@@ -179,7 +179,7 @@ std::chrono::microseconds LinkAudioDevice::latencyToOutput() const noexcept
 
 void LinkAudioDevice::startPlaying()
 {
-    linkEngine->startPlaying();
+    linkEngine->startPlaying(0.0);
 }
 
 void LinkAudioDevice::stopPlaying()
