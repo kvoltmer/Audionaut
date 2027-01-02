@@ -399,6 +399,7 @@ SCENARIO ("a restore that replaces the tracks leaves the insert editors' windows
             first->setEditorOpen (false);
             second->setEditorOpen (true);
             second->setEditorPosition (juce::Point<int> (300, 200));
+            second->setEditorSize (EffectSlot::EditorSize { 800, 450 });
             REQUIRE (container.restoreFromJson (snapshot, true));
 
             THEN ("the new slots have the windows of now, not the snapshot's")
@@ -410,6 +411,7 @@ SCENARIO ("a restore that replaces the tracks leaves the insert editors' windows
                 REQUIRE_FALSE (newFirst->isEditorOpen());
                 REQUIRE (newSecond->isEditorOpen());
                 REQUIRE (newSecond->getEditorPosition() == juce::Point<int> (300, 200));
+                REQUIRE (newSecond->getEditorSize() == EffectSlot::EditorSize { 800, 450 });
             }
         }
 

@@ -91,8 +91,13 @@ FloatingPanel::FloatingPanel (const juce::String& title, juce::Component* conten
         {
             // the user drags the panel's edge: the panel, and with it the content, takes the new size
             const auto size = [[native->panel contentView] frame].size;
-            juce::ScopedValueSetter<bool> guard (nativeResizing, true);
-            setSize (static_cast<int> (size.width), static_cast<int> (size.height));
+            {
+                juce::ScopedValueSetter<bool> guard (nativeResizing, true);
+                setSize (static_cast<int> (size.width), static_cast<int> (size.height));
+            }
+            // an edge dragged on the left or at the top takes the top left corner along
+            const auto frame = [native->panel frame];
+            nativeMovedTo ({ static_cast<int> (frame.origin.x), static_cast<int> (primaryScreenHeight() - NSMaxY (frame)) });
         };
         native->delegate->onMove = [this]
         {
@@ -159,6 +164,17 @@ void FloatingPanel::setResizeLimits (int minimumWidth, int minimumHeight, int ma
         return;
     [native->panel setContentMinSize: NSMakeSize (minimumWidth, minimumHeight)];
     [native->panel setContentMaxSize: NSMakeSize (maximumWidth, maximumHeight)];
+}
+
+void FloatingPanel::setUserResizable (bool shouldBeResizable)
+{
+    if (userResizable == shouldBeResizable)
+        return;
+    userResizable = shouldBeResizable;
+    if (native->panel == nil)
+        return;
+    const auto style = [native->panel styleMask];
+    [native->panel setStyleMask: userResizable ? (style | NSWindowStyleMaskResizable) : (style & ~NSWindowStyleMaskResizable)];
 }
 
 void FloatingPanel::applySizeToNative()

@@ -20,8 +20,16 @@ bool FloatingPanel::keyPressed (const juce::KeyPress& key)
 
 void FloatingPanel::childBoundsChanged (juce::Component* child)
 {
-    if (child == content.get() && ! settingSize && (child->getWidth() != getWidth() || child->getHeight() != getHeight()))
+    if (child == content.get() && ! settingSize && (child->getWidth() != getWidth() || child->getHeight() != getHeight())) {
+        juce::ScopedValueSetter<bool> guard (followingContent, true);
         setSize (child->getWidth(), child->getHeight());   // the content grew or shrank: the panel follows
+    }
+}
+
+void FloatingPanel::setPanelSize (int width, int height)
+{
+    juce::ScopedValueSetter<bool> guard (openingSize, true);
+    setSize (width, height);
 }
 
 void FloatingPanel::resized()
@@ -31,6 +39,9 @@ void FloatingPanel::resized()
         content->setBounds (getLocalBounds());
     }
     applySizeToNative();
+
+    if (! openingSize && onResized != nullptr)
+        onResized (getWidth(), getHeight(), ! followingContent);
 }
 
 void FloatingPanel::nativeMovedTo (juce::Point<int> topLeft)
@@ -139,6 +150,16 @@ void FloatingPanel::setResizeLimits (int minimumWidth, int minimumHeight, int ma
 {
     if (native != nullptr)
         native->setResizeLimits (minimumWidth, minimumHeight, maximumWidth, maximumHeight);
+}
+
+void FloatingPanel::setUserResizable (bool shouldBeResizable)
+{
+    if (userResizable == shouldBeResizable)
+        return;
+    userResizable = shouldBeResizable;
+    juce::ScopedValueSetter<bool> guard (placing, true);   // the window may be made anew for it: no move of the user's
+    native->setResizable (userResizable, false);
+    lastTopLeft = native->getPosition();
 }
 
 void FloatingPanel::applySizeToNative()

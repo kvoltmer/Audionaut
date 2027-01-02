@@ -141,6 +141,7 @@
 		833F0FD5EB411EE823EAEF26 /* IOKit.framework */ = {isa = PBXBuildFile; fileRef = 9C0222C44693315A9F66945C; };
 		846A81899B057039AC7D8CD1 /* include_juce_audio_formats_flac_1.c */ = {isa = PBXBuildFile; fileRef = 72AB8BF3907E35C41450D90B; };
 		84B19377D259CE48B33111B4 /* lstm.cpp */ = {isa = PBXBuildFile; fileRef = E6DCD352ACB3EED55C6A25FD; settings = { COMPILER_FLAGS = "-O3 -w -I$(SRCROOT)/../../../Submodules/demucs.cpp/vendor/eigen -I$(SRCROOT)/../../../Submodules/demucs.cpp/src"; }; };
+		84F193AD7358FB4128C28D70 /* CoreAudioDeviceLatency.cpp */ = {isa = PBXBuildFile; fileRef = 8D7F91A2CEB926952C1BA107; };
 		87CF4FFF9CADBF8EF85662AF /* BicSegmenter.cpp */ = {isa = PBXBuildFile; fileRef = C158D7B6F11482A5C9C9B8C5; };
 		883DBE61BA0ED4CF915750F6 /* OnsetStrength.cpp */ = {isa = PBXBuildFile; fileRef = 0FF430C0CD46CC30F2CF1086; };
 		88DBA5F4DF8E3F030D6D375C /* KeyboardFocus.cpp */ = {isa = PBXBuildFile; fileRef = BBA1B99360C2844B3EF20E95; };
@@ -557,6 +558,7 @@
 		8CF39B41067CB55D7C559EA2 /* AudioUnitRegistry.h */ /* AudioUnitRegistry.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudioUnitRegistry.h; path = ../../Source/Engine/Effects/Hosting/AudioUnitRegistry.h; sourceTree = SOURCE_ROOT; };
 		8D1EDD187514668E32C8530C /* AnalysisAudioLoader.cpp */ /* AnalysisAudioLoader.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AnalysisAudioLoader.cpp; path = ../../Source/Engine/Analysis/AnalysisAudioLoader.cpp; sourceTree = SOURCE_ROOT; };
 		8D37E966475206DF93CB732C /* PlayListContainer.h */ /* PlayListContainer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PlayListContainer.h; path = ../../Source/Engine/PlayList/PlayListContainer.h; sourceTree = SOURCE_ROOT; };
+		8D7F91A2CEB926952C1BA107 /* CoreAudioDeviceLatency.cpp */ /* CoreAudioDeviceLatency.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CoreAudioDeviceLatency.cpp; path = ../../Source/Engine/Link/CoreAudioDeviceLatency.cpp; sourceTree = SOURCE_ROOT; };
 		8EC473C889FD7C33CE00166E /* PluginHost.h */ /* PluginHost.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = PluginHost.h; path = ../../Source/Engine/Effects/Hosting/PluginHost.h; sourceTree = SOURCE_ROOT; };
 		8F48A50BBD8ADFE077D3F66D /* AutoEditOverlayControl.h */ /* AutoEditOverlayControl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AutoEditOverlayControl.h; path = ../../Source/Interface/Controls/AutoEditOverlayControl.h; sourceTree = SOURCE_ROOT; };
 		8FA00551D49D29700D4BD205 /* AnalysisRun.h */ /* AnalysisRun.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AnalysisRun.h; path = ../../Source/Engine/Analysis/AnalysisRun.h; sourceTree = SOURCE_ROOT; };
@@ -699,6 +701,7 @@
 		CB19A935EF026FE60A0F874E /* WaveFormViewBase.cpp */ /* WaveFormViewBase.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WaveFormViewBase.cpp; path = ../../Source/Interface/Views/WaveFormViewBase.cpp; sourceTree = SOURCE_ROOT; };
 		CBCAAF2D06F619979CAEE93A /* EffectSlot.h */ /* EffectSlot.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = EffectSlot.h; path = ../../Source/Engine/Effects/EffectSlot.h; sourceTree = SOURCE_ROOT; };
 		CBFBE3E9A26362425F87685A /* WaveFormColours.cpp */ /* WaveFormColours.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = WaveFormColours.cpp; path = ../../Source/Engine/Group/WaveFormColours.cpp; sourceTree = SOURCE_ROOT; };
+		CC398F7CD2DA0731079586A6 /* CoreAudioDeviceLatency.h */ /* CoreAudioDeviceLatency.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = CoreAudioDeviceLatency.h; path = ../../Source/Engine/Link/CoreAudioDeviceLatency.h; sourceTree = SOURCE_ROOT; };
 		CC6347369A198FFEF72A1685 /* ArrangementModel.h */ /* ArrangementModel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = ArrangementModel.h; path = ../../Source/Interface/Models/ArrangementModel.h; sourceTree = SOURCE_ROOT; };
 		CC656249763518FB2B3F1F45 /* juce_audio_processors */ /* juce_audio_processors */ = {isa = PBXFileReference; lastKnownFileType = folder; name = juce_audio_processors; path = ../../../Submodules/JUCE/modules/juce_audio_processors; sourceTree = SOURCE_ROOT; };
 		CC6EF76FE6F4370B201E9A1E /* MixerComponent.cpp */ /* MixerComponent.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MixerComponent.cpp; path = ../../Source/Interface/Components/MixerPanel/MixerComponent.cpp; sourceTree = SOURCE_ROOT; };
@@ -916,6 +919,8 @@
 		0D43CF70050BD425E7DBB27E /* Link */ = {
 			isa = PBXGroup;
 			children = (
+				8D7F91A2CEB926952C1BA107,
+				CC398F7CD2DA0731079586A6,
 				817FA0302FB2D6FBC495236D,
 				D9F6FF045AFA099516727064,
 				2F50FFE7DCE245A59AEF4AFB,
@@ -2145,6 +2150,7 @@
 				2B1C1AB625A978E70C78EC97,
 				D3760B78DB9768156472A158,
 				EDFDB1B674785EEE8FEE6166,
+				84F193AD7358FB4128C28D70,
 				7D6DB9449B760A5CC4C62429,
 				824FA205F1CE43AABCC7C135,
 				6CDD65FB60CFCCE91151A40E,

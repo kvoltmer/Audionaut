@@ -34,9 +34,10 @@ class MixerPlanner;
  * read and written back in its place, so saving the project does not lose
  * it; it is not a slot and nothing runs for it. A hosted plugin's element
  * carries a "plugin" block beside the type (name, manufacturer, format,
- * file), a slot whose editor window the user moved or has open an
- * "editor" block ({"x", "y"}, the window's place on the desktop, and
- * "open"; read for a new slot only), and an element whose type id this
+ * file), a slot whose editor window the user moved, resized or has open an
+ * "editor" block ({"x", "y"}, the window's place on the desktop, {"width",
+ * "height"}, the size the user gave it, and "open"; read for a new slot
+ * only), and an element whose type id this
  * machine lacks may be read with
  * the same plugin in another format - the planner asks the registry.
  *
@@ -95,11 +96,13 @@ public:
     /// a plan is requested where that changed the effect's latency. False out of range.
     bool setState (int index, const json& state);
 
-    /// A slot's editor window: where the user left it and whether it is open, with the slot's type to find the slot by.
+    /// A slot's editor window: where the user left it, the size they gave it and whether it is open, with the
+    /// slot's type to find the slot by.
     struct EditorWindow
     {
         std::string typeId;
         std::optional<juce::Point<int>> position;
+        std::optional<EffectSlot::EditorSize> size;
         bool open = false;
     };
 

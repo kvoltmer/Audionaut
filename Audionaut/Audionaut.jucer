@@ -459,6 +459,10 @@
                 file="Source/Engine/Group/WaveFormColours.h"/>
         </GROUP>
         <GROUP id="{72F2B5A0-7A8C-3648-A73C-97D66220C0AE}" name="Link">
+          <FILE id="CaDvLc" name="CoreAudioDeviceLatency.cpp" compile="1" resource="0"
+                file="Source/Engine/Link/CoreAudioDeviceLatency.cpp"/>
+          <FILE id="CaDvLh" name="CoreAudioDeviceLatency.h" compile="0" resource="0"
+                file="Source/Engine/Link/CoreAudioDeviceLatency.h"/>
           <FILE id="el7wlW" name="LinkAudioDevice.cpp" compile="1" resource="0"
                 file="Source/Engine/Link/LinkAudioDevice.cpp"/>
           <FILE id="oukIM3" name="LinkAudioDevice.h" compile="0" resource="0"

@@ -235,11 +235,11 @@
   feature/effects-pdc), which both touch the same passes: one of the three
   first, the others on top, not interleaved.
 
-- [ ] **Effect editor windows: restore size and z-order too.** A slot's
-  "editor" block saves the window's top left corner and whether it is open
-  (PR #273), and `MixerComponent::openEditorsLeftOpen` reopens the windows
-  there. Not saved: the size of a resized editor, and the stacking order -
-  the windows come back in track, aux, master order.
+- [ ] **Effect editor windows: restore the z-order too.** A slot's
+  "editor" block saves the window's top left corner, the size of a resized
+  editor and whether it is open, and `MixerComponent::openEditorsLeftOpen`
+  reopens the windows there. Not saved: the stacking order - the windows
+  come back in track, aux, master order.
 
 ## Export
 
@@ -284,10 +284,6 @@
   plugins may cost noticeably more than in-process hosting. Bench a chain of
   Mikron Delays at 64 and 512 samples against AUDelay in-process before any
   tuning (a larger block for those slots, say).
-- [ ] **Editor window of a loading slot.** A window opened while the plugin
-  is still on its way shows "Loading the plugin..." and takes the editor when
-  it comes, but stays non-resizable (the panel's flag is set at creation):
-  let `FloatingPanel` switch resizability on, or reopen the window on arrival.
 - [ ] **Export Audio while a plugin is still loading.** The CLI and MCP
   verbs wait for pending loads before they render
   (`ProjectSession::settlePlugins`); the Export Audio dialog

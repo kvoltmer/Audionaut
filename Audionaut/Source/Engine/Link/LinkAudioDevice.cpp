@@ -7,6 +7,7 @@
 
 #include "LinkAudioDevice.h"
 #include "LinkEngine.hpp"
+#include "CoreAudioDeviceLatency.h"
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Provider/TempoProvider.h"
 #include "Engine/Playback/AudioBusInterface.h"
@@ -29,7 +30,7 @@ void LinkAudioDevice::audioDeviceIOCallbackWithContext (const float* const* inpu
                                                         float* const* outputChannelData,
                                                         int totalNumOutputChannels,
                                                         int numSamples,
-                                                        [[maybe_unused]] const juce::AudioIODeviceCallbackContext& context_)
+                                                        const juce::AudioIODeviceCallbackContext& deviceContext)
 {
     // Fade tails, gain ramps and the stretch/resampling filters decay towards
     // zero; flush denormals for the whole block so they cannot slow the
@@ -51,8 +52,7 @@ void LinkAudioDevice::audioDeviceIOCallbackWithContext (const float* const* inpu
 
     if (not byPass.load()) {
         // Synchronize host time to reference the point when its output reaches the speaker.
-        const auto hostTime =  host_time_filter.sampleTimeToHostTime(sample_time);
-        const auto bufferBeginAtOutput = hostTime + latencyToOutput();
+        const auto bufferBeginAtOutput = timeBlockIsHeard(deviceContext);
         const auto isPlaying = linkEngine->audioCallback(bufferBeginAtOutput,
                                                          static_cast<std::size_t>(numSamples));
         const auto quantum = linkEngine->quantum();
@@ -105,6 +105,13 @@ void LinkAudioDevice::audioDeviceAboutToStart (juce::AudioIODevice* device)
     using namespace std::chrono;
     const double latency = static_cast<double>(deviceLatency) / linkEngine->mSampleRate;
     linkEngine->mOutputLatency.store(duration_cast<microseconds>(duration<double>{latency}));
+
+    // CoreAudio stamps every block with its output time, and of the latency
+    // summed up above only the device's own share comes after that time
+    latencyAfterOutputTime.reset();
+    if (device->getTypeName() == "CoreAudio" && sampleRate > 0.0)
+        if (const auto deviceOnly = getCoreAudioOutputDeviceLatency (device->getName()))
+            latencyAfterOutputTime = duration_cast<microseconds>(duration<double>{ static_cast<double>(*deviceOnly) / sampleRate });
 
     // from here on the callback drains the commands posted to the renderer
     if (playListScheduler != nullptr)
@@ -170,23 +177,47 @@ void LinkAudioDevice::restartRenderThreads()
     setBypass (wasBypassed);
 }
 
-std::chrono::microseconds LinkAudioDevice::latencyToOutput() const noexcept
+std::chrono::microseconds LinkAudioDevice::renderLatency() const noexcept
 {
     using namespace std::chrono;
-    const auto device = linkEngine->mOutputLatency.load();
     if (playListScheduler == nullptr || sampleRate <= 0.0)
-        return device;
+        return microseconds { 0 };
 
     // the renderer's own latency, on top of the device's: the block is heard
     // this much later still, and the beat it renders has to be the beat of
     // that moment, or every Link peer runs ahead of this engine
     const auto compensation = playListScheduler->getAudioBusInterface()->getOutputLatencySamples();
-    return device + microseconds (std::llround (static_cast<double> (compensation) * 1.0e6 / sampleRate));
+    return microseconds (std::llround (static_cast<double> (compensation) * 1.0e6 / sampleRate));
+}
+
+std::chrono::microseconds LinkAudioDevice::latencyToOutput() const noexcept
+{
+    return linkEngine->mOutputLatency.load() + renderLatency();
+}
+
+std::chrono::microseconds LinkAudioDevice::timeBlockIsHeard(const juce::AudioIODeviceCallbackContext& deviceContext) noexcept
+{
+    using namespace std::chrono;
+
+    // The device said when the block starts to leave for it, and what lies
+    // behind that moment is known: nothing to estimate.
+    if (latencyAfterOutputTime.has_value() && deviceContext.hostTimeNs != nullptr && *deviceContext.hostTimeNs != 0)
+        return microseconds (static_cast<microseconds::rep> (*deviceContext.hostTimeNs / 1000))
+               + *latencyAfterOutputTime + renderLatency();
+
+    // Otherwise from the time the callback runs at, steadied against the
+    // sample count, and the latency the device reports from there on.
+    return host_time_filter.sampleTimeToHostTime(sample_time) + latencyToOutput();
+}
+
+void LinkAudioDevice::setLatencyAfterOutputTime(std::optional<std::chrono::microseconds> latency) noexcept
+{
+    latencyAfterOutputTime = latency;
 }
 
 void LinkAudioDevice::startPlaying()
 {
-    linkEngine->startPlaying();
+    linkEngine->startPlaying(0.0);
 }
 
 void LinkAudioDevice::stopPlaying()

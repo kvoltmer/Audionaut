@@ -1378,6 +1378,9 @@
     <ClCompile Include="..\..\Source\Engine\Group\WaveFormColours.cpp">
       <Filter>Audionaut\Source\Engine\Group</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Engine\Link\CoreAudioDeviceLatency.cpp">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Engine\Link\LinkAudioDevice.cpp">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClCompile>
@@ -5261,6 +5264,9 @@
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Group\WaveFormColours.h">
       <Filter>Audionaut\Source\Engine\Group</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\Link\CoreAudioDeviceLatency.h">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioDevice.h">
       <Filter>Audionaut\Source\Engine\Link</Filter>
