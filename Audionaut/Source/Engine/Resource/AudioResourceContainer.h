@@ -336,6 +336,17 @@ public:
      * @return A shared pointer to the `AnalysisWorker`.
      */
     std::shared_ptr<AnalysisWorker> getAnalysisWorker() const { return analysisWorker; }
+
+    /**
+     * @brief Queues the given analyses for every file of @p track.
+     *
+     * An explicit request: it runs even while automatic analysis is off, and
+     * for types the automatic analysis leaves out. What the cache already
+     * holds is not queued again; files still recording or missing are skipped.
+     *
+     * @return The number of newly queued jobs.
+     */
+    int requestAnalysisForTrack(AudioTrack *track, const std::vector<AnalysisType>& types) const;
     
     /**
      * @typedef tAudioTrackPair
