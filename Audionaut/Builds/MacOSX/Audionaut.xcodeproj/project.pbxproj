@@ -526,6 +526,7 @@
 		7DA8D541940F049DAB5B93A8 /* AgentClient.h */ /* AgentClient.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AgentClient.h; path = ../../Source/Cli/AgentClient.h; sourceTree = SOURCE_ROOT; };
 		7DBC95C19E562AB57CAF2EA8 /* CoreAudio.framework */ /* CoreAudio.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreAudio.framework; path = System/Library/Frameworks/CoreAudio.framework; sourceTree = SDKROOT; };
 		7DD1F02DFEAEEB16375F52FC /* MixerBusGroupComponent.cpp */ /* MixerBusGroupComponent.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = MixerBusGroupComponent.cpp; path = ../../Source/Interface/Components/MixerPanel/MixerBusGroupComponent.cpp; sourceTree = SOURCE_ROOT; };
+		7DEF6907E0E3A0F9DA32657D /* MeterLevel.h */ /* MeterLevel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MeterLevel.h; path = ../../Source/Engine/Playback/MeterLevel.h; sourceTree = SOURCE_ROOT; };
 		7E08ED9600CBA2E3D9B1D88F /* include_juce_graphics.mm */ /* include_juce_graphics.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = include_juce_graphics.mm; path = ../../JuceLibraryCode/include_juce_graphics.mm; sourceTree = SOURCE_ROOT; };
 		7E44DB630C41B875C940DDCD /* PlayListTableListBoxItem.cpp */ /* PlayListTableListBoxItem.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PlayListTableListBoxItem.cpp; path = ../../Source/Interface/Models/PlayListTableListBoxItem.cpp; sourceTree = SOURCE_ROOT; };
 		7EF505C6D84A11BB592BB167 /* ScanWorker.cpp */ /* ScanWorker.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ScanWorker.cpp; path = ../../Source/Engine/Effects/Hosting/ScanWorker.cpp; sourceTree = SOURCE_ROOT; };
@@ -1597,6 +1598,7 @@
 				BADBB9D9AEAFBB0D593D7915,
 				57022B94A9C351DA0F12B4CF,
 				F98594A24820592F045D6479,
+				7DEF6907E0E3A0F9DA32657D,
 				40423A680CEA41633ACEF042,
 				AB4350B84F1ACE53A1CD83B5,
 				94B58655A219457B624D974B,

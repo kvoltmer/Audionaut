@@ -47,6 +47,9 @@ void AudioBusRenderer<SampleType>::prepareToPlay (int samplesPerBlockExpected, d
 {
     sampleRate = sampleRate_;
     recording->setSampleRate(sampleRate);
+    for (auto& level : masterLevel)    level.prepare (sampleRate);
+    for (auto& level : channelLevel)   level.prepare (sampleRate);
+    for (auto& level : recordingLevel) level.prepare (sampleRate);
     // sized once for every channel the bus can carry; setNumAudioBusChannels
     // then never allocates on the audio thread. The channel count is
     // re-narrowed on the next block.
@@ -362,7 +365,7 @@ template <class SampleType>
 const float AudioBusRenderer<SampleType>::getChannelLevel(const int channelNumber) const
 {
     if (channelNumber >= 0 && channelNumber < MAX_AUDIO_CHANNELS)
-        return channelLevel[channelNumber].load();
+        return channelLevel[channelNumber].get();
 
     return 0.f;
 }
@@ -371,7 +374,7 @@ template <class SampleType>
 const float AudioBusRenderer<SampleType>::getRecordingLevel(const int channelNumber) const
 {
     if (channelNumber >= 0 && channelNumber < MAX_AUDIO_CHANNELS)
-        return recordingLevel[channelNumber].load();
+        return recordingLevel[channelNumber].get();
 
     return 0.f;
 }
@@ -380,7 +383,7 @@ template <class SampleType>
 const float AudioBusRenderer<SampleType>::getMasterLevel(const int channelNumber) const
 {
     if (channelNumber >= 0 && channelNumber < 2)
-        return masterLevel[channelNumber].load();
+        return masterLevel[channelNumber].get();
 
     return 0.f;
 }
@@ -540,7 +543,8 @@ void AudioBusRenderer<SampleType>::renderTrack (TrackJob& job, int jobIndex, int
         auto channelBlock = audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k));
         ProcessContextReplacing<SampleType> gainContext( channelBlock );
         gains[k].process(gainContext);
-        channelLevel[k] = std::abs(channelBlock.findMinAndMax().getEnd());
+        const auto extremes = channelBlock.findMinAndMax();
+        channelLevel[k].push (MeterLevel::peakOf (extremes.getStart(), extremes.getEnd()), ctx.numSamples);
     }
 
     if (ctx.stereoMain)
@@ -585,7 +589,8 @@ void AudioBusRenderer<SampleType>::renderInput (const TrackJob& job, int workerI
         }
 
         if (audioChannelData[k].record) {
-            recordingLevel[k] = std::abs (input.findMinAndMax().getEnd());
+            const auto extremes = input.findMinAndMax();
+            recordingLevel[k].push (MeterLevel::peakOf (extremes.getStart(), extremes.getEnd()), ctx.numSamples);
 
             if (auto* recorder = recording->getAudioThreadRecorder(k)) {
                 if constexpr (std::is_same_v<SampleType, float>) {
@@ -917,7 +922,7 @@ void AudioBusRenderer<SampleType>::renderMaster (AudioBlock<SampleType>& outputB
         const auto mainOutputs = monoMain ? 1 : 2;
         for (auto m = 0; m < 2; ++m) {
             auto minmax = mainOutputBlock.getSingleChannelBlock (static_cast<size_t> (m)).findMinAndMax();
-            masterLevel[m].store( std::abs(minmax.getEnd()) );
+            masterLevel[m].push (MeterLevel::peakOf (minmax.getStart(), minmax.getEnd()), static_cast<int> (mainOutputBlock.getNumSamples()));
             if (m < mainOutputs)
                 outputBlock.getSingleChannelBlock (static_cast<size_t> (m)).add (mainOutputBlock.getSingleChannelBlock (static_cast<size_t> (m)));
         }

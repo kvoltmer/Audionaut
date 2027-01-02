@@ -310,6 +310,12 @@ public:
         },
         "toggle analysis visibility", false);
 
+        // Asking to see an analysis is asking for it: files added before the type was switched on
+        // in the settings, or while automatic analysis was off, have nothing to show yet. The clip
+        // headers show the progress, and the overlays fill in as the results arrive.
+        if (audioTrack->getViewState().isAnalysisTypeVisible (analysisType))
+            engine->getAudioResourceContainer()->requestAnalysisForTrack (audioTrack.get(), { analysisType });
+
         // refresh the arrangement so the clips redraw with the new visibility
         audioTrack->getAudioTrackContainer().sendActionMessage(audium::updateArrangementAction);
     }

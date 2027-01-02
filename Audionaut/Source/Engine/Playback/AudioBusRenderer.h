@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 #include "PlaybackDefines.h"
 #include "RenderThreadPool.h"
+#include "MeterLevel.h"
 #include "Engine/Group/AudioTrackContainer.h"
 #include "Engine/Playback/Playback.h"
 #include "Engine/Channel/AudioChannelData.h"
@@ -388,9 +389,10 @@ private:
     float masterPanValue = 0.0f;
     bool masterMuted = false;
 
-    std::atomic<float> masterLevel[2];
-    std::atomic<float> channelLevel[MAX_AUDIO_CHANNELS];
-    std::atomic<float> recordingLevel[MAX_AUDIO_CHANNELS];
+    // what the meters read: a peak is kept for a moment, see MeterLevel
+    MeterLevel masterLevel[2];
+    MeterLevel channelLevel[MAX_AUDIO_CHANNELS];
+    MeterLevel recordingLevel[MAX_AUDIO_CHANNELS];
 
     AudioChannelData audioChannelData[MAX_AUDIO_CHANNELS];
 

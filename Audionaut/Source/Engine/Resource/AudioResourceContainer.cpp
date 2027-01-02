@@ -499,6 +499,19 @@ std::vector<std::shared_ptr<AudioResource>> AudioResourceContainer::getAudioReso
     return result;
 }
 
+int AudioResourceContainer::requestAnalysisForTrack(AudioTrack *track, const std::vector<AnalysisType>& types) const
+{
+    if (analysisWorker == nullptr || types.empty())
+        return 0;
+
+    auto queued = 0;
+    for (const auto& resource : getAudioResourcesForTrack(track))
+        if (resource != nullptr && ! resource->isRecording() && ! resource->isMissing())
+            queued += analysisWorker->enqueue(resource->getLocalFile(), types);
+
+    return queued;
+}
+
 std::vector<std::shared_ptr<AudioResource>> AudioResourceContainer::getAudioResourcesForResourceGroup(const ResourceGroup *resourceGroup) const
 {
     std::vector<std::shared_ptr<AudioResource>> result;
