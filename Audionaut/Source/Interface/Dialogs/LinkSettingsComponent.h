@@ -14,9 +14,9 @@
 #include "Util/Preferences.h"
 
 /**
- * The Settings dialog's Link tab: whether the main mix is offered to the
- * Link session as a Link Audio channel. Off unless the user turns it on,
- * since it makes the mix available to every Link Audio device on the local
+ * The Settings dialog's Link tab: whether the main mix, the tracks and the
+ * aux returns are offered to the Link session as Link Audio channels. Off unless the user turns it on,
+ * since it makes them available to every Link Audio device on the local
  * network. Stored immediately, like the other tabs, and applied to the
  * engine at once; the static reader hands the stored value to the engine at
  * startup.
@@ -28,14 +28,14 @@ public:
         engine (std::move (engine_)),
         preferences (preferences_)
     {
-        sendMainToggle = std::make_unique<juce::ToggleButton> (TRANS ("Send the main mix with Link Audio"));
+        sendMainToggle = std::make_unique<juce::ToggleButton> (TRANS ("Send audio with Link Audio"));
         sendMainToggle->onClick = [this] { applyAndStore(); };
         addAndMakeVisible (sendMainToggle.get());
 
         descriptionLabel.setText (TRANS ("While Link is on, Link Audio devices on the local network - Ableton Live "
-                                         "from 12.4, Push - find the main mix as the channel \"Main\" of \"Audionaut\" "
-                                         "and receive it in time with the session. Audio is only sent while a device "
-                                         "listens to it."),
+                                         "from 12.4, Push - find the main mix, every track and every aux return as "
+                                         "channels of \"Audionaut\" and receive them in time with the session. Audio "
+                                         "is only sent while a device listens to it."),
                                   juce::dontSendNotification);
         descriptionLabel.setFont (juce::FontOptions (AudiumLookAndFeel::defaultFontSize));
         descriptionLabel.setColour (juce::Label::textColourId,

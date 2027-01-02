@@ -331,6 +331,7 @@
     <ClCompile Include="..\..\Source\Engine\Group\WaveFormColours.cpp"/>
     <ClCompile Include="..\..\Source\Engine\Link\CoreAudioDeviceLatency.cpp"/>
     <ClCompile Include="..\..\Source\Engine\Link\LinkAudioDevice.cpp"/>
+    <ClCompile Include="..\..\Source\Engine\Link\LinkAudioBusSends.cpp"/>
     <ClCompile Include="..\..\Source\Engine\Link\LinkEngine.cpp"/>
     <ClCompile Include="..\..\Source\Engine\Playback\AudioBusInterface.cpp"/>
     <ClCompile Include="..\..\Source\Engine\Playback\AudioBusRenderer.cpp"/>
@@ -3613,6 +3614,7 @@
     <ClInclude Include="..\..\Source\Engine\Group\WaveFormColours.h"/>
     <ClInclude Include="..\..\Source\Engine\Link\CoreAudioDeviceLatency.h"/>
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioDevice.h"/>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkAudioBusSends.h"/>
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioSend.h"/>
     <ClInclude Include="..\..\Source\Engine\Link\LinkEngine.hpp"/>
     <ClInclude Include="..\..\Source\Engine\Link\LinkLibrary.h"/>

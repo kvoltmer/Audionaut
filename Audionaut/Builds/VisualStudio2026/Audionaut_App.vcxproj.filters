@@ -1384,6 +1384,9 @@
     <ClCompile Include="..\..\Source\Engine\Link\LinkAudioDevice.cpp">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\Engine\Link\LinkAudioBusSends.cpp">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\Engine\Link\LinkEngine.cpp">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClCompile>
@@ -5269,6 +5272,9 @@
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioDevice.h">
+      <Filter>Audionaut\Source\Engine\Link</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\Engine\Link\LinkAudioBusSends.h">
       <Filter>Audionaut\Source\Engine\Link</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\Engine\Link\LinkAudioSend.h">

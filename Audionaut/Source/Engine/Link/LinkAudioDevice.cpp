@@ -7,6 +7,7 @@
 
 #include "LinkAudioDevice.h"
 #include "LinkEngine.hpp"
+#include "LinkAudioBusSends.h"
 #include "CoreAudioDeviceLatency.h"
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Provider/TempoProvider.h"
@@ -15,9 +16,11 @@
 namespace audium {
 
 LinkAudioDevice::LinkAudioDevice(std::shared_ptr<audium::LinkEngine> linkEngine_,
-                                 std::shared_ptr<PlayListScheduler> playListScheduler_) :
+                                 std::shared_ptr<PlayListScheduler> playListScheduler_,
+                                 std::shared_ptr<LinkAudioBusSends> busSends_) :
     linkEngine(linkEngine_),
-    playListScheduler(playListScheduler_)
+    playListScheduler(playListScheduler_),
+    busSends(std::move(busSends_))
 {
 }
 
@@ -82,6 +85,7 @@ void LinkAudioDevice::audioDeviceIOCallbackWithContext (const float* const* inpu
         const auto mainMixBeats = linkEngine->beatAtTime(bufferBeginAtOutput - renderLatency(), quantum);
         linkEngine->sendMainMix(playListScheduler->getAudioBusInterface()->getRenderedMainMix(),
                                 mainMixBeats, quantum, sampleRate);
+        sendBuses(bufferBeginAtOutput, quantum);
         
         sample_time += static_cast<std::uint64_t>(numSamples);
     }
@@ -96,6 +100,8 @@ void LinkAudioDevice::audioDeviceAboutToStart (juce::AudioIODevice* device)
     linkEngine->setSampleRate(sampleRate);
     bufferSize = device->getCurrentBufferSizeSamples();
     linkEngine->prepareMainMixSend(bufferSize);
+    if (busSends != nullptr)
+        busSends->prepare(bufferSize);
     
     if (playListScheduler != nullptr)
     {
@@ -190,8 +196,52 @@ std::chrono::microseconds LinkAudioDevice::renderLatency() const noexcept
     // the renderer's own latency, on top of the device's: the block is heard
     // this much later still, and the beat it renders has to be the beat of
     // that moment, or every Link peer runs ahead of this engine
-    const auto compensation = playListScheduler->getAudioBusInterface()->getOutputLatencySamples();
-    return microseconds (std::llround (static_cast<double> (compensation) * 1.0e6 / sampleRate));
+    return durationOfSamples (playListScheduler->getAudioBusInterface()->getOutputLatencySamples());
+}
+
+std::chrono::microseconds LinkAudioDevice::durationOfSamples(int numSamples) const noexcept
+{
+    using namespace std::chrono;
+    if (sampleRate <= 0.0)
+        return microseconds { 0 };
+    return microseconds (std::llround (static_cast<double> (numSamples) * 1.0e6 / sampleRate));
+}
+
+void LinkAudioDevice::sendBuses(std::chrono::microseconds bufferBeginAtOutput, double quantum) noexcept
+{
+    if (busSends == nullptr || ! busSends->hasChannels())
+        return;
+
+    // Like the main mix, each bus goes out on the beat it is heard at. A
+    // track's output and an aux return are taken earlier in the chain than
+    // the main mix, so of the latency compensation they carry only the part
+    // up to where they are taken, and belong to a later beat than the main
+    // mix of the same block.
+    const auto bus = playListScheduler->getAudioBusInterface();
+    const auto beatsOf = [&] (int latencySamples)
+    {
+        return linkEngine->beatAtTime(bufferBeginAtOutput - durationOfSamples(latencySamples), quantum);
+    };
+
+    if (const auto numTracks = bus->getNumRenderedTracks(); numTracks > 0)
+    {
+        const auto beats = beatsOf(bus->getTrackOutputLatencySamples());
+        for (auto i = 0; i < numTracks; ++i)
+        {
+            const auto track = bus->getRenderedTrack(i);
+            busSends->send(LinkAudioBusSends::Kind::track, track.id, track.block, beats, quantum, sampleRate);
+        }
+    }
+
+    if (const auto numAuxes = bus->getNumRenderedAuxes(); numAuxes > 0)
+    {
+        const auto beats = beatsOf(bus->getAuxReturnLatencySamples());
+        for (auto i = 0; i < numAuxes; ++i)
+        {
+            const auto aux = bus->getRenderedAux(i);
+            busSends->send(LinkAudioBusSends::Kind::aux, aux.id, aux.block, beats, quantum, sampleRate);
+        }
+    }
 }
 
 std::chrono::microseconds LinkAudioDevice::latencyToOutput() const noexcept

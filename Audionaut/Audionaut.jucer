@@ -467,6 +467,10 @@
                 file="Source/Engine/Link/LinkAudioDevice.cpp"/>
           <FILE id="oukIM3" name="LinkAudioDevice.h" compile="0" resource="0"
                 file="Source/Engine/Link/LinkAudioDevice.h"/>
+          <FILE id="LkABsC" name="LinkAudioBusSends.cpp" compile="1" resource="0"
+                file="Source/Engine/Link/LinkAudioBusSends.cpp"/>
+          <FILE id="LkABsH" name="LinkAudioBusSends.h" compile="0" resource="0"
+                file="Source/Engine/Link/LinkAudioBusSends.h"/>
           <FILE id="LkASnd" name="LinkAudioSend.h" compile="0" resource="0" file="Source/Engine/Link/LinkAudioSend.h"/>
           <FILE id="CplGKz" name="LinkEngine.cpp" compile="1" resource="0" file="Source/Engine/Link/LinkEngine.cpp"/>
           <FILE id="Rf1W4c" name="LinkEngine.hpp" compile="0" resource="0" file="Source/Engine/Link/LinkEngine.hpp"/>

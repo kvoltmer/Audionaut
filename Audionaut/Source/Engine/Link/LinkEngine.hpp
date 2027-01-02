@@ -48,6 +48,9 @@ public:
     void setLinkAudioEnabled(bool enabled);
     bool isLinkAudioEnabled() const;
 
+    /// Called from setLinkAudioEnabled, on its thread: the channels besides the main mix come and go with the switch.
+    std::function<void()> onLinkAudioEnabledChanged;
+
     /// The names this engine goes by in a Link Audio session.
     static constexpr const char* peerName = "Audionaut";
     static constexpr const char* mainMixChannelName = "Main";
@@ -97,7 +100,20 @@ public:
                      double quantum,
                      double sampleRate) noexcept;
 
-    
+    /**
+        Offers a block to the listeners of a channel of this session, after
+        audioCallback of the same block: with the session state that call
+        captured. beatsAtBlockBegin is the beat the block's first sample is
+        heard at. Audio thread.
+
+        @return whether it went out (see LinkAudioSend::send).
+    */
+    bool send(LinkAudioSend& channel,
+              const juce::dsp::AudioBlock<const float>& block,
+              double beatsAtBlockBegin,
+              double quantum,
+              double sampleRate) noexcept;
+
     double mSampleRate;
     std::atomic<std::chrono::microseconds> mOutputLatency;
     EngineData mSharedEngineData;

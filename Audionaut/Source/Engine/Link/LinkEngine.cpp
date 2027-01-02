@@ -99,6 +99,8 @@ bool LinkEngine::isEnabled() const
 void LinkEngine::setLinkAudioEnabled(bool enabled)
 {
     mLink->enableLinkAudio(enabled);
+    if (onLinkAudioEnabledChanged != nullptr)
+        onLinkAudioEnabledChanged();
 }
 
 bool LinkEngine::isLinkAudioEnabled() const
@@ -213,6 +215,15 @@ bool LinkEngine::sendMainMix(const juce::dsp::AudioBlock<const float>& mainMix,
                              double sampleRate) noexcept
 {
     return mainMixSend.send(mainMix, sessionState, beatsAtBlockBegin, quantum, sampleRate);
+}
+
+bool LinkEngine::send(LinkAudioSend& channel,
+                      const juce::dsp::AudioBlock<const float>& block,
+                      double beatsAtBlockBegin,
+                      double quantum,
+                      double sampleRate) noexcept
+{
+    return channel.send(block, sessionState, beatsAtBlockBegin, quantum, sampleRate);
 }
 
 } // namespace audium

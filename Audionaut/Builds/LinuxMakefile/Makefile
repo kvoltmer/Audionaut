@@ -190,6 +190,7 @@ OBJECTS_APP := \
   $(JUCE_OBJDIR)/WaveFormColours_7ea85836.o \
   $(JUCE_OBJDIR)/CoreAudioDeviceLatency_bb719c02.o \
   $(JUCE_OBJDIR)/LinkAudioDevice_ad84cc6b.o \
+  $(JUCE_OBJDIR)/LinkAudioBusSends_c70d6e0.o \
   $(JUCE_OBJDIR)/LinkEngine_c7ee2fcd.o \
   $(JUCE_OBJDIR)/AudioBusInterface_816dcfe9.o \
   $(JUCE_OBJDIR)/AudioBusRenderer_7f6f5a1d.o \
@@ -885,6 +886,11 @@ $(JUCE_OBJDIR)/CoreAudioDeviceLatency_bb719c02.o: ../../Source/Engine/Link/CoreA
 $(JUCE_OBJDIR)/LinkAudioDevice_ad84cc6b.o: ../../Source/Engine/Link/LinkAudioDevice.cpp
 	-$(V_AT)mkdir -p $(@D)
 	@echo "Compiling LinkAudioDevice.cpp"
+	$(V_AT)$(CXX) $(JUCE_CXXFLAGS) $(JUCE_CPPFLAGS_APP) $(JUCE_CFLAGS_APP) -o "$@" -c "$<"
+
+$(JUCE_OBJDIR)/LinkAudioBusSends_c70d6e0.o: ../../Source/Engine/Link/LinkAudioBusSends.cpp
+	-$(V_AT)mkdir -p $(@D)
+	@echo "Compiling LinkAudioBusSends.cpp"
 	$(V_AT)$(CXX) $(JUCE_CXXFLAGS) $(JUCE_CPPFLAGS_APP) $(JUCE_CFLAGS_APP) -o "$@" -c "$<"
 
 $(JUCE_OBJDIR)/LinkEngine_c7ee2fcd.o: ../../Source/Engine/Link/LinkEngine.cpp

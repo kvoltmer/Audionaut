@@ -25,6 +25,8 @@ AudioBusRenderer<SampleType>::AudioBusRenderer(std::shared_ptr<audium::Playback>
     setMasterGain(1.f);
     dryGain.setGainLinear (static_cast<SampleType> (1));   // at unity from the first block, not ramped up to it
     masterMuteGain.setGainLinear (static_cast<SampleType> (1));
+    for (auto& mute : muteGains)
+        mute.setGainLinear (static_cast<SampleType> (1));
     for (auto& cost : jobCost)
         cost.store (0.0f, std::memory_order_relaxed);
 }
@@ -59,6 +61,7 @@ void AudioBusRenderer<SampleType>::prepareToPlay (int samplesPerBlockExpected, d
     mainOutputBuffer.setSize(2, samplesPerBlockExpected);
     // a partial per job: at most one job per channel
     trackOutput.setSize(2 * MAX_AUDIO_CHANNELS, samplesPerBlockExpected);
+    trackPreMuteOutput.setSize(2 * MAX_AUDIO_CHANNELS, samplesPerBlockExpected);
     panOutput.setSize(2 * maxWorkerSlots, samplesPerBlockExpected);
     voiceOutput.setSize(maxWorkerSlots, samplesPerBlockExpected);
     sendScratch.setSize(2 * maxWorkerSlots, samplesPerBlockExpected);
@@ -75,6 +78,8 @@ void AudioBusRenderer<SampleType>::prepareToPlay (int samplesPerBlockExpected, d
         spec.numChannels = 1;
         gains[i].setRampDurationSeconds(0.01);
         gains[i].prepare(spec); 
+        muteGains[i].setRampDurationSeconds(0.01);
+        muteGains[i].prepare(spec);
     }
     
     spec.numChannels = 2;
@@ -95,6 +100,9 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
     outputBlock.clear();
     const auto outputChannels = static_cast<int> (outputBlock.getNumChannels());
     renderedMainMixSamples = 0;   // until renderMaster has mixed this block
+    renderedTrackSamples = 0;     // until the track jobs have panned into their partials
+    renderedAuxPlan = nullptr;    // until the aux jobs have run
+    renderedAuxSamples = 0;
 
     // the buffers are sized by prepareToPlay; a device handing over a
     // longer block than announced is clamped, never read out of bounds
@@ -147,6 +155,7 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
     ctx.audioBus = audioBusBlock;
     ctx.sendScratch = AudioBlock<float> (sendScratch).getSubBlock (0, static_cast<size_t> (numSamples));
     ctx.trackOutput = AudioBlock<SampleType> (trackOutput).getSubBlock (0, static_cast<size_t> (numSamples));
+    ctx.trackPreMuteOutput = AudioBlock<SampleType> (trackPreMuteOutput).getSubBlock (0, static_cast<size_t> (numSamples));
     ctx.panOutput = AudioBlock<SampleType> (panOutput).getSubBlock (0, static_cast<size_t> (numSamples));
     ctx.voiceOutput = AudioBlock<float> (voiceOutput).getSubBlock (0, static_cast<size_t> (numSamples));
     ctx.numSamples = numSamples;
@@ -186,6 +195,9 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
         for (auto slot = 0; slot < numJobs; ++slot)
             trackJob (slot, 0);
 
+    if (ctx.stereoMain)
+        renderedTrackSamples = numSamples;
+
     // stage B: one job per aux bus, once every send pair is written
     if constexpr (std::is_same_v<SampleType, float>)
     {
@@ -198,6 +210,9 @@ void AudioBusRenderer<SampleType>::process (const ProcessContextNonReplacing<Sam
             else
                 for (auto aux = 0; aux < numAuxes; ++aux)
                     auxJob (aux, 0);
+
+            renderedAuxPlan = ctx.plan;
+            renderedAuxSamples = numSamples;
         }
     }
 
@@ -254,11 +269,7 @@ template <class SampleType>
 void AudioBusRenderer<SampleType>::setGain(const int channelNumber, const SampleType newGain)
 {
     if (channelNumber >= 0 && channelNumber < MAX_AUDIO_CHANNELS) {
-        if (audioChannelData[channelNumber].solo)
-            gains[channelNumber].setGainLinear(newGain);
-        else if (!audioChannelData[channelNumber].mute)
-            gains[channelNumber].setGainLinear(newGain);
-
+        gains[channelNumber].setGainLinear(newGain);   // the fader alone; mute and solo have their own gain
         audioChannelData[channelNumber].gain = newGain;
     }
 }
@@ -269,7 +280,7 @@ void AudioBusRenderer<SampleType>::setMute(const int channelNumber, const bool b
     if (channelNumber >= 0 && channelNumber < MAX_AUDIO_CHANNELS) {
         audioChannelData[channelNumber].mute = bMute;
         if (!audioChannelData[channelNumber].solo)
-            gains[channelNumber].setGainLinear(bMute ? 0.f : audioChannelData[channelNumber].gain);
+            muteGains[channelNumber].setGainLinear(static_cast<SampleType> (bMute ? 0 : 1));
     }
 }
 
@@ -294,16 +305,11 @@ void AudioBusRenderer<SampleType>::applyMuteAndSoloGains()
     }
 
     for (auto c = 0; c < MAX_AUDIO_CHANNELS; ++c) {
-        if (anySolo) {
-            if (audioChannelData[c].solo)
-                gains[c].setGainLinear(audioChannelData[c].gain);
-            else
-                gains[c].setGainLinear(0.f);
-        }
-        else {
-            // mute stats apply
-            gains[c].setGainLinear(audioChannelData[c].mute ? 0.f : audioChannelData[c].gain);
-        }
+        gains[c].setGainLinear(audioChannelData[c].gain);
+
+        // while any channel is soloed the solos decide, otherwise the mutes
+        const auto silenced = anySolo ? ! audioChannelData[c].solo : audioChannelData[c].mute;
+        muteGains[c].setGainLinear(static_cast<SampleType> (silenced ? 0 : 1));
     }
 }
 
@@ -397,6 +403,11 @@ void AudioBusRenderer<SampleType>::resetGains()
         gains[i].setRampDurationSeconds(0.0);
         gains[i].setGainLinear(gains[i].getGainLinear());
         gains[i].setRampDurationSeconds(rampDuration);
+
+        rampDuration = muteGains[i].getRampDurationSeconds();
+        muteGains[i].setRampDurationSeconds(0.0);
+        muteGains[i].setGainLinear(muteGains[i].getGainLinear());
+        muteGains[i].setRampDurationSeconds(rampDuration);
     }
     
     for (auto& side : masterGain) {
@@ -538,18 +549,35 @@ void AudioBusRenderer<SampleType>::renderTrack (TrackJob& job, int jobIndex, int
         }
     }
 
-    // gain and metering per channel
+    // the fader of each channel
     for (auto k = job.firstChannel; k < channelEnd; ++k) {
         auto channelBlock = audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k));
         ProcessContextReplacing<SampleType> gainContext( channelBlock );
         gains[k].process(gainContext);
-        const auto extremes = channelBlock.findMinAndMax();
+    }
+
+    // then mute and solo: after the pan where there is one, so the track's
+    // output is there without them as well (see getRenderedTrack)
+    if (ctx.stereoMain) {
+        panIntoPartial (job, jobIndex, workerId, ctx, audioBusBlock);
+    }
+    else {
+        for (auto k = job.firstChannel; k < channelEnd; ++k) {
+            if (isSilenced (k)) {
+                auto channelBlock = audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k));
+                ProcessContextReplacing<SampleType> muteContext (channelBlock);
+                muteGains[k].process (muteContext);
+            }
+        }
+    }
+
+    // metering, of what is heard
+    for (auto k = job.firstChannel; k < channelEnd; ++k) {
+        const auto extremes = audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k)).findMinAndMax();
         channelLevel[k].push (MeterLevel::peakOf (extremes.getStart(), extremes.getEnd()), ctx.numSamples);
     }
 
-    if (ctx.stereoMain)
-        panIntoPartial (job, jobIndex, workerId, ctx, audioBusBlock);
-    else if (ctx.monoMain && ctx.plan != nullptr && ctx.plan->numSendPairs > 0)
+    if (! ctx.stereoMain && ctx.monoMain && ctx.plan != nullptr && ctx.plan->numSendPairs > 0)
         tapSends (job, workerId, ctx, audioBusBlock, false);   // post-fader, unpanned like the mono main mix
 
    #if JUCE_DEBUG
@@ -624,6 +652,12 @@ void AudioBusRenderer<SampleType>::panIntoPartial (const TrackJob& job, int jobI
     partial.clear();
     auto panned = ctx.panOutput.getSubsetChannelBlock (static_cast<size_t> (2 * workerId), 2);
 
+    // The track's output before its mutes and solos. While none of its
+    // channels is silenced that is the partial itself; it is kept apart from
+    // the first silenced channel on.
+    auto preMute = ctx.trackPreMuteOutput.getSubsetChannelBlock (static_cast<size_t> (2 * jobIndex), 2);
+    auto split = false;
+
     for (auto k = job.firstChannel; k < channelEnd; ++k) {
         const auto toMain = audioChannelData[k].outputChannel < 0;   // a direct out is taken post-gain in stage C
 
@@ -644,13 +678,42 @@ void AudioBusRenderer<SampleType>::panIntoPartial (const TrackJob& job, int jobI
             }
         }
 
-        if (! toMain && sends == nullptr)
-            continue;
-
         auto channelBlock = audioBusBlock.getSingleChannelBlock (static_cast<size_t> (k));
+        const auto silenced = isSilenced (k);
+
+        if (! toMain && sends == nullptr) {
+            if (silenced) {
+                ProcessContextReplacing<SampleType> muteContext (channelBlock);
+                muteGains[k].process (muteContext);
+            }
+            continue;
+        }
+
         panned.clear();
         ProcessContextNonReplacing<SampleType> panContext (channelBlock, panned);
         panners[k].process (panContext);
+
+        if (silenced) {
+            if (toMain) {
+                if (! split) {
+                    preMute.copyFrom (partial);
+                    split = true;
+                }
+                preMute.add (panned);
+            }
+
+            // one fade over the channel and its panned copy: the meter, a
+            // direct out, the post-fader sends and the main mix all take
+            // the channel silenced
+            SampleType* silencedChannels[] = { channelBlock.getChannelPointer (0), panned.getChannelPointer (0), panned.getChannelPointer (1) };
+            AudioBlock<SampleType> silencedBlock (silencedChannels, 3, static_cast<size_t> (ctx.numSamples));
+            ProcessContextReplacing<SampleType> muteContext (silencedBlock);
+            muteGains[k].process (muteContext);
+        }
+        else if (split && toMain) {
+            preMute.add (panned);
+        }
+
         if (toMain)
             partial.add (panned);
 
@@ -674,6 +737,8 @@ void AudioBusRenderer<SampleType>::panIntoPartial (const TrackJob& job, int jobI
             }
         }
     }
+
+    trackPreMuteSplit[jobIndex] = split;
 }
 
 template <class SampleType>
@@ -949,6 +1014,26 @@ int AudioBusRenderer<SampleType>::getOutputLatencySamples() const noexcept
         return 0;
     if (const auto* plan = mixPlans->getAdopted())
         return plan->latency.atOutput (stemExport.load());
+    return 0;
+}
+
+template <class SampleType>
+int AudioBusRenderer<SampleType>::getTrackOutputLatencySamples() const noexcept
+{
+    if (mixPlans == nullptr)
+        return 0;
+    if (const auto* plan = mixPlans->getAdopted())
+        return plan->latency.atTrackOutput();
+    return 0;
+}
+
+template <class SampleType>
+int AudioBusRenderer<SampleType>::getAuxReturnLatencySamples() const noexcept
+{
+    if (mixPlans == nullptr)
+        return 0;
+    if (const auto* plan = mixPlans->getAdopted())
+        return plan->latency.atAuxReturn();
     return 0;
 }
 

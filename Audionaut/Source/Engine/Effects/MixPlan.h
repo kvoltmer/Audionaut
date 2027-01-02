@@ -127,6 +127,8 @@ struct MixPlan
         int master = 0;
 
         int atMainOutput() const noexcept { return preFader + aux + master; }
+        int atTrackOutput() const noexcept { return preFader; }       ///< what a track gives to the main mix, at the fader point
+        int atAuxReturn() const noexcept { return preFader + aux; }   ///< an aux return, where it joins the main mix
         int atStemOutput() const noexcept { return preFader; }
         int atOutput (bool stemExport) const noexcept { return stemExport ? atStemOutput() : atMainOutput(); }
     };

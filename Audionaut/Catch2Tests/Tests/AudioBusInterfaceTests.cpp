@@ -27,10 +27,10 @@ SCENARIO("audiobus interface scenario", "[engine][audiobus]")
                         
             THEN("cannel 0 gain is 1, all other channels are quiet")
             {
-                REQUIRE(Catch::Approx(1.f) == audioBusRenderer->getGain(0).getGainLinear());
-                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getGain(1).getGainLinear());
-                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getGain(2).getGainLinear());
-                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getGain(3).getGainLinear());
+                REQUIRE(Catch::Approx(1.f) == audioBusRenderer->getAudibleGain(0));
+                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getAudibleGain(1));
+                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getAudibleGain(2));
+                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getAudibleGain(3));
             }
         }
 
@@ -47,10 +47,10 @@ SCENARIO("audiobus interface scenario", "[engine][audiobus]")
                         
             THEN("channel 1 is still solo")
             {
-                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getGain(0).getGainLinear());
-                REQUIRE(Catch::Approx(1.f) == audioBusRenderer->getGain(1).getGainLinear());
-                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getGain(2).getGainLinear());
-                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getGain(3).getGainLinear());
+                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getAudibleGain(0));
+                REQUIRE(Catch::Approx(1.f) == audioBusRenderer->getAudibleGain(1));
+                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getAudibleGain(2));
+                REQUIRE(Catch::Approx(0.f) == audioBusRenderer->getAudibleGain(3));
             }
         }
         

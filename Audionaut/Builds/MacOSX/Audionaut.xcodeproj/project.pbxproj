@@ -92,6 +92,7 @@
 		4CA291EE967A9CDB338E14FD /* include_juce_dsp.mm */ = {isa = PBXBuildFile; fileRef = E138ACDCC3A702D0B7A742EF; };
 		4EEE1298E75C197FAC59A0B6 /* LoadMeter.cpp */ = {isa = PBXBuildFile; fileRef = 30722D1A7A30DD9F1336E1B2; };
 		4F7A3042C7547CB1F726FC08 /* fft.c */ = {isa = PBXBuildFile; fileRef = 93ACFDA81F6BDCE787FBB118; settings = { COMPILER_FLAGS = "-O3 -w -include $(SRCROOT)/../../../ThirdParty/lame/audionaut/lame_config.h -I$(SRCROOT)/../../../ThirdParty/lame/libmp3lame"; }; };
+		4FA532D77C48AAC66579008A /* LinkAudioBusSends.cpp */ = {isa = PBXBuildFile; fileRef = 36008330924DE09CD75F4F95; };
 		5561FC8DFB33933C387E245F /* Metal.framework */ = {isa = PBXBuildFile; fileRef = 1F44340B66A109B0DEE52DF7; settings = { ATTRIBUTES = (Weak, ); }; };
 		57AE200C047712C4AFA1276D /* model_apply.cpp */ = {isa = PBXBuildFile; fileRef = E32D5782C167DACDE9EAA9FC; settings = { COMPILER_FLAGS = "-O3 -w -I$(SRCROOT)/../../../Submodules/demucs.cpp/vendor/eigen -I$(SRCROOT)/../../../Submodules/demucs.cpp/src"; }; };
 		59451AFC7649C47F021C7C1C /* ClipCommands.cpp */ = {isa = PBXBuildFile; fileRef = 559E815404EDED1578B82412; };
@@ -361,6 +362,7 @@
 		35225423BD16EBF5A5693C1F /* ClipResamplingSource.cpp */ /* ClipResamplingSource.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = ClipResamplingSource.cpp; path = ../../Source/Engine/AudioSources/ClipResamplingSource.cpp; sourceTree = SOURCE_ROOT; };
 		352338A322365BD5C3C74D37 /* Preferences.cpp */ /* Preferences.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = Preferences.cpp; path = ../../Source/Util/Preferences.cpp; sourceTree = SOURCE_ROOT; };
 		35CA6260C562A08A9D244ED9 /* BeatTracker.h */ /* BeatTracker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = BeatTracker.h; path = ../../Source/Engine/Analysis/Dsp/BeatTracker.h; sourceTree = SOURCE_ROOT; };
+		36008330924DE09CD75F4F95 /* LinkAudioBusSends.cpp */ /* LinkAudioBusSends.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = LinkAudioBusSends.cpp; path = ../../Source/Engine/Link/LinkAudioBusSends.cpp; sourceTree = SOURCE_ROOT; };
 		36E86A31194CA991476CD79D /* VbrTag.c */ /* VbrTag.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; name = VbrTag.c; path = ../../../ThirdParty/lame/libmp3lame/VbrTag.c; sourceTree = SOURCE_ROOT; };
 		374BC297892329AB1C3A5AA6 /* SegmentationView.cpp */ /* SegmentationView.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = SegmentationView.cpp; path = ../../Source/Interface/Views/SegmentationView.cpp; sourceTree = SOURCE_ROOT; };
 		38136CC55DAFE5D7F0515AF6 /* UndoableChannelAction.h */ /* UndoableChannelAction.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = UndoableChannelAction.h; path = ../../Source/Engine/Undo/UndoableChannelAction.h; sourceTree = SOURCE_ROOT; };
@@ -789,6 +791,7 @@
 		EF01717AC1FE0B7FB49C8A00 /* AudioRecorder.h */ /* AudioRecorder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudioRecorder.h; path = ../../Source/Engine/Recording/AudioRecorder.h; sourceTree = SOURCE_ROOT; };
 		EF54783210A386FD62378BC6 /* AudioResource.h */ /* AudioResource.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = AudioResource.h; path = ../../Source/Engine/Resource/AudioResource.h; sourceTree = SOURCE_ROOT; };
 		EF8DD043B0CEFFAC7AFE5227 /* AudiumFactory.cpp */ /* AudiumFactory.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = AudiumFactory.cpp; path = ../../Source/Engine/Factory/AudiumFactory.cpp; sourceTree = SOURCE_ROOT; };
+		EFB14E165C07159502BD8793 /* LinkAudioBusSends.h */ /* LinkAudioBusSends.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LinkAudioBusSends.h; path = ../../Source/Engine/Link/LinkAudioBusSends.h; sourceTree = SOURCE_ROOT; };
 		EFB67C5172FD56D59C0F3443 /* include_juce_audio_utils.mm */ /* include_juce_audio_utils.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = include_juce_audio_utils.mm; path = ../../JuceLibraryCode/include_juce_audio_utils.mm; sourceTree = SOURCE_ROOT; };
 		F03AE7AF1C33B6318C650D80 /* CreateCommand.cpp */ /* CreateCommand.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = CreateCommand.cpp; path = ../../Source/Cli/Commands/CreateCommand.cpp; sourceTree = SOURCE_ROOT; };
 		F0C4F5AE7B7A830FDF5AEC81 /* PlayListContainer.cpp */ /* PlayListContainer.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = PlayListContainer.cpp; path = ../../Source/Engine/PlayList/PlayListContainer.cpp; sourceTree = SOURCE_ROOT; };
@@ -924,6 +927,8 @@
 				CC398F7CD2DA0731079586A6,
 				817FA0302FB2D6FBC495236D,
 				D9F6FF045AFA099516727064,
+				36008330924DE09CD75F4F95,
+				EFB14E165C07159502BD8793,
 				2F50FFE7DCE245A59AEF4AFB,
 				A106C95595EC1075A3006383,
 				D0FD3C88C9809AA0C63BB2DB,
@@ -2154,6 +2159,7 @@
 				EDFDB1B674785EEE8FEE6166,
 				84F193AD7358FB4128C28D70,
 				7D6DB9449B760A5CC4C62429,
+				4FA532D77C48AAC66579008A,
 				824FA205F1CE43AABCC7C135,
 				6CDD65FB60CFCCE91151A40E,
 				6AB30B9FE4E27B738859C3E3,

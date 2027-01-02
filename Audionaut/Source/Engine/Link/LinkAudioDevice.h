@@ -16,14 +16,17 @@
 namespace audium {
 
 class PlayListScheduler;
+class LinkAudioBusSends;
 class AudioResourceContainer;
 class VoiceSourceContainer;
 
 class LinkAudioDevice : public juce::AudioIODeviceCallback {
     
 public:
+    /// @param busSends the Link Audio channels of the tracks and aux returns; nullptr = the main mix alone is sent
     LinkAudioDevice(std::shared_ptr<audium::LinkEngine> linkEngine,
-                    std::shared_ptr<PlayListScheduler> playListScheduler);
+                    std::shared_ptr<PlayListScheduler> playListScheduler,
+                    std::shared_ptr<LinkAudioBusSends> busSends = nullptr);
     ~LinkAudioDevice() override;
     
     void audioDeviceIOCallbackWithContext (const float* const* inputChannelData,
@@ -56,6 +59,7 @@ public:
     void restartRenderThreads();
     
     audium::LinkEngine* getLinkEngine() const { return linkEngine.get(); }
+    LinkAudioBusSends* getBusSends() const { return busSends.get(); }
 
     /**
         How long after a callback its first sample is heard: the device's
@@ -91,6 +95,7 @@ public:
 private:
     std::shared_ptr<audium::LinkEngine> linkEngine;
     std::shared_ptr<PlayListScheduler> playListScheduler;
+    std::shared_ptr<LinkAudioBusSends> busSends;
     
     ableton::link::HostTimeFilter<ableton::link::platform::Clock> host_time_filter;
     std::uint64_t sample_time = 0;
@@ -100,6 +105,12 @@ private:
 
     /// What the plan's latency compensation adds between a block's output and the moment it is heard. Audio thread.
     std::chrono::microseconds renderLatency() const noexcept;
+
+    /// As long as this many samples take at the device's rate.
+    std::chrono::microseconds durationOfSamples(int numSamples) const noexcept;
+
+    /// The tracks and aux returns of the block just rendered to their Link Audio channels. Audio thread.
+    void sendBuses(std::chrono::microseconds bufferBeginAtOutput, double quantum) noexcept;
 
     /// See setLatencyAfterOutputTime. Written while no device runs, read by the callback.
     std::optional<std::chrono::microseconds> latencyAfterOutputTime;

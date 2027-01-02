@@ -31,10 +31,14 @@ public:
     /// A sink has to be given a size before the device is known; prepare() raises it.
     static constexpr int initialMaxFrames = 4096;
 
-    LinkAudioSend (ableton::LinkAudio& link, std::string channelName) :
-        sink (link, std::move (channelName), static_cast<size_t> (initialMaxFrames * numChannels))
+    /// @param maxFramesPerBlock the longest block send() will be given, as far as it is known; prepare() raises it
+    LinkAudioSend (ableton::LinkAudio& link, std::string channelName, int maxFramesPerBlock = initialMaxFrames) :
+        sink (link, std::move (channelName), static_cast<size_t> (juce::jmax (1, maxFramesPerBlock) * numChannels))
     {
     }
+
+    /** The channel under another name; a listener stays connected. Not the audio thread. */
+    void setName (std::string channelName) { sink.setName (std::move (channelName)); }
 
     /** The longest block send() will be given. Any thread, real-time safe. */
     void prepare (int maxFramesPerBlock) noexcept

@@ -66,6 +66,17 @@ public:
     /** @brief The main mix of the block process() rendered last, see AudioBusRenderer::getRenderedMainMix. Render thread. */
     juce::dsp::AudioBlock<const float> getRenderedMainMix() const noexcept { return audioBusRenderer->getRenderedMainMix(); }
 
+    /** @brief The tracks and aux returns of the block process() rendered last, see AudioBusRenderer::getRenderedTrack and getRenderedAux. Render thread. */
+    using RenderedBus = AudioBusRenderer<float>::RenderedBus;
+    int getNumRenderedTracks() const noexcept { return audioBusRenderer->getNumRenderedTracks(); }
+    RenderedBus getRenderedTrack (int index) const noexcept { return audioBusRenderer->getRenderedTrack (index); }
+    int getNumRenderedAuxes() const noexcept { return audioBusRenderer->getNumRenderedAuxes(); }
+    RenderedBus getRenderedAux (int index) const noexcept { return audioBusRenderer->getRenderedAux (index); }
+
+    /** @brief How late those blocks are, in samples, see AudioBusRenderer::getTrackOutputLatencySamples and getAuxReturnLatencySamples. */
+    int getTrackOutputLatencySamples() const noexcept { return audioBusRenderer->getTrackOutputLatencySamples(); }
+    int getAuxReturnLatencySamples() const noexcept { return audioBusRenderer->getAuxReturnLatencySamples(); }
+
     void invokeCommands () noexcept
     {
         lockFreeCommander->invoke();
