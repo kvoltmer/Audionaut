@@ -14,6 +14,9 @@
 #include "LinkEngine.hpp"
 #include "Engine/Core/DspLoadMeter.h"
 
+#include <chrono>
+#include <optional>
+
 namespace audium {
 
 class PlayListScheduler;
@@ -68,6 +71,17 @@ public:
     */
     std::chrono::microseconds latencyToOutput() const noexcept;
 
+    /**
+        For a device that says when each block starts to leave for it (the
+        callback context's host time): how long after that moment the block
+        is heard, the renderer's latency compensation apart. With it the
+        callback takes the block's time from the device and not from
+        latencyToOutput(). Found out when a device starts, where that is
+        known (see getCoreAudioOutputDeviceLatency); nothing otherwise. Not
+        while a device runs.
+    */
+    void setLatencyAfterOutputTime(std::optional<std::chrono::microseconds> latency) noexcept;
+
     /// Load measured across the whole audio callback; polled by the UI.
     DspLoadMeter& getDspLoadMeter() noexcept { return dspLoadMeter; }
     
@@ -80,6 +94,15 @@ private:
     double sampleRate = 0.0;
     int bufferSize = 0;
     juce::AudioWorkgroup workgroup;      // the started device's, for the render workers
+
+    /// What the plan's latency compensation adds between a block's output and the moment it is heard. Audio thread.
+    std::chrono::microseconds renderLatency() const noexcept;
+
+    /// The moment the first sample of the block this callback renders is heard, on Link's clock. Audio thread.
+    std::chrono::microseconds timeBlockIsHeard(const juce::AudioIODeviceCallbackContext& deviceContext) noexcept;
+
+    /// See setLatencyAfterOutputTime. Written while no device runs, read by the callback.
+    std::optional<std::chrono::microseconds> latencyAfterOutputTime;
 
     void startRenderThreads();
     void stopRenderThreads();

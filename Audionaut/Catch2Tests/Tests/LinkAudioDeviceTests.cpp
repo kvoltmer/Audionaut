@@ -6,8 +6,11 @@
 #include "Engine/PlayList/PlayListScheduler.h"
 #include "Engine/Playback/AudioBusInterface.h"
 #include "Engine/Link/LinkAudioDevice.h"
+#include "Engine/Link/CoreAudioDeviceLatency.h"
 
 #include "TestUtils.h"
+
+#include <chrono>
 
 using namespace audium;
 using namespace juce;
@@ -143,5 +146,82 @@ SCENARIO("switching to an output-only device", "[engine][link][routing]")
                 REQUIRE(harness.outputLevel() == Catch::Approx(0.f));
             }
         }
+    }
+}
+
+SCENARIO("when a block of the device callback is heard", "[engine][link]")
+{
+    using namespace std::chrono;
+
+    MessageManager::getInstance();
+    MessageManagerLock mmLock(Thread::getCurrentThread());
+
+    GIVEN("a device callback asked to start the transport")
+    {
+        DeviceHarness harness;
+        FakeDevice device(2);
+        harness.device->audioDeviceAboutToStart(&device);
+
+        auto linkEngine = harness.device->getLinkEngine();
+        const auto now = linkEngine->getLink()->clock().micros();
+
+        // the transport starts at the time the callback takes its block to be heard at
+        auto startTimeOfBlock = [&](const AudioIODeviceCallbackContext& context)
+        {
+            linkEngine->startPlaying();
+            harness.outBuffer.clear();
+            harness.device->audioDeviceIOCallbackWithContext(harness.inBuffer.getArrayOfReadPointers(), 2,
+                                                             harness.outBuffer.getArrayOfWritePointers(),
+                                                             harness.outBuffer.getNumChannels(),
+                                                             kBlockSize, context);
+            return linkEngine->getLink()->captureAppSessionState().timeForIsPlaying();
+        };
+
+        // a block that leaves for the device a second from now
+        const auto outputTime = now + std::chrono::seconds(1);
+        const auto outputTimeNs = static_cast<uint64_t>(duration_cast<nanoseconds>(outputTime).count());
+        AudioIODeviceCallbackContext stamped;
+        stamped.hostTimeNs = &outputTimeNs;
+
+        WHEN("the device stamps the block with its output time and what comes after that time is known")
+        {
+            harness.device->setLatencyAfterOutputTime(microseconds(1250));
+
+            THEN("the block is heard that much after its output time, whenever the callback runs")
+            {
+                REQUIRE(startTimeOfBlock(stamped) == outputTime + microseconds(1250));
+            }
+        }
+
+        WHEN("what comes after the output time is not known")
+        {
+            THEN("the block is taken to be heard when the callback runs, plus the latency the device reports")
+            {
+                const auto startTime = startTimeOfBlock(stamped);
+                REQUIRE(startTime >= now);
+                REQUIRE(startTime < now + milliseconds(500));
+            }
+        }
+
+        WHEN("the device gives no output time")
+        {
+            harness.device->setLatencyAfterOutputTime(microseconds(1250));
+
+            THEN("the time the callback runs at is what there is")
+            {
+                const auto startTime = startTimeOfBlock({});
+                REQUIRE(startTime >= now);
+                REQUIRE(startTime < now + milliseconds(500));
+            }
+        }
+    }
+}
+
+SCENARIO("the latency of a CoreAudio output device", "[engine][link]")
+{
+    THEN("a device that does not exist has none to report")
+    {
+        REQUIRE_FALSE(getCoreAudioOutputDeviceLatency("no such device 7f3a").has_value());
+        REQUIRE_FALSE(getCoreAudioOutputDeviceLatency({}).has_value());
     }
 }
