@@ -151,8 +151,10 @@ public:
 
     /**
      * @brief The main mix of the block process() rendered last, after the
-     *        main inserts and the main gain: two sides (the same twice for a
-     *        one-channel output), whatever else the device's outputs carry.
+     *        main inserts and the main gain but before the main mute: two
+     *        sides (the same twice for a one-channel output), whatever else
+     *        the device's outputs carry. Muting the main mix silences the
+     *        outputs, not this.
      *        Empty when that block had no main mix (a stem export, nothing
      *        prepared). Valid on the render thread until the next process().
      */
@@ -331,6 +333,7 @@ private:
 
     juce::AudioBuffer<SampleType> audioBus;
     juce::AudioBuffer<SampleType> mainMixBuffer;
+    juce::AudioBuffer<SampleType> mainOutputBuffer;   ///< the main mix on its way to the outputs while the main mute is on or fading
     int renderedMainMixSamples = 0;              ///< how much of mainMixBuffer the last block filled, see getRenderedMainMix
     juce::AudioBuffer<SampleType> trackOutput;   ///< a track's output: stereo partial per job, channels 2j, 2j+1
     juce::AudioBuffer<SampleType> panOutput;     ///< a channel's panned output: one stereo pair per worker slot
@@ -379,7 +382,8 @@ private:
     Panner<SampleType> panners[MAX_AUDIO_CHANNELS];
     Gain<SampleType> gains[MAX_AUDIO_CHANNELS];
     Gain<SampleType> dryGain;      ///< the dry main mix: unity, or silence while an aux return is soloed
-    Gain<SampleType> masterGain[2];   ///< the main mix's two sides: gain by balance, or silence while muted; set per block from the values below
+    Gain<SampleType> masterGain[2];   ///< the main mix's two sides: gain by balance; set per block from the values below
+    Gain<SampleType> masterMuteGain;  ///< the main mix on its way to the outputs: unity, or silence while muted
     float masterGainValue = 1.0f;
     float masterPanValue = 0.0f;
     bool masterMuted = false;

@@ -74,10 +74,14 @@ void LinkAudioDevice::audioDeviceIOCallbackWithContext (const float* const* inpu
         
         playListScheduler->process(context, isPlaying, beats, numSamples);
 
-        // the main mix of this block for the Link session's listeners, on
-        // the beat it is heard at here (nothing happens while nobody listens)
+        // The main mix of this block for the Link session's listeners, on
+        // the beat it is heard at here (nothing happens while nobody
+        // listens). That is not the beat the block was rendered for: what
+        // was rendered for that beat leaves the renderer only after its
+        // latency compensation, and what leaves it now is that much older.
+        const auto mainMixBeats = linkEngine->beatAtTime(bufferBeginAtOutput - renderLatency(), quantum);
         linkEngine->sendMainMix(playListScheduler->getAudioBusInterface()->getRenderedMainMix(),
-                                beats, quantum, sampleRate);
+                                mainMixBeats, quantum, sampleRate);
         
         sample_time += static_cast<std::uint64_t>(numSamples);
     }

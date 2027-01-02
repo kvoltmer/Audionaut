@@ -24,6 +24,7 @@ AudioBusRenderer<SampleType>::AudioBusRenderer(std::shared_ptr<audium::Playback>
 {
     setMasterGain(1.f);
     dryGain.setGainLinear (static_cast<SampleType> (1));   // at unity from the first block, not ramped up to it
+    masterMuteGain.setGainLinear (static_cast<SampleType> (1));
     for (auto& cost : jobCost)
         cost.store (0.0f, std::memory_order_relaxed);
 }
@@ -52,6 +53,7 @@ void AudioBusRenderer<SampleType>::prepareToPlay (int samplesPerBlockExpected, d
     audioBus.setSize(MAX_AUDIO_CHANNELS, samplesPerBlockExpected);
     
     mainMixBuffer.setSize(2, samplesPerBlockExpected);
+    mainOutputBuffer.setSize(2, samplesPerBlockExpected);
     // a partial per job: at most one job per channel
     trackOutput.setSize(2 * MAX_AUDIO_CHANNELS, samplesPerBlockExpected);
     panOutput.setSize(2 * maxWorkerSlots, samplesPerBlockExpected);
@@ -79,6 +81,8 @@ void AudioBusRenderer<SampleType>::prepareToPlay (int samplesPerBlockExpected, d
         side.setRampDurationSeconds (0.01);
         side.prepare (spec);
     }
+    masterMuteGain.setRampDurationSeconds (0.01);
+    masterMuteGain.prepare (spec);
 }
 
 template <class SampleType>
@@ -340,7 +344,7 @@ template <class SampleType>
 void AudioBusRenderer<SampleType>::setMasterMute (const bool mute)
 {
     masterMuted = mute;
-    applyMasterGains (false);
+    masterMuteGain.setGainLinear (mute ? static_cast<SampleType> (0) : static_cast<SampleType> (1));
 }
 
 template <class SampleType>
@@ -348,7 +352,7 @@ void AudioBusRenderer<SampleType>::applyMasterGains (const bool monoMain) noexce
 {
     // the aux returns' balance law: the far side stays at the gain, the near one drops; a mono main mix takes
     // the gain alone, its two sides being one
-    const auto level = masterMuted ? static_cast<SampleType> (0) : static_cast<SampleType> (masterGainValue);
+    const auto level = static_cast<SampleType> (masterGainValue);
     const auto balance = monoMain ? static_cast<SampleType> (0) : static_cast<SampleType> (masterPanValue);
     masterGain[0].setGainLinear (level * juce::jmin (static_cast<SampleType> (1), static_cast<SampleType> (1) - balance));
     masterGain[1].setGainLinear (level * juce::jmin (static_cast<SampleType> (1), static_cast<SampleType> (1) + balance));
@@ -397,6 +401,13 @@ void AudioBusRenderer<SampleType>::resetGains()
         side.setRampDurationSeconds (0.0);
         side.setGainLinear (side.getGainLinear());
         side.setRampDurationSeconds (rampDuration);
+    }
+
+    {
+        auto rampDuration = masterMuteGain.getRampDurationSeconds();
+        masterMuteGain.setRampDurationSeconds (0.0);
+        masterMuteGain.setGainLinear (masterMuteGain.getGainLinear());
+        masterMuteGain.setRampDurationSeconds (rampDuration);
     }
 }
 
@@ -885,7 +896,7 @@ void AudioBusRenderer<SampleType>::renderMaster (AudioBlock<SampleType>& outputB
                 for (auto* slot : ctx.plan->master)
                     slot->process (mainMixBlock);
 
-        // master gain by balance, or silence while muted, per side
+        // master gain by balance, per side
         applyMasterGains (monoMain);
         for (size_t m = 0; m < 2; ++m) {
             auto side = mainMixBlock.getSingleChannelBlock (m);
@@ -893,12 +904,22 @@ void AudioBusRenderer<SampleType>::renderMaster (AudioBlock<SampleType>& outputB
             masterGain[m].process (gainContext);
         }
 
+        // The mute silences what goes to the outputs and the meter, not the
+        // main mix itself: getRenderedMainMix() hands that on unmuted. At
+        // unity and settled the mix goes out as it is.
+        auto mainOutputBlock = mainMixBlock;
+        if (masterMuted || masterMuteGain.isSmoothing()) {
+            mainOutputBlock = AudioBlock<SampleType> (mainOutputBuffer).getSubBlock (0, numSamples);
+            ProcessContextNonReplacing<SampleType> muteContext (mainMixBlock, mainOutputBlock);
+            masterMuteGain.process (muteContext);
+        }
+
         const auto mainOutputs = monoMain ? 1 : 2;
         for (auto m = 0; m < 2; ++m) {
-            auto minmax = mainMixBlock.getSingleChannelBlock (static_cast<size_t> (m)).findMinAndMax();
+            auto minmax = mainOutputBlock.getSingleChannelBlock (static_cast<size_t> (m)).findMinAndMax();
             masterLevel[m].store( std::abs(minmax.getEnd()) );
             if (m < mainOutputs)
-                outputBlock.getSingleChannelBlock (static_cast<size_t> (m)).add (mainMixBlock.getSingleChannelBlock (static_cast<size_t> (m)));
+                outputBlock.getSingleChannelBlock (static_cast<size_t> (m)).add (mainOutputBlock.getSingleChannelBlock (static_cast<size_t> (m)));
         }
 
         renderedMainMixSamples = ctx.numSamples;

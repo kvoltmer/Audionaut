@@ -410,6 +410,25 @@ SCENARIO("the main mix a block rendered", "[engine][link][linkaudio]")
                     for (auto s = 0; s < kBlockSize; ++s)
                         REQUIRE(mainMix.getSample(c, s) == harness.outBuffer.getSample(c, s));
             }
+
+            AND_WHEN("the main mix is muted")
+            {
+                harness.audioBusInterface->setMasterMute(true);
+
+                // more than the mute's fade
+                for (auto block = 0; block < 20; ++block)
+                    harness.runCallback(harness.inBuffer.getArrayOfReadPointers(), 2);
+
+                THEN("the outputs are silent and the main mix still carries the signal")
+                {
+                    REQUIRE(harness.outputLevel() == 0.f);
+
+                    const auto mainMix = harness.audioBusInterface->getRenderedMainMix();
+                    REQUIRE(mainMix.getNumSamples() == static_cast<size_t>(kBlockSize));
+                    for (auto c = 0; c < 2; ++c)
+                        REQUIRE(mainMix.getSingleChannelBlock(static_cast<size_t>(c)).findMinAndMax().getEnd() > 0.f);
+                }
+            }
         }
     }
 }
