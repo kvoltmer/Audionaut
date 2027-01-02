@@ -33,9 +33,10 @@ LinkEngine::LinkEngine() :
     }
 }
 
-void LinkEngine::startPlaying()
+void LinkEngine::startPlaying(double beatAtStart)
 {
     std::lock_guard<std::mutex> lock(mEngineDataGuard);
+    mSharedEngineData.beatAtStartPlayingTime = beatAtStart;
     mSharedEngineData.requestStart = true;
 }
 
@@ -67,12 +68,6 @@ void LinkEngine::setQuantum(double quantum)
 {
     std::lock_guard<std::mutex> lock(mEngineDataGuard);
     mSharedEngineData.quantum = quantum;
-}
-
-void LinkEngine::setStartPlayingTime(double beats)
-{
-    std::lock_guard<std::mutex> lock(mEngineDataGuard);
-    mSharedEngineData.beatAtStartPlayingTime = beats;
 }
 
 bool LinkEngine::isStartStopSyncEnabled() const
@@ -157,6 +152,8 @@ bool LinkEngine::audioCallback(const std::chrono::microseconds hostTime,
         // Reset the timeline so that beat 0 corresponds to the time when transport starts
         sessionState.requestBeatAtStartPlayingTime(engineData.beatAtStartPlayingTime, engineData.quantum);
         mIsPlaying = true;
+        mStartBeat = engineData.beatAtStartPlayingTime;
+        mAwaitingStartBeat = true;
     }
     else if (mIsPlaying && !sessionState.isPlaying())
     {
@@ -172,7 +169,26 @@ bool LinkEngine::audioCallback(const std::chrono::microseconds hostTime,
     // Timeline modifications are complete, commit the results
     mLink->commitAudioSessionState(sessionState);
 
-    return mIsPlaying;
+    if (!mIsPlaying)
+    {
+        return false;
+    }
+
+    if (mAwaitingStartBeat)
+    {
+        // With peers in the session Link grants the start beat only at the
+        // next moment the session is at the same place in its bar. Until
+        // then the beat runs up to the start beat, and the transport waits
+        // where it is. Once: a session that jumps back later (a peer
+        // joining) does not stop a running transport.
+        if (sessionState.beatAtTime(hostTime, engineData.quantum) < mStartBeat - startBeatTolerance)
+        {
+            return false;
+        }
+        mAwaitingStartBeat = false;
+    }
+
+    return true;
 }
 
 } // namespace audium

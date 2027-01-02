@@ -38,7 +38,13 @@ public:
     
     ableton::Link* getLink() const { return mLink.get(); }
 
-    void startPlaying();
+    /**
+        Asks for the transport to start at this beat of the arrangement. The
+        beat and the request reach the audio thread together: handed over one
+        after the other, a block falling between them started the transport
+        from no beat at all.
+    */
+    void startPlaying(double beatAtStart);
     void stopPlaying();
     bool isPlaying() const;
     void setTempo(double tempo);
@@ -46,7 +52,6 @@ public:
     void setQuantum(double quantum);
     bool isStartStopSyncEnabled() const;
     void setStartStopSyncEnabled(bool enabled);
-    void setStartPlayingTime(double beats);
 
     void enableLink(bool enabled);
     bool isEnabled() const;
@@ -68,6 +73,16 @@ public:
     double beatAtTime(std::chrono::microseconds time,
                       double quantum) const;
     
+    /**
+        Once per audio block, with the time its first sample is heard: takes
+        the pending requests over and captures the session state the block
+        is rendered with.
+
+        @return whether the transport runs in this block. After a start it
+                does not before the start beat is reached: alone in the
+                session that is at once, with peers at the next moment the
+                session is at the start beat's place in its bar.
+    */
     bool audioCallback(const std::chrono::microseconds hostTime, std::size_t numSamples);
 
     
@@ -76,6 +91,11 @@ public:
     EngineData mSharedEngineData;
     EngineData mLockfreeEngineData;
     bool mIsPlaying;
+    double mStartBeat = 0.0;            // the beat the running transport started from; audio thread
+    bool mAwaitingStartBeat = false;    // started, the start beat is still ahead; audio thread
+
+    /// Link keeps beats in millionths: a start beat counts as reached this close to it.
+    static constexpr double startBeatTolerance = 1.0e-5;
     std::mutex mEngineDataGuard;
 
     static constexpr double beat_length = 1.;
