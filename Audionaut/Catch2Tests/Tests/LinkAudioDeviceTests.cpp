@@ -156,28 +156,14 @@ SCENARIO("when a block of the device callback is heard", "[engine][link]")
     MessageManager::getInstance();
     MessageManagerLock mmLock(Thread::getCurrentThread());
 
-    GIVEN("a device callback asked to start the transport")
+    GIVEN("a started device and a block that leaves for it a second from now")
     {
         DeviceHarness harness;
         FakeDevice device(2);
         harness.device->audioDeviceAboutToStart(&device);
 
-        auto linkEngine = harness.device->getLinkEngine();
-        const auto now = linkEngine->getLink()->clock().micros();
+        const auto now = harness.device->getLinkEngine()->getLink()->clock().micros();
 
-        // the transport starts at the time the callback takes its block to be heard at
-        auto startTimeOfBlock = [&](const AudioIODeviceCallbackContext& context)
-        {
-            linkEngine->startPlaying();
-            harness.outBuffer.clear();
-            harness.device->audioDeviceIOCallbackWithContext(harness.inBuffer.getArrayOfReadPointers(), 2,
-                                                             harness.outBuffer.getArrayOfWritePointers(),
-                                                             harness.outBuffer.getNumChannels(),
-                                                             kBlockSize, context);
-            return linkEngine->getLink()->captureAppSessionState().timeForIsPlaying();
-        };
-
-        // a block that leaves for the device a second from now
         const auto outputTime = now + std::chrono::seconds(1);
         const auto outputTimeNs = static_cast<uint64_t>(duration_cast<nanoseconds>(outputTime).count());
         AudioIODeviceCallbackContext stamped;
@@ -189,7 +175,7 @@ SCENARIO("when a block of the device callback is heard", "[engine][link]")
 
             THEN("the block is heard that much after its output time, whenever the callback runs")
             {
-                REQUIRE(startTimeOfBlock(stamped) == outputTime + microseconds(1250));
+                REQUIRE(harness.device->timeBlockIsHeard(stamped) == outputTime + microseconds(1250));
             }
         }
 
@@ -197,9 +183,9 @@ SCENARIO("when a block of the device callback is heard", "[engine][link]")
         {
             THEN("the block is taken to be heard when the callback runs, plus the latency the device reports")
             {
-                const auto startTime = startTimeOfBlock(stamped);
-                REQUIRE(startTime >= now);
-                REQUIRE(startTime < now + milliseconds(500));
+                const auto heard = harness.device->timeBlockIsHeard(stamped);
+                REQUIRE(heard >= now);
+                REQUIRE(heard < now + milliseconds(500));
             }
         }
 
@@ -209,9 +195,9 @@ SCENARIO("when a block of the device callback is heard", "[engine][link]")
 
             THEN("the time the callback runs at is what there is")
             {
-                const auto startTime = startTimeOfBlock({});
-                REQUIRE(startTime >= now);
-                REQUIRE(startTime < now + milliseconds(500));
+                const auto heard = harness.device->timeBlockIsHeard({});
+                REQUIRE(heard >= now);
+                REQUIRE(heard < now + milliseconds(500));
             }
         }
     }

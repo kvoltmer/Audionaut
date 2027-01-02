@@ -82,6 +82,13 @@ public:
     */
     void setLatencyAfterOutputTime(std::optional<std::chrono::microseconds> latency) noexcept;
 
+    /**
+        The moment the first sample of the block a callback with this
+        context renders is heard, on Link's clock: the beat the block is
+        rendered for is the session's beat of that moment. Audio thread.
+    */
+    std::chrono::microseconds timeBlockIsHeard(const juce::AudioIODeviceCallbackContext& deviceContext) noexcept;
+
     /// Load measured across the whole audio callback; polled by the UI.
     DspLoadMeter& getDspLoadMeter() noexcept { return dspLoadMeter; }
     
@@ -97,9 +104,6 @@ private:
 
     /// What the plan's latency compensation adds between a block's output and the moment it is heard. Audio thread.
     std::chrono::microseconds renderLatency() const noexcept;
-
-    /// The moment the first sample of the block this callback renders is heard, on Link's clock. Audio thread.
-    std::chrono::microseconds timeBlockIsHeard(const juce::AudioIODeviceCallbackContext& deviceContext) noexcept;
 
     /// See setLatencyAfterOutputTime. Written while no device runs, read by the callback.
     std::optional<std::chrono::microseconds> latencyAfterOutputTime;
